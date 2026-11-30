@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/onyx-logo.png" alt="Onyx Reelz" width="220" />
+  <img src="public/onyx-logo-dark.png" alt="Onyx Reelz" width="480" />
 </p>
 
 <h1 align="center">Onyx Reelz</h1>
