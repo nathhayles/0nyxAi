@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { getAuthHeaders } from "../utils/auth.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
 import HelpTooltip from "./HelpTooltip.jsx";
+import { readAvatarList, supportsAvatarIV, photoToDataUrl, MAX_PHOTO_BYTES } from "../utils/heygenAvatars.js";
 
 const AVATAR_POSITIONS = [
   { id: "bottom-left",  label: "↙ Bottom Left" },
@@ -55,6 +56,7 @@ export default function AvatarPanel({ scenes, setScenes, activeScene, reelVideoU
   const [tab, setTab] = useState("stock");
   const [avatars, setAvatars] = useState([]);
   const [loadingAvatars, setLoadingAvatars] = useState(false);
+  const [avatarsError, setAvatarsError] = useState(null);
   const [search, setSearch] = useState("");
   const [selectedAvatar, setSelectedAvatar] = useState(null);
   const [position, setPosition] = useState("bottom-right");
@@ -72,16 +74,29 @@ export default function AvatarPanel({ scenes, setScenes, activeScene, reelVideoU
 
   // Avatar status polling now lives in EditorV2 (persists across sidebar tab switches).
 
-  useEffect(() => {
+  // A HeyGen failure now comes back as an error (502/503 + message), not an
+  // empty list, so the picker can say the list couldn't load.
+  const loadAvatars = async () => {
     setLoadingAvatars(true);
-    getAuthHeaders().then(headers =>
-      fetch("/api/heygen/avatars", { headers })
-        .then(r => r.json())
-        .then(d => setAvatars(d.avatars || []))
-        .catch(() => {})
-        .finally(() => setLoadingAvatars(false))
-    );
-  }, []);
+    setAvatarsError(null);
+    try {
+      const headers = await getAuthHeaders();
+      const r = await fetch("/api/heygen/avatars", { headers });
+      const d = await r.json().catch(() => null);
+      const { avatars: list, error: listError } = readAvatarList(r.ok, d);
+      setAvatars(list);
+      setAvatarsError(listError);
+    } catch {
+      setAvatars([]);
+      setAvatarsError(readAvatarList(false, null).error);
+    }
+    setLoadingAvatars(false);
+  };
+  useEffect(() => { loadAvatars(); }, []);
+
+  // Avatar IV only on avatars that support it (HeyGen v3 engines).
+  const ivAvailable = supportsAvatarIV(selectedAvatar);
+  useEffect(() => { if (!ivAvailable) setAvatarIV(false); }, [ivAvailable]);
 
   const filteredAvatars = avatars.filter(a =>
     a.avatar_name?.toLowerCase().includes(search.toLowerCase())
@@ -107,6 +122,10 @@ export default function AvatarPanel({ scenes, setScenes, activeScene, reelVideoU
       setError("Please upload a photo first.");
       return;
     }
+    if (tab === "photo" && photoFile.size > MAX_PHOTO_BYTES) {
+      setError("That photo is too large (10 MB max).");
+      return;
+    }
 
     setGenerating(true);
     setError(null);
@@ -114,6 +133,10 @@ export default function AvatarPanel({ scenes, setScenes, activeScene, reelVideoU
     try {
       const headers = await getAuthHeaders();
       headers["Content-Type"] = "application/json";
+
+      // The photo itself goes to the server (as a data: URL); the preview's
+      // blob: URL only exists inside this tab.
+      const photoData = tab === "photo" ? await photoToDataUrl(photoFile) : null;
 
       const targetScenes = scope === "all"
         ? scenes
@@ -128,7 +151,7 @@ export default function AvatarPanel({ scenes, setScenes, activeScene, reelVideoU
         // webhook shortcut for that one scene.
         const body = tab === "stock"
           ? { avatar_id: selectedAvatar.avatar_id, script: scene.narration, avatar_iv: avatarIV, reel_id: reelId || null, scene_id: scene.id }
-          : { image_url: photoPreview, script: scene.narration, reel_id: reelId || null, scene_id: scene.id };
+          : { image: photoData, script: scene.narration, reel_id: reelId || null, scene_id: scene.id };
 
         const endpoint = tab === "stock" ? "/api/heygen/generate" : "/api/heygen/photo-avatar";
 
@@ -228,6 +251,11 @@ export default function AvatarPanel({ scenes, setScenes, activeScene, reelVideoU
                 <span style={{ fontSize: 12, color: "#94a3b8" }}>Loading avatars…</span>
                 <style>{`@keyframes avatarPanelSpin { to { transform: rotate(360deg); } }`}</style>
               </div>
+            ) : avatarsError ? (
+              <div role="alert" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: 16, textAlign: "center" }}>
+                <span style={{ fontSize: 12, color: "#fca5a5", lineHeight: 1.4 }}>{avatarsError}</span>
+                <button onClick={loadAvatars} style={{ ...btnStyle(false), flex: "none", padding: "4px 12px" }}>Try again</button>
+              </div>
             ) : (
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, maxHeight: 180, overflowY: "auto" }}>
                 {filteredAvatars.map(avatar => (
@@ -258,9 +286,17 @@ export default function AvatarPanel({ scenes, setScenes, activeScene, reelVideoU
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10, padding: "6px 10px", background: "var(--onyx-surface-2)", borderRadius: 6, border: "0.5px solid var(--onyx-hairline)" }}>
             <span style={{ fontSize: 10, fontWeight: 700, color: "#94a3b8", textTransform: "uppercase", letterSpacing: "1.2px", flexShrink: 0 }}>Quality</span>
             <button onClick={() => setAvatarIV(false)} style={{ ...btnStyle(!avatarIV), fontSize: 10, padding: "3px 8px" }}>Standard</button>
-            <button onClick={() => setAvatarIV(true)}  style={{ ...btnStyle(avatarIV),  fontSize: 10, padding: "3px 8px" }}>IV ✦</button>
+            <button
+              onClick={() => ivAvailable && setAvatarIV(true)}
+              disabled={!ivAvailable}
+              title={ivAvailable ? undefined : "This avatar doesn't support Avatar IV"}
+              style={{ ...btnStyle(avatarIV), fontSize: 10, padding: "3px 8px", ...(ivAvailable ? {} : { opacity: 0.4, cursor: "not-allowed" }) }}
+            >IV ✦</button>
             <span style={{ fontSize: 10, color: "#64748b", marginLeft: "auto" }}>{avatarIV ? "600" : "200"} cr/min</span>
           </div>
+          {!ivAvailable && (
+            <div style={{ fontSize: 10, color: "#64748b", marginTop: -6, marginBottom: 10 }}>This avatar supports Standard quality only.</div>
+          )}
         </>
       )}
 
@@ -287,11 +323,11 @@ export default function AvatarPanel({ scenes, setScenes, activeScene, reelVideoU
               📷 Upload a photo of yourself
               <br />
               <span style={{ fontSize: 10, color: "#94a3b8" }}>Clear front-facing photo works best</span>
-              <input type="file" accept="image/*" onChange={handlePhotoSelect} style={{ display: "none" }} />
+              <input type="file" accept="image/png,image/jpeg" onChange={handlePhotoSelect} style={{ display: "none" }} />
             </label>
           )}
           <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 8 }}>
-            300 credits/min • Your photo is animated with lip sync to match the scene narration.
+            600 credits/min • Your photo is animated with lip sync to match the scene narration.
           </div>
         </Section>
       )}
@@ -375,7 +411,7 @@ export default function AvatarPanel({ scenes, setScenes, activeScene, reelVideoU
           )}
           {activeSceneObj?.avatar_status === "completed" && (
             <div style={{ marginTop: 6, fontSize: 11, color: "#22c55e", textAlign: "center" }}>
-              ✓ Avatar ready — will appear in render
+              ✓ Avatar ready — shown in the preview and the export
             </div>
           )}
           {activeSceneObj?.avatar_status === "failed" && (

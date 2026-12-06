@@ -1523,7 +1523,10 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
                   ref={avatarCanvasRef}
                   style={{
                     position: "absolute", zIndex: 11, pointerEvents: "none",
-                    width:  isSide ? "33.33%" : "25%",
+                    // A third of the reel's width, same as the export
+                    // (backend render.js compositeAvatar), so the preview
+                    // shows the avatar at its real size.
+                    width:  "33.33%",
                     height: isSide ? "100%"   : "auto",
                     ...(pos === "bottom-left"   ? { left: "0.8%",  bottom: "1.4%" }
                       : pos === "bottom-right"  ? { right: "0.8%", bottom: "1.4%" }

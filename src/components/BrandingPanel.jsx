@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { FONTS } from "../data/fonts.js";
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures } from "../utils/ambassador.js";
+import { readAvatarList } from "../utils/heygenAvatars.js";
 const LOGO_POSITIONS = ["top-left", "top-right", "top-center", "bottom-left", "bottom-right", "bottom-center"];
 const AVATAR_POSITIONS = ["bottom-left", "bottom-right", "bottom-center", "left", "right"];
 const CAPTION_POSITIONS = ["top", "middle", "bottom"];
@@ -146,6 +147,7 @@ export default function BrandingPanel({ onApply }) {
   const [avatars, setAvatars]             = useState([]);
   const [userAvatars, setUserAvatars]     = useState([]);
   const [avatarsLoading, setAvatarsLoading] = useState(false);
+  const [avatarsError, setAvatarsError]   = useState(null);
   const [avatarSource, setAvatarSource]   = useState("preset");
   const [stockTracks, setStockTracks]     = useState([]);
   const [tracksLoading, setTracksLoading] = useState(false);
@@ -242,15 +244,22 @@ export default function BrandingPanel({ onApply }) {
     setAvatarsLoading(true);
     try {
       const headers = await getHeaders();
+      setAvatarsError(null);
       const res = await fetch("/api/heygen/avatars", { headers });
-      const data = await res.json();
-      setAvatars(Array.isArray(data?.avatars) ? data.avatars : []);
+      const data = await res.json().catch(() => null);
+      // A HeyGen failure is now an error message, not an empty list.
+      const stock = readAvatarList(res.ok, data);
+      setAvatars(stock.avatars);
+      setAvatarsError(stock.error);
       try {
         const userRes = await fetch("/api/heygen/avatars?type=custom", { headers });
-        const userData = await userRes.json();
-        setUserAvatars(Array.isArray(userData?.avatars) ? userData.avatars : []);
+        const userData = await userRes.json().catch(() => null);
+        setUserAvatars(readAvatarList(userRes.ok, userData).avatars);
       } catch { setUserAvatars([]); }
-    } catch { setAvatars([]); }
+    } catch {
+      setAvatars([]);
+      setAvatarsError(readAvatarList(false, null).error);
+    }
     setAvatarsLoading(false);
   }
 
@@ -933,6 +942,11 @@ export default function BrandingPanel({ onApply }) {
                       }} />
                       <span style={{ color: "var(--onyx-text-faint)", fontSize: 13 }}>Loading avatars…</span>
                       <style>{`@keyframes brandingPanelSpin { to { transform: rotate(360deg); } }`}</style>
+                    </div>
+                  ) : avatarsError ? (
+                    <div role="alert" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: 20, marginBottom: 16, textAlign: "center" }}>
+                      <span style={{ color: "#fca5a5", fontSize: 13, lineHeight: 1.4 }}>{avatarsError}</span>
+                      <button onClick={loadAvatars} style={{ ...inp, width: "auto", cursor: "pointer", padding: "6px 14px" }}>Try again</button>
                     </div>
                   ) : (
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 10, marginBottom: 16 }}>
