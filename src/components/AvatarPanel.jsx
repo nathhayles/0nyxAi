@@ -411,7 +411,7 @@ export default function AvatarPanel({ scenes, setScenes, activeScene, reelVideoU
           )}
           {activeSceneObj?.avatar_status === "completed" && (
             <div style={{ marginTop: 6, fontSize: 11, color: "#22c55e", textAlign: "center" }}>
-              ✓ Avatar ready — will appear in render
+              ✓ Avatar ready — shown in the preview and the export
             </div>
           )}
           {activeSceneObj?.avatar_status === "failed" && (
