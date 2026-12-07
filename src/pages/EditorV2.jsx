@@ -4267,10 +4267,6 @@ export default function EditorV2() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [globalMusicUrl]);
 
-  // Clears the applied music entirely — the sync effect above only ever
-  // *adds* a clip when globalMusicUrl becomes truthy, it does nothing on the
-  // way back to empty, so this also has to remove the Music track's clip(s)
-  // directly or a stale clip would keep playing/exporting after "Clear".
   // The Library's music Apply, also used when a track is dropped on the
   // timeline's Music track (SequencerPanel onReplaceMusic).
   const applyLibraryMusic = useCallback((url, name) => {
@@ -4279,6 +4275,10 @@ export default function EditorV2() {
     setSavedMsg(`${name || "Track"} applied to reel.`);
   }, []);
 
+  // Clears the applied music entirely — the sync effect above only ever
+  // *adds* a clip when globalMusicUrl becomes truthy, it does nothing on the
+  // way back to empty, so this also has to remove the Music track's clip(s)
+  // directly or a stale clip would keep playing/exporting after "Clear".
   const clearMusic = useCallback(() => {
     setGlobalMusicUrl("");
     setGlobalMusicName("");
