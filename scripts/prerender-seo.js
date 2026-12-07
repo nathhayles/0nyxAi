@@ -12,9 +12,11 @@
 // `try_files $uri $uri/index.html /index.html;` will serve automatically --
 // no nginx config change needed (verified live 2026-07-28).
 //
-// Safe because <body> is untouched (just the empty #root div + script
-// tags) -- React mounts into it exactly as it does for the generic
-// dist/index.html, so there's no hydration mismatch to worry about.
+// Safe because #root is untouched (just the empty div + script tags) --
+// React mounts into it exactly as it does for the generic dist/index.html,
+// so there's no hydration mismatch to worry about. The one addition: a page
+// with noscriptHtml gets it in a <noscript> AFTER #root (never inside it),
+// for visitors and crawlers without JavaScript.
 
 import { readFileSync, writeFileSync, mkdirSync } from "fs";
 import { fileURLToPath } from "url";
@@ -161,6 +163,12 @@ function buildHead(page) {
   const jsonLdTags = jsonLdNodes.map((node) => `<script type="application/ld+json">${JSON.stringify(node)}</script>`).join("\n    ");
 
   html = html.replace("</head>", `    ${twitterTags}\n    ${jsonLdTags}\n  </head>`);
+
+  if (page.noscriptHtml) {
+    const root = '<div id="root"></div>';
+    if (!html.includes(root)) throw new Error(`prerender: no empty #root in dist/index.html for ${page.path}'s noscript`);
+    html = html.replace(root, `${root}\n    <noscript>${page.noscriptHtml}</noscript>`);
+  }
 
   return html;
 }
