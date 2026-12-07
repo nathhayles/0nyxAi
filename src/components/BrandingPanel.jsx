@@ -137,8 +137,9 @@ export default function BrandingPanel({ onApply }) {
   const [voices, setVoices]               = useState([]);
   const [voicesLoading, setVoicesLoading] = useState(false);
   const [voiceTier, setVoiceTier]         = useState("standard");
-  // Ambassador accounts: no premium voices, no avatars (HeyGen), no AI music
-  // (all server-enforced), so none of them is offered here.
+  // Ambassador accounts: everything is offered. Standard voices are free for
+  // them (monthly minutes); premium voices, avatars and AI music cost credits
+  // at the normal price -- the premium note below says so.
   const { ambassador } = useAmbassador();
   const ambF = ambassadorFeatures(ambassador);
   const tabs = TABS.filter((t) => t !== "Avatar" || ambF.avatars);
@@ -815,7 +816,9 @@ export default function BrandingPanel({ onApply }) {
                   </div>
                   {voiceTier === "premium" && (
                     <div style={{ fontSize: 11, color: "#fbbf24", padding: "6px 10px", background: "rgba(251,191,36,0.08)", border: "1px solid rgba(251,191,36,0.25)", borderRadius: 6, marginBottom: 12 }}>
-                      Premium voices use credits per scene
+                      {ambassador
+                        ? "Premium voices cost 1.5 credits per 100 characters each time a voiceover is made. Standard voices are free for you."
+                        : "Premium voices use credits per scene"}
                     </div>
                   )}
                   <input value={voiceSearch} onChange={e => setVoiceSearch(e.target.value)}

@@ -4,7 +4,7 @@ import CharacterTagTextarea from "./CharacterTagTextarea.jsx";
 import { getAuthHeaders } from "../utils/auth.js";
 import { TALKING_PRESENTER, DEFAULT_PRESENTER_RESOLUTION, presenterSceneBody } from "../utils/talkingPresenter.js";
 import useAmbassador from "../hooks/useAmbassador.js";
-import { ambassadorFeatures, filterVideoModels, isAllowedVideoModel, defaultVideoModel } from "../utils/ambassador.js";
+import { ambassadorFeatures, isFreeVideoModel, FREE_FOR_YOU } from "../utils/ambassador.js";
 
 function normalizeNarrationText(value) {
   return String(value || "").replace(/\s+/g, " ").trim();
@@ -175,17 +175,11 @@ export default function StoryboardPanel({
   const [stockResults, setStockResults] = useState({});
   const [stockSearching, setStockSearching] = useState({});
   const [uploadingScene, setUploadingScene] = useState({});
-  // Ambassador accounts (src/utils/ambassador.js): Limited can't generate or
-  // regenerate AI video; Pro regenerates with its allowed models only. No
-  // upscale, lip-sync or Talking presenter. The server enforces all of it.
+  // Ambassador accounts (src/utils/ambassador.js): every model is offered;
+  // Pro's free ones say so, the rest show their normal credit price.
   const { ambassador } = useAmbassador();
   const ambF = ambassadorFeatures(ambassador);
-  const regenOptions = filterVideoModels(REGEN_MODEL_OPTIONS, ambassador, "id");
-  useEffect(() => {
-    if (ambassador && ambF.regenerate && onRegenModelChange && !isAllowedVideoModel(regenModel, ambassador)) {
-      onRegenModelChange(defaultVideoModel(regenModel, ambassador, REGEN_MODEL_OPTIONS, "id"));
-    }
-  }, [ambassador, regenModel]); // eslint-disable-line react-hooks/exhaustive-deps
+  const regenOptions = REGEN_MODEL_OPTIONS;
   const [uploadingSourceImage, setUploadingSourceImage] = useState({});
   const [characters, setCharacters] = useState([]);
   // Upscale controls are ephemeral per-scene UI state (which of the 5
@@ -434,7 +428,7 @@ export default function StoryboardPanel({
                   }}
                 >
                   {regenOptions.map(opt => (
-                    <option key={opt.id} value={opt.id} disabled={opt.disabled}>{opt.label}{opt.disabled ? "" : ` — ${opt.creditsLabel || `${opt.credits} cr/scene`}`}</option>
+                    <option key={opt.id} value={opt.id} disabled={opt.disabled}>{opt.label}{opt.disabled ? "" : isFreeVideoModel(opt.id, ambassador) ? ` — ${FREE_FOR_YOU}` : ` — ${opt.creditsLabel || `${opt.credits} cr/scene`}`}</option>
                   ))}
                 </select>
                 {isPremium && (
