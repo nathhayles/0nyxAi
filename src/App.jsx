@@ -49,6 +49,7 @@ const LearnEuAiActDisclosure = lazy(() => import("./pages/LearnEuAiActDisclosure
 const LearnMagicResize = lazy(() => import("./pages/LearnMagicResize"));
 const LearnAudioToVideo = lazy(() => import("./pages/LearnAudioToVideo"));
 const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
+const DeleteAccountPage = lazy(() => import("./pages/DeleteAccountPage"));
 const Account = lazy(() => import("./pages/Account"));
 const AccountDeletionPending = lazy(() => import("./pages/AccountDeletionPending"));
 const Preview = lazy(() => import("./pages/Preview"));
@@ -427,6 +428,7 @@ export default function App() {
         <Route path="/blog/ai-video-marketing-budget" element={<BlogAiVideoMarketingBudget />} />
         <Route path="/blog/reshoot-and-style-system-launch" element={<BlogReshootAndStyleSystemLaunch />} />
         <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/delete-account" element={<DeleteAccountPage />} />
         <Route path="/account" element={<ProtectedRoute session={session} sessionLoading={sessionLoading}><Account /></ProtectedRoute>} />
         <Route path="/account-deletion-pending" element={<ProtectedRoute session={session} sessionLoading={sessionLoading}><AccountDeletionPending /></ProtectedRoute>} />
         <Route path="/branding" element={<ProtectedRoute session={session} sessionLoading={sessionLoading}><BrandingPanel onApply={(brand) => navigate("/projects", { state: { applyBrandId: brand.id } })} /></ProtectedRoute>} />

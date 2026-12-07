@@ -29,6 +29,7 @@ const urls = [
   "/support",
   "/terms",
   "/privacy",
+  "/delete-account",
   learnHub.path,
   ...learnPages.map((p) => p.path),
   blogHub.path,

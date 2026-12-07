@@ -1343,7 +1343,7 @@ export default function Music() {
             {/* Header */}
             <div style={{ marginBottom: 24 }}>
               <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 4 }}>Audio Tools — powered by Fadr</div>
-              <div style={{ fontSize: 13, color: "var(--onyx-text-faint)" }}>Upload a track (MP3, WAV, M4A) to detect BPM &amp; key, remove vocals, or separate stems. ~$0.05/min of audio.</div>
+              <div style={{ fontSize: 13, color: "var(--onyx-text-faint)" }}>Upload a track (MP3, WAV, M4A) to detect BPM &amp; key, remove vocals, or separate stems. BPM &amp; key: 2 credits · vocal removal: 5 credits/min · stems: 8 credits/min.</div>
             </div>
 
             {/* File drop zone */}
