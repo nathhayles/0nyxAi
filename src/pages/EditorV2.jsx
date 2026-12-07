@@ -4271,6 +4271,14 @@ export default function EditorV2() {
   // *adds* a clip when globalMusicUrl becomes truthy, it does nothing on the
   // way back to empty, so this also has to remove the Music track's clip(s)
   // directly or a stale clip would keep playing/exporting after "Clear".
+  // The Library's music Apply, also used when a track is dropped on the
+  // timeline's Music track (SequencerPanel onReplaceMusic).
+  const applyLibraryMusic = useCallback((url, name) => {
+    setGlobalMusicUrl(url || "");
+    if (name) setGlobalMusicName(name);
+    setSavedMsg(`${name || "Track"} applied to reel.`);
+  }, []);
+
   const clearMusic = useCallback(() => {
     setGlobalMusicUrl("");
     setGlobalMusicName("");
@@ -5209,11 +5217,7 @@ export default function EditorV2() {
             /></Safe>}
             {activeMenu==="library"    && <Safe name="AssetsLibraryPanel"><AssetsLibraryPanel
               initialExpandedType={libraryInitialSection}
-              onApplyMusic={(url, name) => {
-                setGlobalMusicUrl(url || "");
-                if (name) setGlobalMusicName(name);
-                setSavedMsg(`${name || "Track"} applied to reel.`);
-              }}
+              onApplyMusic={applyLibraryMusic}
               onApplySfx={applySfxToActiveScene}
               onApplyMedia={(item) => {
                 const targetId = activeScene || scenes[0]?.id;
@@ -5466,6 +5470,7 @@ export default function EditorV2() {
               safeZonePlatform={safeZonePlatform}
               onSafeZonePlatformChange={setSafeZonePlatform}
               onDeleteScene={deleteScene}
+              onReplaceMusic={applyLibraryMusic}
               onSfxOutOfRange={() => toast.show("SFX clip placed beyond the end of your video — it won't be included in the export.", "error")}
               theme={theme}
               onSeek={p => {
