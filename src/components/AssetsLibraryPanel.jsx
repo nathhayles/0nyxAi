@@ -399,7 +399,10 @@ function AssetSection({ section, expanded, onToggle, brandId, folderId, query, f
           {!loading && !items.length && !error && (
             <div style={{ fontSize: 12, color: "var(--onyx-text-mute)", padding: "4px 4px" }}>No {section.label.toLowerCase()} yet.</div>
           )}
-          <div style={{ display: "grid", gap: 6 }}>
+          {/* minmax(0, 1fr): a plain grid column grows to its widest row's
+              unwrapped filename, pushing every row (and its Apply button) past
+              the 320px panel, which clips it. */}
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 6 }}>
             {items.map((item) => (
               <div
                 key={item.id}
@@ -418,7 +421,7 @@ function AssetSection({ section, expanded, onToggle, brandId, folderId, query, f
                   e.stopPropagation();
                   setContextMenu({ x: e.clientX, y: e.clientY, item, mode: "menu" });
                 }}
-                style={{ display: "flex", alignItems: "center", gap: 8, border: "1px solid rgba(255,255,255,0.06)", borderRadius: 8, padding: "6px 8px", background: "rgba(0,0,0,0.15)", cursor: "grab" }}>
+                style={{ display: "flex", alignItems: "center", gap: 8, border: "1px solid rgba(255,255,255,0.06)", borderRadius: 8, padding: "6px 8px", background: "rgba(0,0,0,0.15)", cursor: "grab", minWidth: 0 }}>
                 <div
                   style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}
                   onMouseEnter={(e) => handleHoverEnter(item, e)}
@@ -441,7 +444,7 @@ function AssetSection({ section, expanded, onToggle, brandId, folderId, query, f
                   onChange={(e) => handleMove(item, e.target.value)}
                   onClick={(e) => e.stopPropagation()}
                   title="Move to folder"
-                  style={{ background: "var(--onyx-surface)", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text-faint)", borderRadius: 6, padding: "3px 4px", fontSize: 11, flexShrink: 0, maxWidth: 90 }}
+                  style={{ background: "var(--onyx-surface)", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text-faint)", borderRadius: 6, padding: "3px 4px", fontSize: 11, flex: "0 1 auto", minWidth: 56, maxWidth: 90 }}
                 >
                   <option value="">Unfiled</option>
                   {folders.map((f) => (

@@ -15,8 +15,9 @@ import { usePlayheadTicker } from "../hooks/usePlayheadTicker.js";
 import { PLATFORM_SAFE_ZONES, SAFE_ZONE_PLATFORMS } from "../data/platformSafeZones.js";
 import {
   TRACK_TYPES, makeClip, totalDuration, snapTargets, nearestSnap, evalVolumeEnvelope,
-  clipOverlapsTrack, SPEED_RAMP_PRESETS,
+  SPEED_RAMP_PRESETS,
 } from "../reducers/timelineReducer.js";
+import { isDropAllowed, resolveTimelineDrop } from "../utils/timelineDrop.js";
 import { AUDIO_CEILING_MULTIPLIERS } from "@shared/audioConstants.js";
 import { TRANSITION_CATALOG, normalizeTransition } from "../utils/transitions.js";
 import { STYLE_PRESETS } from "../config/stylePresets.js";
@@ -101,30 +102,6 @@ const TRACK_ICON_SVG = {
   music: <svg viewBox="0 0 24 24" width={12} height={12} fill="none" stroke="currentColor" strokeWidth={1.8}><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>,
   sfx: <svg viewBox="0 0 24 24" width={12} height={12} fill="none" stroke="currentColor" strokeWidth={1.8}><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>,
 };
-
-// Media "kind" each track accepts on a Library/panel drop. voiceover is
-// generated (TTS), never manually dropped onto — always rejected.
-const TRACK_ACCEPTS = {
-  video:     ["video", "image"],
-  broll:     ["video", "image"],
-  fx:        ["video", "image", "fx"],
-  voiceover: [],
-  music:     ["audio"],
-  sfx:       ["audio"],
-};
-
-function mediaKind(media) {
-  return media?.type || media?.mediaType || (media?.elementType ? "fx" : null) || "video";
-}
-
-// Dynamic stem tracks (key starts with "stem-") aren't in TRACK_ACCEPTS but
-// are always audio.
-function isDropAllowed(trackKey, media) {
-  if (trackKey === "voiceover") return false;
-  const accepted = TRACK_ACCEPTS[trackKey] || (trackKey.startsWith("stem-") ? ["audio"] : null);
-  if (!accepted) return true; // unknown custom track — don't block
-  return accepted.includes(mediaKind(media));
-}
 
 // Returns display meta for any track — built-in or dynamic (stem).
 function trackMeta(track) {
@@ -930,7 +907,8 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
       // rect.left already reflects the row's current scroll position (it scrolls
       // natively with the container) — do not add scrollLeft again on top.
       const x     = e.clientX - rect.left;
-      let time    = Math.max(0, x / zoom);
+      const cursorTime = Math.max(0, x / zoom);
+      let time    = cursorTime;
       const dur   = Number(media.duration) || 5;
       if (snapEnabled) {
         const thresh = SNAP_PX / zoom;
@@ -941,11 +919,14 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
         if (distL <= distR && snapL !== null) time = snapL;
         else if (snapR !== null)              time = Math.max(0, snapR - dur);
       }
-      if (clipOverlapsTrack(track, time, dur)) {
+      // Dropping on a scene (video track) or on the music track replaces what's
+      // there, like the panels' Apply; anywhere else adds a clip if it fits.
+      const decision = resolveTimelineDrop(track, media, { cursorTime, time });
+      if (decision.action === "reject") {
         flashReject();
         return;
       }
-      onDrop(track.key, time, media);
+      onDrop(track.key, time, media, decision);
     } catch (err) { console.error("[sequencer] drop parse error:", err); }
   }
 
@@ -1188,6 +1169,7 @@ function SequencerPanelBase({
   safeZoneEnabled, onSafeZoneToggle, safeZonePlatform, onSafeZonePlatformChange,
   onDeleteScene,
   onSfxOutOfRange,
+  onReplaceMusic,
   theme,
   onOpenTransitionPanel,
 }) {
@@ -1352,9 +1334,32 @@ function SequencerPanelBase({
   const totalWidth = Math.max((totalSec + 10) * zoom, 800);
 
   // ── handle drop from VisualsPanel / media panel ────────────────────────────
-  const handleDrop = useCallback((trackKey, startTime, media) => {
+  const handleDrop = useCallback((trackKey, startTime, media, decision = { action: "add" }) => {
     const rawUrl = media.url || media.mediaUrl || media.src || media.video_files?.[0]?.link || media.videoUrl || '';
     const fullUrl = rawUrl.startsWith('http') ? rawUrl : rawUrl ? `https://onyx-reelz.com${rawUrl}` : '';
+
+    // Dropped on a scene: swap that scene's media, same fields as the Library's
+    // Apply (EditorV2 onApplyMedia), and point its timeline clip at it.
+    if (decision.action === "replace-scene") {
+      const clip = decision.clip;
+      if (!fullUrl || !clip?.sceneId) return;
+      const thumb = media.thumbnail || media.thumb || fullUrl;
+      const mediaType = media.mediaType || media.type
+        || (/\.(mp4|webm|mov|m4v)(\?|$)/i.test(fullUrl) ? 'video' : 'image');
+      updateScene?.(clip.sceneId, { mediaUrl: fullUrl, url: fullUrl, thumbnail: thumb, stockThumb: thumb, mediaType });
+      dispatch({ type: "UPDATE_CLIP", clipId: clip.id, changes: { src: fullUrl, thumbnail: thumb } });
+      return;
+    }
+    // Dropped on the music track: becomes the reel's music, same as Apply
+    // (EditorV2 rebuilds the one spanning music clip from it).
+    if (decision.action === "replace-music" && onReplaceMusic) {
+      if (!fullUrl) return;
+      onReplaceMusic(fullUrl, media.label || media.name || "");
+      setBeatBpm(null);
+      setBpmError("");
+      return;
+    }
+
     const dur = media.duration || 5;
     const clip = makeClip({
       trackKey,
@@ -1391,26 +1396,6 @@ function SequencerPanelBase({
       if (startTime >= videoEnd) onSfxOutOfRange?.();
     }
 
-    // If dropping onto video track, update the existing scene clip's mediaUrl instead of adding a new clip
-    if (trackKey === 'video' && fullUrl) {
-      const videoTrack = timelineState.tracks.find(t => t.key === 'video');
-      const overlappingClip = videoTrack?.clips.find(c =>
-        c.sceneId &&
-        startTime >= c.startTime &&
-        startTime < c.startTime + (c.trimEnd - c.trimStart)
-      );
-      if (overlappingClip?.sceneId) {
-        const mediaType = /\.(mp4|webm|mov|m4v)(\?|$)/i.test(fullUrl) ? 'video' : 'image';
-        updateScene?.(overlappingClip.sceneId, {
-          mediaUrl: fullUrl,
-          url: fullUrl,
-          thumbnail: media.thumbnail || media.thumb || fullUrl,
-          mediaType,
-        });
-        dispatch({ type: "UPDATE_CLIP", clipId: overlappingClip.id, changes: { src: fullUrl, thumbnail: fullUrl } });
-      }
-    }
-
     // A new music clip invalidates the old beat grid. BPM detection is no
     // longer automatic: it costs credits (Fadr analyse), so it only runs when
     // the user clicks "Detect BPM" (detectBpm below).
@@ -1418,7 +1403,7 @@ function SequencerPanelBase({
       setBeatBpm(null);
       setBpmError("");
     }
-  }, [dispatch, timelineState, updateScene, onSfxOutOfRange]);
+  }, [dispatch, timelineState, updateScene, onSfxOutOfRange, onReplaceMusic]);
 
   // ── scrub ─────────────────────────────────────────────────────────────────
   const handleScrub = useCallback((time) => {
