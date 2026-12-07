@@ -1170,6 +1170,7 @@ function SequencerPanelBase({
   onDeleteScene,
   onSfxOutOfRange,
   onReplaceMusic,
+  onReplaceSceneMedia,
   theme,
   onOpenTransitionPanel,
 }) {
@@ -1343,6 +1344,12 @@ function SequencerPanelBase({
     if (decision.action === "replace-scene") {
       const clip = decision.clip;
       if (!fullUrl || !clip?.sceneId) return;
+      // EditorV2's applyMediaToScene: same as Apply, incl. fitting the scene
+      // to the video's real length.
+      if (onReplaceSceneMedia) {
+        onReplaceSceneMedia(clip.sceneId, { ...media, url: fullUrl });
+        return;
+      }
       const thumb = media.thumbnail || media.thumb || fullUrl;
       const mediaType = media.mediaType || media.type
         || (/\.(mp4|webm|mov|m4v)(\?|$)/i.test(fullUrl) ? 'video' : 'image');
@@ -1403,7 +1410,7 @@ function SequencerPanelBase({
       setBeatBpm(null);
       setBpmError("");
     }
-  }, [dispatch, timelineState, updateScene, onSfxOutOfRange, onReplaceMusic]);
+  }, [dispatch, timelineState, updateScene, onSfxOutOfRange, onReplaceMusic, onReplaceSceneMedia]);
 
   // ── scrub ─────────────────────────────────────────────────────────────────
   const handleScrub = useCallback((time) => {
