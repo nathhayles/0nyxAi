@@ -69,8 +69,8 @@ export default function VoiceOverPanel({
 
   // Two user-facing tiers: "standard" (OpenAI + Google Standard/WaveNet) and "premium" (ElevenLabs + Google Chirp3-HD)
   const [voiceTier, setVoiceTier] = useState("standard");
-  // Ambassador accounts: standard voices only (premium answers 403), and the
-  // minutes shown are their monthly ambassador pool.
+  // Ambassador accounts: standard voices and Google Chirp 3 HD (other premium
+  // voices answer 403), and the minutes shown are their monthly ambassador pool.
   const { ambassador } = useAmbassador();
   const ambF = ambassadorFeatures(ambassador);
   // Ambassadors get the Premium tab for Google Chirp 3 HD; ElevenLabs voices
