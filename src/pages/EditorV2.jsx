@@ -43,6 +43,8 @@ import DesktopOnlyGate from "../components/DesktopOnlyGate.jsx";
 import { stripNarrationTags } from "../utils/narrationTags.js";
 import { TALKING_PRESENTER, PRESENTER_CAPABILITIES, presenterSceneBody } from "../utils/talkingPresenter.js";
 import { voiceoverReplacedChanges, resyncedChanges, voiceInVideoSceneIds } from "../utils/lipSyncState.js";
+import { fitSceneDuration, anchorVoiceoverClips } from "../utils/sceneAutoFit.js";
+import { shouldHoldForVoiceover } from "../utils/voiceoverStartGate.js";
 import { purchasesAllowed, NO_CREDITS_TEXT } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
 import useAmbassador from "../hooks/useAmbassador.js";
@@ -2221,6 +2223,32 @@ export default function EditorV2() {
   const [safeZoneEnabled,  setSafeZoneEnabled]  = useState(false);
   const [safeZonePlatform, setSafeZonePlatform] = useState("tiktok");
   const audioElementsRef   = useRef(new Map());   // clipId → HTMLAudioElement
+  // Pooled audio element for a timeline audio clip, created (and starting to
+  // download, preload="auto") on first request. Pooled elements previously
+  // kept whatever src they were created with forever, even if the clip's src
+  // later changed (e.g. a regenerated voiceover) -- recreated on mismatch
+  // instead of silently playing stale audio or re-failing on an old bad URL.
+  const ensureAudioElement = (clip) => {
+    let el = audioElementsRef.current.get(clip.id);
+    if (el && el.dataset.src !== clip.src) { el.pause(); el = null; audioElementsRef.current.delete(clip.id); }
+    if (!el) {
+      el = new Audio(clip.src);
+      el.dataset.src = clip.src;
+      el.preload = "auto";
+      // A source that's fundamentally unplayable (404, wrong codec,
+      // stale/moved URL) fails every single play() attempt -- without
+      // this, the tick loop (runs on every animation frame, ~60/sec)
+      // retries forever, logging a fresh console.error and burning CPU
+      // every frame instead of once. Real fix belongs in whatever produced
+      // the broken URL; this stops the runaway retry storm regardless.
+      el.addEventListener("error", () => { el.dataset.playFailed = "1"; }, { once: true });
+      audioElementsRef.current.set(clip.id, el);
+    }
+    return el;
+  };
+  // Set when playback starts or seeks while playing: the tick holds the
+  // playhead there until any voiceover in range can play (voiceoverStartGate.js).
+  const voiceoverGateRef = useRef(null); // { since: seconds } | null
   const musicVolumeRef     = useRef(60);
   const voiceoverVolumeRef = useRef(100);
   const hasStemTracks      = useRef(false);
@@ -2540,7 +2568,7 @@ export default function EditorV2() {
             for (const bt of base.tracks) {
               if (!presentKeys.has(bt.key)) mergedTracks.push(bt);
             }
-            timelineToLoad = { ...d.timeline, tracks: mergedTracks };
+            timelineToLoad = { ...d.timeline, tracks: anchorVoiceoverClips(mergedTracks) };
           }
           dispatch({ type: "LOAD_STATE", state: timelineToLoad });
           if (timelineToLoad.tracks?.some(t => t.key?.startsWith("stem-"))) hasStemTracks.current = true;
@@ -3273,6 +3301,7 @@ export default function EditorV2() {
       wallTime:         performance.now() / 1000,
       playheadAtStart:  timelineState.playhead ?? 0,
     };
+    voiceoverGateRef.current = { since: performance.now() / 1000 };
     livePlayheadRef.current = timelineState.playhead ?? 0;
 
     // Debug: log first stem clip src so we can verify URLs are populated
@@ -3294,6 +3323,36 @@ export default function EditorV2() {
       // ever calls tick() again once it stops rescheduling itself.
       if (seekingRef.current && !playStartRef.current) { rafId = requestAnimationFrame(tick); return; }
       const now     = performance.now() / 1000;
+
+      // Just started or seeked: wait (max 2 s) for any voiceover that should
+      // already be playing to be able to play, keeping the clock stopped so
+      // the audio starts in sync from its first word instead of being seeked
+      // past it (voiceoverStartGate.js).
+      if (voiceoverGateRef.current) {
+        const holdPH = playStartRef.current.playheadAtStart;
+        const lipSynced = voiceInVideoSceneIds(scenesRef.current);
+        const voClips = (tracksRef.current.find(t => t.key === "voiceover")?.clips || [])
+          .filter(c => c.src && !(c.sceneId != null && lipSynced.has(String(c.sceneId))));
+        const hold = shouldHoldForVoiceover({
+          clips: voClips,
+          playhead: holdPH,
+          heldSeconds: now - voiceoverGateRef.current.since,
+          elementFor: (clip) => {
+            const el = ensureAudioElement(clip);
+            return { readyState: el.readyState, failed: !!el.dataset.playFailed };
+          },
+        });
+        if (hold) {
+          playStartRef.current = { wallTime: now, playheadAtStart: holdPH };
+          document.querySelectorAll(".v2-preview-video-a, .v2-preview-video-b").forEach(v => { if (!v.paused) v.pause(); });
+          uploadVideoRef.current?.pause();
+          uploadVideoRef2.current?.pause();
+          rafId = requestAnimationFrame(tick);
+          return;
+        }
+        voiceoverGateRef.current = null;
+      }
+
       const elapsed = now - playStartRef.current.wallTime;
       const newPH   = playStartRef.current.playheadAtStart + elapsed;
 
@@ -3726,26 +3785,7 @@ export default function EditorV2() {
           }
           const clipDur = clip.trimEnd - clip.trimStart;
           const inRange = newPH >= clip.startTime && newPH < clip.startTime + clipDur;
-          let el = audioElementsRef.current.get(clip.id);
-          // Pooled elements previously kept whatever src they were created
-          // with forever, even if the clip's src later changed (e.g. a
-          // regenerated voiceover) -- recreate on mismatch instead of
-          // silently playing stale audio or re-failing on an old bad URL.
-          if (el && el.dataset.src !== clip.src) { el.pause(); el = null; audioElementsRef.current.delete(clip.id); }
-          if (!el) {
-            el = new Audio(clip.src);
-            el.dataset.src = clip.src;
-            el.preload = "auto";
-            // A source that's fundamentally unplayable (404, wrong codec,
-            // stale/moved URL) fails every single play() attempt -- without
-            // this, the tick loop below (runs on every animation frame,
-            // ~60/sec) retries forever, logging a fresh console.error and
-            // burning CPU every frame instead of once. Real fix belongs in
-            // whatever produced the broken URL; this stops the runaway
-            // retry storm regardless of the underlying cause.
-            el.addEventListener("error", () => { el.dataset.playFailed = "1"; }, { once: true });
-            audioElementsRef.current.set(clip.id, el);
-          }
+          const el = ensureAudioElement(clip);
           el.muted = !!track.muted;
           // Real absolute volume = sliderVolume * this track's ceiling
           // multiplier (see shared/audioConstants.js -- e.g. music is hard-
@@ -3793,7 +3833,10 @@ export default function EditorV2() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaying, totalSec]);
 
-  // Keep audioElementsRef pool in sync — dispose elements whose clip no longer exists
+  // Keep audioElementsRef pool in sync — dispose elements whose clip no longer
+  // exists, and create (start downloading) the voiceover ones up front: created
+  // only on the first playback frame, scene 1's voiceover was still loading
+  // when it was due, and the first word got skipped.
   useEffect(() => {
     const liveIds = new Set(
       timelineState.tracks
@@ -3807,6 +3850,10 @@ export default function EditorV2() {
         audioElementsRef.current.delete(id);
       }
     });
+    (timelineState.tracks.find(t => t.key === "voiceover")?.clips || [])
+      .filter(c => c.src)
+      .forEach(c => ensureAudioElement(c));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timelineState.tracks]);
 
   const updateScene = useCallback((id, changes) => {
@@ -3824,7 +3871,7 @@ export default function EditorV2() {
       let durationChanged = false;
       if ('duration' in changes) {
         clipChanges.duration = changes.duration;
-        clipChanges.trimEnd = (clip.trimStart ?? 0) + changes.duration;
+        clipChanges.trimEnd = (changes.trimStart ?? clip.trimStart ?? 0) + changes.duration;
         durationChanged = Number(changes.duration) !== Number(clip.duration);
       }
       // Reflow downstream clips when duration actually changes (e.g. a scene's
@@ -3840,6 +3887,37 @@ export default function EditorV2() {
   }, [timelineState.tracks, dispatch, pushHistorySnapshot]);
   const updateSceneRef = useRef(updateScene);
   updateSceneRef.current = updateScene;
+
+  // New media on a scene (Library Apply, or a drop on the scene in the
+  // timeline): swap it in, then fit the scene to the video's real length
+  // (sceneAutoFit.js) -- updateScene's RESIZE_CLIP_REFLOW moves every later
+  // clip along, so nothing overlaps or leaves a gap. Images keep the scene's
+  // length; a voiced scene never gets shorter than its voiceover.
+  const applyMediaToScene = useCallback(async (sceneId, item) => {
+    const url = item?.url || item?.mediaUrl;
+    if (!sceneId || !url) return;
+    const fullUrl = url.startsWith('http') ? url : `https://onyx-reelz.com${url}`;
+    const newThumb = item.thumbnail || item.thumb || fullUrl;
+    const mediaType = item.mediaType || item.type
+      || (/\.(mp4|webm|mov|m4v)(\?|$)/i.test(fullUrl) ? 'video' : 'image');
+    updateSceneRef.current(sceneId, { mediaUrl: fullUrl, url: fullUrl, thumbnail: newThumb, stockThumb: newThumb, mediaType });
+    if (mediaType !== "video") return;
+    const videoDuration = await probeVideoDuration(fullUrl);
+    // Still this scene's media? (another Apply/drop may have replaced it while probing)
+    const scene = (scenesRef.current || []).find(s => s.id === sceneId);
+    if (!scene || (scene.mediaUrl || scene.url) !== fullUrl) return;
+    if (videoDuration == null) {
+      toast.show("Couldn't read this video's length, so the scene kept its duration.", "info");
+      return;
+    }
+    const fit = fitSceneDuration({ mediaType, videoDuration, currentDuration: scene.duration, voiceoverDuration: scene.voiceoverDuration });
+    if (fit.changed) {
+      updateSceneRef.current(sceneId, { duration: fit.duration, trimStart: 0, trimEnd: fit.duration, sourceDuration: videoDuration });
+    }
+    if (fit.keptForVoiceover) {
+      toast.show(`This video is ${videoDuration.toFixed(1)}s, shorter than the scene's voiceover, so the scene stays ${fit.duration.toFixed(1)}s and the last frame holds until the voiceover ends.`, "info");
+    }
+  }, [toast]);
 
   // Backfills any scene left with a jobId + generationPending:true but no
   // real media -- the trail regenerateScene now leaves behind when its own
@@ -5222,16 +5300,7 @@ export default function EditorV2() {
               onApplyMedia={(item) => {
                 const targetId = activeScene || scenes[0]?.id;
                 if (!targetId) return;
-                const url = item.url || item.mediaUrl;
-                const fullUrl = url?.startsWith('http') ? url : `https://onyx-reelz.com${url}`;
-                const newThumb = item.thumbnail || item.thumb || fullUrl;
-                updateScene(targetId, {
-                  mediaUrl: fullUrl,
-                  url: fullUrl,
-                  thumbnail: newThumb,
-                  stockThumb: newThumb,
-                  mediaType: item.mediaType || 'video'
-                });
+                applyMediaToScene(targetId, item);
               }}
             /></Safe>}
             {activeMenu==="text"       && <Safe name="TextPanel"><TextPanel dispatch={dispatchWithHistory} playhead={playhead} selectedClip={selectedFxClip} brand={brand}/></Safe>}
@@ -5471,6 +5540,7 @@ export default function EditorV2() {
               onSafeZonePlatformChange={setSafeZonePlatform}
               onDeleteScene={deleteScene}
               onReplaceMusic={applyLibraryMusic}
+              onReplaceSceneMedia={applyMediaToScene}
               onSfxOutOfRange={() => toast.show("SFX clip placed beyond the end of your video — it won't be included in the export.", "error")}
               theme={theme}
               onSeek={p => {
@@ -5480,6 +5550,7 @@ export default function EditorV2() {
                 // If playing, restart the play clock from the new position so the tick stays in sync
                 if (playStartRef.current) {
                   playStartRef.current = { wallTime: performance.now() / 1000, playheadAtStart: t };
+                  voiceoverGateRef.current = { since: performance.now() / 1000 };
                 }
                 // Brief seek lock to prevent double-fire jitter (but don't suppress if playing)
                 seekingRef.current = true;
