@@ -18,7 +18,7 @@ import { estimateSceneCount, estimateScenes } from "../utils/sceneEstimate.js";
 import { purchasesAllowed, NO_CREDITS_TEXT } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
 import useAmbassador from "../hooks/useAmbassador.js";
-import { ambassadorFeatures, filterVideoModels, isAllowedVideoModel, defaultVideoModel, defaultRatio, filterRatios } from "../utils/ambassador.js";
+import { ambassadorFeatures, isFreeVideoModel, FREE_FOR_YOU, defaultRatio, filterRatios } from "../utils/ambassador.js";
 import { CREATE_RATIO_OPTIONS } from "../data/createRatios.js";
 
 const AUTOSAVE_KEY = "onyx_editor_autosave_v2";
@@ -277,22 +277,12 @@ export default function CreatePage() {
 
   const selectedTemplate = TEMPLATES.find(t => t.id === selectedTemplateId) || null;
 
-  // Ambassador accounts (src/utils/ambassador.js): Limited has no AI video
-  // (Standard Storyboard only); Pro picks from its allowed models only. No
-  // Auto, Talking presenter or Reshoot. The server enforces all of this.
+  // Ambassador accounts (src/utils/ambassador.js): every model and option is
+  // offered; Pro's free models are marked "Free for you" (within their
+  // monthly allowance), everything else shows its normal credit price.
   const { ambassador } = useAmbassador();
   const features = ambassadorFeatures(ambassador);
-  const videoModelOptions = filterVideoModels(VIDEO_MODEL_OPTIONS, ambassador, "id");
-  useEffect(() => {
-    if (!ambassador) return;
-    if (!features.aiVideo) {
-      setMode((m) => (m === "ai" ? "standard" : m));
-      setPageMode((m) => (m === "quick" ? "storyboard" : m));
-    } else if (!isAllowedVideoModel(videoModel, ambassador)) {
-      setVideoModel(defaultVideoModel(videoModel, ambassador, VIDEO_MODEL_OPTIONS, "id"));
-    }
-    if (!features.presenter) setTalkingPresenter(false);
-  }, [ambassador]); // eslint-disable-line react-hooks/exhaustive-deps
+  const videoModelOptions = VIDEO_MODEL_OPTIONS;
   // Also catches a ratio set later (e.g. by a template): ambassadors always
   // land on a ratio their exports support.
   useEffect(() => {
@@ -342,7 +332,10 @@ export default function CreatePage() {
   // Only block if credits have loaded and are genuinely insufficient. With
   // Talking presenter the rough word-count estimate overstates the cost, so
   // the review screen (exact total, Generate disabled when short) decides.
-  const insufficientCredits = mode === "ai" && !isAutoModel && !usePresenter && credits !== null && estimatedCredits > credits;
+  // A Pro ambassador's free model doesn't need credits (the server charges
+  // them only if this month's free allowance has run out).
+  const freeModelForAmbassador = isFreeVideoModel(videoModel, ambassador);
+  const insufficientCredits = mode === "ai" && !isAutoModel && !usePresenter && !freeModelForAmbassador && credits !== null && estimatedCredits > credits;
 
   const canGenerate = useMemo(() => {
     if (!script.trim()) return false;
@@ -1001,7 +994,7 @@ export default function CreatePage() {
               <div style={{ fontWeight: 600, marginBottom: 10, color: "var(--onyx-text)" }}>Estimator</div>
               <div style={{ color: "var(--onyx-text-faint)" }}>Words: {wordCount}</div>
               <div style={{ color: "var(--onyx-text-faint)" }}>Scenes: {estimatedScenes}</div>
-              {mode === "ai" && videoSceneCount > 0 && <div style={{ color: "var(--onyx-text-faint)" }}>{selectedModelOption.creditsLabel ? `${selectedModelOption.creditsLabel} (${videoSceneCount} scene${videoSceneCount === 1 ? "" : "s"})` : `${selectedModelOption.credits} credits × ${videoSceneCount} scene${videoSceneCount === 1 ? "" : "s"}`}</div>}
+              {mode === "ai" && videoSceneCount > 0 && <div style={{ color: "var(--onyx-text-faint)" }}>{freeModelForAmbassador ? `${FREE_FOR_YOU} (${videoSceneCount} scene${videoSceneCount === 1 ? "" : "s"}, within your monthly allowance)` : selectedModelOption.creditsLabel ? `${selectedModelOption.creditsLabel} (${videoSceneCount} scene${videoSceneCount === 1 ? "" : "s"})` : `${selectedModelOption.credits} credits × ${videoSceneCount} scene${videoSceneCount === 1 ? "" : "s"}`}</div>}
               {showStartFrameEstimate && (
                 <div style={{ color: "var(--onyx-text-faint)" }}>
                   {characterLock
@@ -1144,7 +1137,9 @@ export default function CreatePage() {
                             <div style={{
                               fontSize: 11, fontWeight: 700, marginTop: 2,
                               color: videoModel === opt.id ? "#00d2ff" : "rgba(255,255,255,0.4)",
-                            }}>{opt.creditsLabel || `${opt.credits} cr/scene`}</div>
+                            }}>{isFreeVideoModel(opt.id, ambassador)
+                              ? `${FREE_FOR_YOU} · normally ${opt.creditsLabel || `${opt.credits} cr/scene`}`
+                              : (opt.creditsLabel || `${opt.credits} cr/scene`)}</div>
                           )}
                         </div>
                       </label>

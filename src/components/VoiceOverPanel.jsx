@@ -7,7 +7,7 @@ import { getAuthHeaders } from "../utils/auth.js";
 import HelpTooltip from "./HelpTooltip.jsx";
 import { voiceIsInVideo } from "../utils/lipSyncState.js";
 import useAmbassador from "../hooks/useAmbassador.js";
-import { ambassadorFeatures, ambassadorUsageSummary } from "../utils/ambassador.js";
+import { ambassadorFeatures, ambassadorUsageSummary, isPremiumVoice, isVoiceFreeForAmbassador, premiumVoiceCredits, FREE_FOR_YOU } from "../utils/ambassador.js";
 
 // Voice names that get a "Popular" badge (Premium tab)
 const POPULAR_VOICE_NAMES = new Set(["Natasha", "Aaron"]);
@@ -69,10 +69,13 @@ export default function VoiceOverPanel({
 
   // Two user-facing tiers: "standard" (OpenAI + Google Standard/WaveNet) and "premium" (ElevenLabs + Google Chirp3-HD)
   const [voiceTier, setVoiceTier] = useState("standard");
-  // Ambassador accounts: standard voices only (premium answers 403), and the
-  // minutes shown are their monthly ambassador pool.
-  const { ambassador } = useAmbassador();
-  const premiumAllowed = ambassadorFeatures(ambassador).premiumVoices;
+  // Ambassador accounts: every voice is available. Free ones for them
+  // (Standard; Chirp 3 HD for Pro) come out of their monthly voiceover
+  // minutes and are marked "Free for you"; the others show their normal
+  // credit price. The minutes shown are their monthly ambassador pool.
+  const { ambassador, refresh: refreshAmbassador } = useAmbassador();
+  const ambF = ambassadorFeatures(ambassador);
+  const premiumAllowed = ambF.premiumVoices;
   const ambUsage = ambassadorUsageSummary(ambassador);
   useEffect(() => { if (!premiumAllowed) setVoiceTier("standard"); }, [premiumAllowed]);
   // Language selector — applies to Google voices in both tiers
@@ -265,9 +268,18 @@ export default function VoiceOverPanel({
     }
   }, [filteredVoices, selectedVoiceId]);
 
+  // Ambassadors: "Free for you" or the voice's normal price.
+  const voiceFreeForAmbassador = (voice) => isVoiceFreeForAmbassador(voiceProvider(voice), voice.id, ambassador);
+  const voiceCostsCredits = (voice) => isPremiumVoice(voiceProvider(voice), voice.id);
+
   const selectedScene = safeScenes[selectedSceneIndex] || null;
   const isGeneratingSelected = !!generatingVoiceoverScenes?.has(selectedSceneIndex);
   const selectedVoice = fullCatalog.find(v => v.id === selectedVoiceId) || null;
+  // Price shown before Apply when the selected voice costs credits for this
+  // account (an ambassador's free voice doesn't, unless their minutes have
+  // run out -- the server then charges this same normal price).
+  const selectedVoicePaid = !!selectedVoice && voiceCostsCredits(selectedVoice) && !voiceFreeForAmbassador(selectedVoice);
+  const narrationChars = (scene) => normalizeNarrationText(scene?.narration || "").length;
 
   // Proactive "your selection won't apply here" note (Option 1, 2026-08-12)
   // -- computed BEFORE the user clicks Apply, from the same characters data
@@ -281,13 +293,19 @@ export default function VoiceOverPanel({
     [safeScenes, characters]
   );
 
-  const handleApplyToScene = () => {
+  // Ambassadors: refresh the minutes shown after any apply, Premium tab too
+  // (Chirp for Pro comes out of the same pool).
+  const afterApply = () => { if (ambassador) refreshAmbassador(); };
+
+  const handleApplyToScene = async () => {
     if (!selectedScene || !normalizeNarrationText(selectedScene?.narration || "")) return;
-    applyVoiceToReel(selectedVoiceId, voiceTier, [selectedSceneIndex]);
+    await applyVoiceToReel(selectedVoiceId, voiceTier, [selectedSceneIndex]);
+    afterApply();
   };
 
-  const handleApplyToAll = () => {
-    applyVoiceToReel(selectedVoiceId, voiceTier);
+  const handleApplyToAll = async () => {
+    await applyVoiceToReel(selectedVoiceId, voiceTier);
+    afterApply();
   };
 
   const activeFilters = [filterGender, filterAccent, filterLanguage].filter(f => f !== "all").length
@@ -455,7 +473,7 @@ export default function VoiceOverPanel({
 
             {ambUsage && (
               <div style={{ fontSize: 10, color: "var(--onyx-text-faint)", marginBottom: 6 }}>
-                Ambassador voiceover minutes: {ambUsage.voUsed} / {ambUsage.voQuota} this month
+                Free voiceover minutes: {ambUsage.voUsed} / {ambUsage.voQuota} this month ({ambUsage.tierLabel === "Pro" ? "Standard and Chirp HD voices" : "Standard voices"})
               </div>
             )}
             {!ambUsage && voMinutes && voiceTier !== "premium" && (
@@ -480,6 +498,8 @@ export default function VoiceOverPanel({
             const isLoadingPreview = previewLoadingId === voice.id;
             const starred = favorites.has(`${voiceProvider(voice)}:${voice.id}`);
             const isPopular = voiceTier === "premium" && POPULAR_VOICE_NAMES.has(String(voice.name || "").split(" - ")[0].trim());
+            const freeForYou = voiceFreeForAmbassador(voice);
+            const paid = !!ambassador && !freeForYou && voiceCostsCredits(voice);
             return (
               <div
                 key={voice.id}
@@ -503,6 +523,16 @@ export default function VoiceOverPanel({
                     {voice.tier && voice.provider === "google" && (
                       <span style={GOOGLE_TIER_BADGE[voice.tier] || GOOGLE_TIER_BADGE["Standard"]}>
                         {TIER_DISPLAY_LABEL[voice.tier] || voice.tier}
+                      </span>
+                    )}
+                    {freeForYou && (
+                      <span style={{ ...BADGE_BASE, color: "var(--onyx-success, #4ade80)", border: "1px solid var(--onyx-success, #4ade80)" }}>
+                        {FREE_FOR_YOU}
+                      </span>
+                    )}
+                    {paid && (
+                      <span style={{ ...BADGE_BASE, color: "var(--onyx-text-dim)", border: "1px solid var(--onyx-hairline-strong)" }}>
+                        1.5 cr / 100 chars
                       </span>
                     )}
                     {isPopular && (
@@ -653,6 +683,15 @@ export default function VoiceOverPanel({
         {voiceIsInVideo(selectedScene) && (
           <div style={{ fontSize: 10, color: "var(--onyx-amber)", marginBottom: 6, lineHeight: 1.4 }}>
             This scene's voice is in its lip-synced video. Applying a new voiceover mutes the video's own audio until you regenerate to re-sync.
+          </div>
+        )}
+
+        {/* Price before Apply, for a voice that costs credits */}
+        {selectedVoicePaid && (
+          <div style={{ fontSize: 11, color: "var(--onyx-text-dim)", marginBottom: 6 }}>
+            {selectedVoice.name} costs 1.5 credits per 100 characters
+            {selectedScene && narrationChars(selectedScene) > 0 && ` · this scene ≈ ${premiumVoiceCredits(narrationChars(selectedScene))} credits`}
+            {narratedSceneIndexes.length > 1 && ` · all scenes ≈ ${premiumVoiceCredits(narratedSceneIndexes.reduce((n, i) => n + narrationChars(safeScenes[i]), 0))} credits`}
           </div>
         )}
 
