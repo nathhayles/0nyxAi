@@ -585,8 +585,8 @@ export default function CreatePage() {
               // A presenter scene's video carries its voice (lipSynced), and
               // its length is the voiceover's, so no shortfall check applies.
               results[i] = job.kind === "presenter"
-                ? { id: i+1, narration: job.narration, action: job.visual_direction || job.visual_prompt || job.narration, mediaUrl: d.videoUrl, thumbnail: d.thumbnailUrl || null, mediaType: "video", isAiGenerated: true, generatedAt: new Date().toISOString(), mode: "ai", lipSynced: true, ...durationChanges, ...jobVoiceover(job) }
-                : { id: i+1, narration: job.narration, action: job.visual_direction || job.visual_prompt || job.narration, mediaUrl: d.videoUrl, thumbnail: d.thumbnailUrl || null, mediaType: "video", isAiGenerated: true, generatedAt: new Date().toISOString(), mode: "ai", needsBleedFade: !!d.needsBleedFade, ...durationChanges, ...shortfallChanges, ...jobVoiceover(job) };
+                ? { id: i+1, narration: job.narration, action: job.visual_direction || job.visual_prompt || job.narration, mediaUrl: d.videoUrl, thumbnail: d.thumbnailUrl || null, mediaType: "video", isAiGenerated: true, aiMediaUrl: d.videoUrl, generatedAt: new Date().toISOString(), mode: "ai", lipSynced: true, ...durationChanges, ...jobVoiceover(job) }
+                : { id: i+1, narration: job.narration, action: job.visual_direction || job.visual_prompt || job.narration, mediaUrl: d.videoUrl, thumbnail: d.thumbnailUrl || null, mediaType: "video", isAiGenerated: true, aiMediaUrl: d.videoUrl, generatedAt: new Date().toISOString(), mode: "ai", needsBleedFade: !!d.needsBleedFade, ...durationChanges, ...shortfallChanges, ...jobVoiceover(job) };
               pending.delete(i);
             } else if (d.status === "failed") {
               results[i] = { id: i+1, narration: job.narration, action: job.visual_direction || job.visual_prompt || job.narration, mediaType: "video", isAiGenerated: true, mode: "ai", ...jobVoiceover(job) };

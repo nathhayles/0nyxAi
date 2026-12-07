@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { getAuthHeaders } from "../utils/auth.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
+import ReportOutputButton from "../components/ReportOutputButton.jsx";
 
 // Model comparison mode -- first pass (2026-09-06). Lets a user generate the
 // same prompt across multiple models and see results side-by-side. Feasibility
@@ -79,7 +80,7 @@ export default function ComparePage() {
         }
         if (poll.status === "completed") {
           if (!poll.videoUrl) throw new Error("Completed but no video URL returned");
-          setResults(prev => ({ ...prev, [modelId]: { status: "completed", videoUrl: poll.videoUrl, thumbnailUrl: poll.thumbnailUrl, error: null } }));
+          setResults(prev => ({ ...prev, [modelId]: { status: "completed", videoUrl: poll.videoUrl, thumbnailUrl: poll.thumbnailUrl, error: null, jobId: submitData.jobId } }));
           return;
         }
         if (poll.status === "failed") throw new Error(poll.error || "Generation failed");
@@ -157,7 +158,12 @@ export default function ComparePage() {
                   <span style={{ fontSize: 12, color: "var(--onyx-text-faint)" }}>{r.status === "submitting" ? "Starting…" : "Generating…"}</span>
                 )}
               </div>
-              <div style={{ padding: "10px 12px", fontSize: 13, fontWeight: 600 }}>{m.label}</div>
+              <div style={{ padding: "10px 12px", fontSize: 13, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <span>{m.label}</span>
+                {r.status === "completed" && r.videoUrl && (
+                  <ReportOutputButton itemId={`compare:${r.jobId || m.id}`} kind="compare_video" url={r.videoUrl} className="" />
+                )}
+              </div>
             </div>
           );
         })}

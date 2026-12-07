@@ -6,6 +6,8 @@ import { useVoiceoverEngine, STANDARD_VOICES, GOOGLE_LANGUAGES, normalizeNarrati
 import { getAuthHeaders } from "../utils/auth.js";
 import HelpTooltip from "./HelpTooltip.jsx";
 import { voiceIsInVideo } from "../utils/lipSyncState.js";
+import ReportOutputButton from "./ReportOutputButton.jsx";
+import { isGeneratedVoiceoverUrl } from "../utils/reportOutput.js";
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures, ambassadorUsageSummary, isPremiumVoice, isVoiceFreeForAmbassador, premiumVoiceCredits, FREE_FOR_YOU } from "../utils/ambassador.js";
 
@@ -655,6 +657,22 @@ export default function VoiceOverPanel({
           })}
           {!safeScenes.length && (
             <div style={{ fontSize: 12, color: "var(--onyx-text-dim)" }}>No scenes in this reel.</div>
+          )}
+          {/* Report the selected scene's AI voiceover (Google Play AI-content
+              policy). Outside the row: each row is itself a <button>. Only
+              generated speech (tts/tts_*.mp3), never a user's own audio
+              dropped on the voice track. */}
+          {selectedScene && isGeneratedVoiceoverUrl(selectedScene.voiceoverUrl || selectedScene.voiceover) && (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 2, fontSize: 11, color: "var(--onyx-text-faint)" }}>
+              <span>Scene {selectedSceneIndex + 1} voiceover</span>
+              <ReportOutputButton
+                itemId={`voiceover:${selectedScene.id}`}
+                kind="voiceover"
+                url={selectedScene.voiceoverUrl || selectedScene.voiceover}
+                className=""
+                style={{ padding: "4px 10px", minHeight: 28, fontSize: 11 }}
+              />
+            </div>
           )}
         </div>
 
