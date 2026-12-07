@@ -7,7 +7,7 @@ import { getAuthHeaders } from "../utils/auth.js";
 import HelpTooltip from "./HelpTooltip.jsx";
 import { voiceIsInVideo } from "../utils/lipSyncState.js";
 import useAmbassador from "../hooks/useAmbassador.js";
-import { ambassadorFeatures, ambassadorUsageSummary } from "../utils/ambassador.js";
+import { ambassadorFeatures, ambassadorUsageSummary, isVoiceAvailable } from "../utils/ambassador.js";
 
 // Voice names that get a "Popular" badge (Premium tab)
 const POPULAR_VOICE_NAMES = new Set(["Natasha", "Aaron"]);
@@ -72,7 +72,10 @@ export default function VoiceOverPanel({
   // Ambassador accounts: standard voices only (premium answers 403), and the
   // minutes shown are their monthly ambassador pool.
   const { ambassador } = useAmbassador();
-  const premiumAllowed = ambassadorFeatures(ambassador).premiumVoices;
+  const ambF = ambassadorFeatures(ambassador);
+  // Ambassadors get the Premium tab for Google Chirp 3 HD; ElevenLabs voices
+  // there are shown locked (isVoiceAvailable).
+  const premiumAllowed = ambF.premiumVoices || ambF.chirpVoices;
   const ambUsage = ambassadorUsageSummary(ambassador);
   useEffect(() => { if (!premiumAllowed) setVoiceTier("standard"); }, [premiumAllowed]);
   // Language selector — applies to Google voices in both tiers
@@ -258,16 +261,21 @@ export default function VoiceOverPanel({
     });
   }, [fullCatalog, filterGender, filterAccent, filterLanguage, filterSearch, showFavOnly, favorites, voiceTier]);
 
-  // If selected voice gets filtered out, reset to first visible
+  const voiceLocked = (voice) => !isVoiceAvailable(voiceProvider(voice), voice.id, ambassador);
+
+  // If selected voice gets filtered out (or is locked), reset to first usable one
   useEffect(() => {
-    if (filteredVoices.length && !filteredVoices.some(v => v.id === selectedVoiceId)) {
-      setSelectedVoiceId(filteredVoices[0].id);
+    const usable = filteredVoices.filter(v => !voiceLocked(v));
+    if (usable.length && !usable.some(v => v.id === selectedVoiceId)) {
+      setSelectedVoiceId(usable[0].id);
     }
-  }, [filteredVoices, selectedVoiceId]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filteredVoices, selectedVoiceId, ambassador]);
 
   const selectedScene = safeScenes[selectedSceneIndex] || null;
   const isGeneratingSelected = !!generatingVoiceoverScenes?.has(selectedSceneIndex);
   const selectedVoice = fullCatalog.find(v => v.id === selectedVoiceId) || null;
+  const selectedVoiceLocked = !!selectedVoice && voiceLocked(selectedVoice);
 
   // Proactive "your selection won't apply here" note (Option 1, 2026-08-12)
   // -- computed BEFORE the user clicks Apply, from the same characters data
@@ -282,11 +290,13 @@ export default function VoiceOverPanel({
   );
 
   const handleApplyToScene = () => {
+    if (selectedVoiceLocked) return;
     if (!selectedScene || !normalizeNarrationText(selectedScene?.narration || "")) return;
     applyVoiceToReel(selectedVoiceId, voiceTier, [selectedSceneIndex]);
   };
 
   const handleApplyToAll = () => {
+    if (selectedVoiceLocked) return;
     applyVoiceToReel(selectedVoiceId, voiceTier);
   };
 
@@ -480,11 +490,15 @@ export default function VoiceOverPanel({
             const isLoadingPreview = previewLoadingId === voice.id;
             const starred = favorites.has(`${voiceProvider(voice)}:${voice.id}`);
             const isPopular = voiceTier === "premium" && POPULAR_VOICE_NAMES.has(String(voice.name || "").split(" - ")[0].trim());
+            const locked = voiceLocked(voice);
             return (
               <div
                 key={voice.id}
-                onClick={() => setSelectedVoiceId(voice.id)}
+                onClick={() => { if (!locked) setSelectedVoiceId(voice.id); }}
+                title={locked ? "Not included in ambassador accounts" : undefined}
+                aria-disabled={locked || undefined}
                 style={{
+                  opacity: locked ? 0.5 : 1,
                   border: `1px solid ${isSelected ? "var(--onyx-cyan)" : "var(--onyx-hairline)"}`,
                   borderRadius: 8,
                   padding: "8px 10px",
@@ -493,7 +507,7 @@ export default function VoiceOverPanel({
                   alignItems: "center",
                   justifyContent: "space-between",
                   gap: 8,
-                  cursor: "pointer",
+                  cursor: locked ? "not-allowed" : "pointer",
                 }}
               >
                 <div style={{ minWidth: 0, flex: 1 }}>
@@ -503,6 +517,11 @@ export default function VoiceOverPanel({
                     {voice.tier && voice.provider === "google" && (
                       <span style={GOOGLE_TIER_BADGE[voice.tier] || GOOGLE_TIER_BADGE["Standard"]}>
                         {TIER_DISPLAY_LABEL[voice.tier] || voice.tier}
+                      </span>
+                    )}
+                    {locked && (
+                      <span style={{ ...BADGE_BASE, color: "var(--onyx-text-faint)", border: "1px solid var(--onyx-hairline-strong)" }}>
+                        🔒 Not included
                       </span>
                     )}
                     {isPopular && (
@@ -661,7 +680,7 @@ export default function VoiceOverPanel({
           <button
             type="button"
             onClick={handleApplyToScene}
-            disabled={!selectedScene || !normalizeNarrationText(selectedScene?.narration || "") || loading || isGeneratingSelected || !selectedVoice}
+            disabled={!selectedScene || !normalizeNarrationText(selectedScene?.narration || "") || loading || isGeneratingSelected || !selectedVoice || selectedVoiceLocked}
             style={{ flex: 1, padding: "9px 10px", borderRadius: 8, fontSize: 12, fontWeight: 600, background: "var(--btn-primary-grad)", border: "none", color: "var(--btn-primary-text)", cursor: (loading || isGeneratingSelected) ? "not-allowed" : "pointer" }}
           >
             {isGeneratingSelected ? "Applying…" : "Apply to scene"}
@@ -669,7 +688,7 @@ export default function VoiceOverPanel({
           <button
             type="button"
             onClick={handleApplyToAll}
-            disabled={!narratedSceneIndexes.length || loading || isVoiceoverGenerating || !selectedVoice}
+            disabled={!narratedSceneIndexes.length || loading || isVoiceoverGenerating || !selectedVoice || selectedVoiceLocked}
             style={{ flex: 1, padding: "9px 10px", borderRadius: 8, fontSize: 12, fontWeight: 600, background: "var(--chip-bg,rgba(255,255,255,0.06))", border: "0.5px solid var(--onyx-hairline-strong)", color: "var(--onyx-text)", cursor: (loading || isVoiceoverGenerating) ? "not-allowed" : "pointer" }}
           >
             {isVoiceoverGenerating ? "Applying…" : "Apply to all"}

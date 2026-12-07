@@ -103,3 +103,30 @@ test("Create's aspect-ratio picker: ambassadors only see exportable ratios", () 
   assert.deepEqual(filterRatios(extended, PRO).map((o) => o.value), ["16:9", "9:16", "1:1"]);
   assert.equal(filterRatios(extended, null).length, 5);
 });
+
+test("Chirp 3 HD: available to Limited and Pro; ElevenLabs and other premium voices locked", async () => {
+  const { isVoiceAvailable, isChirp3HdVoice } = await import("../src/utils/ambassador.js");
+  for (const amb of [LIMITED, PRO]) {
+    assert.equal(ambassadorFeatures(amb).chirpVoices, true);
+    assert.equal(ambassadorFeatures(amb).premiumVoices, false);
+    assert.equal(isVoiceAvailable("google", "en-US-Chirp3-HD-Aoede", amb), true);
+    assert.equal(isVoiceAvailable("google", "en-US-Wavenet-D", amb), true);
+    assert.equal(isVoiceAvailable("openai", "nova", amb), true);
+    assert.equal(isVoiceAvailable("elevenlabs", "21m00Tcm4TlvDq8ikWAM", amb), false);
+    assert.equal(isVoiceAvailable("google", "en-US-Studio-O", amb), false);
+    assert.equal(isVoiceAvailable("google", "en-US-Chirp-HD-F", amb), false);
+  }
+  assert.equal(isChirp3HdVoice("google", "en-US-Chirp3-HD-Aoede-Extra"), false);
+  assert.equal(isChirp3HdVoice("elevenlabs", "en-US-Chirp3-HD-Aoede"), false);
+});
+
+test("non-ambassadors: every voice available", async () => {
+  const { isVoiceAvailable } = await import("../src/utils/ambassador.js");
+  assert.equal(isVoiceAvailable("elevenlabs", "21m00Tcm4TlvDq8ikWAM", null), true);
+  assert.equal(ambassadorFeatures(null).premiumVoices, true);
+  assert.equal(ambassadorFeatures(null).chirpVoices, true);
+});
+
+test("Chirp pool full: clear message", () => {
+  assert.match(ambassadorErrorMessage({ code: "AMBASSADOR_CHIRP_POOL_FULL" }), /Standard voice/);
+});

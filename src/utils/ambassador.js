@@ -22,13 +22,17 @@ export function ambassadorFeatures(amb) {
     return {
       aiVideo: true, autoModel: true, presenter: true, avatars: true, regenerate: true, reshoot: true,
       upscale: true, lipSync: true, fadr: true, musicGeneration: true, trim: true, premiumVoices: true,
-      startFrames: true, motionRef: true, compare: true,
+      chirpVoices: true, startFrames: true, motionRef: true, compare: true,
     };
   }
   const pro = amb.tier === "pro";
   return {
     aiVideo: pro, autoModel: false, presenter: false, avatars: false, regenerate: pro, reshoot: false,
     upscale: false, lipSync: false, fadr: false, musicGeneration: false, trim: false, premiumVoices: false,
+    // Google Chirp 3 HD voices, both tiers, from the voiceover-minutes pool
+    // (backend: lib/ttsCharge.js isAmbassadorVoiceAllowed). premiumVoices
+    // (ElevenLabs etc.) stays off.
+    chirpVoices: true,
     startFrames: false, motionRef: false, compare: false,
   };
 }
@@ -78,6 +82,20 @@ export function isPremiumVoice(provider, voice) {
   return true;
 }
 
+// Google Chirp 3 HD, same anchored name rule as the backend's isChirp3HdVoice.
+const CHIRP3_HD_GOOGLE_VOICE = /^[a-z]{2,3}-[A-Z]{2}-Chirp3-HD-[A-Za-z]+$/i;
+export function isChirp3HdVoice(provider, voice) {
+  return String(provider ?? "").trim().toLowerCase() === "google" && typeof voice === "string" && CHIRP3_HD_GOOGLE_VOICE.test(voice);
+}
+
+// Whether a voice can be used by this account (everyone but ambassadors: all).
+// Ambassadors: standard voices and Chirp 3 HD; ElevenLabs and other premium
+// voices are shown locked.
+export function isVoiceAvailable(provider, voice, amb) {
+  if (!isAmbassador(amb)) return true;
+  return !isPremiumVoice(provider, voice) || isChirp3HdVoice(provider, voice);
+}
+
 // User-facing text for the backend's ambassador refusals, or null when the
 // response isn't one (the caller keeps its own message then).
 export function ambassadorErrorMessage(data) {
@@ -92,6 +110,8 @@ export function ambassadorErrorMessage(data) {
       return "You've used this month's ambassador voiceover minutes. They reset on the 1st (UTC).";
     case "AMBASSADOR_RATIO_NOT_SUPPORTED":
       return "Ambassador exports support 9:16, 16:9, 1:1 and 4:5. Switch the aspect ratio and try again.";
+    case "AMBASSADOR_CHIRP_POOL_FULL":
+      return "Premium HD voices are unavailable for ambassador accounts for the rest of this month. Please use a Standard voice.";
     case "AMBASSADOR_AD_UNAVAILABLE":
       return "Export is temporarily unavailable. Please try again shortly.";
     default:
