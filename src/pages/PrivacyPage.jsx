@@ -73,7 +73,7 @@ export default function PrivacyPage() {
       </ul>
 
       <h2 style={{ fontSize: 20, fontWeight: 700, marginTop: 32, marginBottom: 12 }}>6. Data Retention</h2>
-      <p>We retain your account data for as long as your account is active. You may request deletion of your account and associated data by contacting us at support@onyx-reelz.com. Social media access tokens are deleted immediately when you disconnect a platform.</p>
+      <p>We retain your account data for as long as your account is active. You can delete your account in the app or on the website (Account → Delete Account), or by contacting us at support@onyx-reelz.com. See <a href="/delete-account" style={{ color: "#4dd0ff" }}>Delete your account</a> for the steps and what is deleted or kept. Social media access tokens are deleted immediately when you disconnect a platform.</p>
 
       <h2 style={{ fontSize: 20, fontWeight: 700, marginTop: 32, marginBottom: 12 }}>7. Security</h2>
       <p>We use industry-standard security measures including encrypted connections (HTTPS), hashed passwords, and secure token storage. No method of transmission over the internet is 100% secure, and we cannot guarantee absolute security.</p>

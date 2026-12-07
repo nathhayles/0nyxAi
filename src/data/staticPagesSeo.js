@@ -1,6 +1,7 @@
-// Single source of truth for the 6 static/public non-Learn pages that are
+// Single source of truth for the static/public non-Learn pages that are
 // safe to prerender (no per-user data): homepage, pricing, support, login,
-// signup, reset-password. Same pattern as src/data/learnPagesSeo.js — one
+// signup, reset-password, delete-account (the public account-deletion page
+// Google Play requires). Same pattern as src/data/learnPagesSeo.js — one
 // copy imported by both the live SPA page and scripts/prerender-seo.js.
 //
 // Note: /terms and /privacy are NOT here -- they're already served as
@@ -10,6 +11,13 @@
 // production, so there's nothing to prerender for those two routes.
 
 export const staticPages = [
+  {
+    title: "Delete your account",
+    description: "How to delete your Onyx Reelz account in the app, on the website or by email, what is deleted, and what is kept anonymised.",
+    path: "/delete-account",
+    ogType: "website",
+    schemaType: "WebPage",
+  },
   {
     title: "AI Video Editor & Maker",
     description: "Onyx Reelz is an AI video editor and AI video maker with multi-track editing, AI voiceover, captions, and auto-posting to YouTube & LinkedIn.",

@@ -5,6 +5,8 @@ import { getAuthHeaders } from "../utils/auth.js";
 import { TALKING_PRESENTER, DEFAULT_PRESENTER_RESOLUTION, presenterSceneBody } from "../utils/talkingPresenter.js";
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures, isFreeVideoModel, FREE_FOR_YOU } from "../utils/ambassador.js";
+import ReportOutputButton from "./ReportOutputButton.jsx";
+import { isGeneratedMediaUrl } from "../utils/reportOutput.js";
 
 function normalizeNarrationText(value) {
   return String(value || "").replace(/\s+/g, " ").trim();
@@ -534,6 +536,16 @@ export default function StoryboardPanel({
                 </button>
               )}
 
+              {/* AI-generated media (video, lip-sync, avatar): report it
+                  (Google Play AI-content policy, src/utils/reportOutput.js). */}
+              {(isGeneratedMediaUrl(sc.mediaUrl || sc.url) || (sc.avatar_status === "completed" && sc.avatar_video_url)) && (
+                <ReportOutputButton
+                  itemId={`scene:${sc.id}`}
+                  kind={isGeneratedMediaUrl(sc.mediaUrl || sc.url) ? "scene_video" : "avatar_video"}
+                  url={isGeneratedMediaUrl(sc.mediaUrl || sc.url) ? (sc.mediaUrl || sc.url) : sc.avatar_video_url}
+                />
+              )}
+
               {!isStock && ambF.regenerate && (
                 <button
                   className="sceneSmallBtn primary"
@@ -878,7 +890,7 @@ export default function StoryboardPanel({
                   checked={sc.resolution === "1080p"}
                   onChange={(e) => updateField(sc.id, "resolution", e.target.checked ? "1080p" : "720p")}
                 />
-                Upgrade to 1080p (+50% cost, $0.15/s)
+                Upgrade to 1080p (+50% cost, about 20 credits/s)
               </label>
             )}
 

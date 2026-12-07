@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../supabaseClient.js";
 import { getAuthHeaders } from "../utils/auth.js";
+import ReportOutputButton from "./ReportOutputButton.jsx";
 import { isVideo } from "../utils/mediaType.js";
 
 function formatDuration(seconds) {
@@ -904,6 +905,13 @@ export default function VisualsPanel({
                     >
                       Use on Scene
                     </button>
+                    <ReportOutputButton
+                      itemId={`ai_studio_library:${item.id}`}
+                      kind={item.mediaType || "video"}
+                      url={item.url}
+                      className="smallBtn"
+                      style={{ marginTop: 4 }}
+                    />
                     <button
                       className="smallBtn"
                       style={{ marginTop: 4, background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)", color: "#f87171" }}
