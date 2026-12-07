@@ -5,6 +5,8 @@ import { getAuthHeaders } from "../utils/auth.js";
 import HelpTooltip from "../components/HelpTooltip.jsx";
 import { storeSafeMessage } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
+import ReportOutputButton from "../components/ReportOutputButton.jsx";
+import { isGeneratedMediaUrl } from "../utils/reportOutput.js";
 
 // Fetches the file as a blob and saves it directly, instead of relying on
 // the anchor `download` attribute -- R2-hosted track URLs are cross-origin
@@ -192,7 +194,12 @@ function AudioPreview({ src, volume = 70 }) {
 // TRACK CARD COMPONENT
 // ===========================
 
-function TrackCard({ track, onApply, onSave, onExtend, onRename, onUseInTools, onMusicVideo, appliedId, savedIds = [], saving = false, extending = false, extendStatus = "" }) {
+function TrackCard({ track, onApply, onSave, onExtend, onRename, onUseInTools, onMusicVideo, appliedId, savedIds = [], saving = false, extending = false, extendStatus = "", aiGenerated = false }) {
+  // Report (Google Play AI-content policy): tracks fresh from a generator
+  // (aiGenerated), or any track whose file is a generator's music/<uuid>.mp3
+  // -- not user_music.source, which /api/music/save stamps "generated" even
+  // for a stock track or Fadr instrumental saved via Apply -> save & close.
+  const reportable = aiGenerated || isGeneratedMediaUrl(track.url);
   const applied = appliedId === (track.id || track.url);
   const saved = savedIds.includes(track.id);
   const [editing, setEditing] = useState(false);
@@ -270,6 +277,10 @@ function TrackCard({ track, onApply, onSave, onExtend, onRename, onUseInTools, o
             style={{ flex: 1, padding: "6px 8px", minHeight: 36, borderRadius: 8, fontSize: 11, fontWeight: 600, cursor: "pointer", background: "var(--onyx-surface-2)", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text)" }}>
             🎛️ Tools
           </button>
+        )}
+        {reportable && (
+          <ReportOutputButton itemId={`music:${track.id || track.url}`} kind="music" url={track.url} className=""
+            style={{ flex: 1, padding: "6px 8px", minHeight: 36, borderRadius: 8, fontSize: 11, fontWeight: 600, cursor: "pointer", background: "var(--onyx-surface-2)", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text-dim)" }} />
         )}
       </div>
       {onMusicVideo && (track.lyrics || track.lyrics_prompt) && (
@@ -1156,7 +1167,7 @@ export default function Music() {
 
               <div style={{ display: "grid", gap: 10 }}>
                 {generatedTracks.map(track => (
-                  <TrackCard key={track.id} track={track} onApply={applyTrack} onSave={saveTrack}
+                  <TrackCard key={track.id} track={track} aiGenerated onApply={applyTrack} onSave={saveTrack}
                     onExtend={handleExtend} appliedId={appliedId} savedIds={savedIds}
                     saving={savingId === track.id} extending={extendingId === track.id}
                     extendStatus={extendStatus[track.id] || ""} />
@@ -1249,7 +1260,7 @@ export default function Music() {
 
               <div style={{ display: "grid", gap: 10 }}>
                 {rapGeneratedTracks.map(track => (
-                  <TrackCard key={track.id} track={track} onApply={applyTrack} onSave={saveTrack}
+                  <TrackCard key={track.id} track={track} aiGenerated onApply={applyTrack} onSave={saveTrack}
                     appliedId={appliedId} savedIds={savedIds} saving={savingId === track.id} />
                 ))}
               </div>

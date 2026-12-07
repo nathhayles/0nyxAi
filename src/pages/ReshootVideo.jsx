@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getAuthHeaders } from '../utils/auth.js';
 import CharacterTagTextarea from '../components/CharacterTagTextarea.jsx';
+import ReportOutputButton from '../components/ReportOutputButton.jsx';
 
 // "Reshoot": video-editing mode built on fal.ai's Kling O1/O3 Pro
 // video-to-video edit endpoints (backend/routes/kling.js POST /api/kling/edit).
@@ -46,6 +47,7 @@ export default function ReshootVideo() {
   const [statusText, setStatusText] = useState('');
   const [error, setError] = useState('');
   const [resultUrl, setResultUrl] = useState(null);
+  const [resultJobId, setResultJobId] = useState(null);
   const [reelId, setReelId] = useState(null);
   const [dragging, setDragging] = useState(false);
 
@@ -195,6 +197,7 @@ export default function ReshootVideo() {
       if (!result) throw new Error('Timed out waiting for the edited video');
 
       setResultUrl(result.videoUrl);
+      setResultJobId(jobId);
       // reelId only appears once the backend has wrapped this completed edit
       // in a real reel (routes/kling.js's createReelFromEditJob) -- before
       // that fix, a Reshoot edit only ever existed on this page and never
@@ -360,6 +363,7 @@ export default function ReshootVideo() {
             <div>
               <div style={{ fontSize: 11, color: 'var(--onyx-text-faint)', marginBottom: 6 }}>Reshot</div>
               <video src={resultUrl} controls style={{ width: '100%', borderRadius: 10 }} />
+              <ReportOutputButton itemId={`reshoot:${resultJobId || 'unknown'}`} kind="reshoot_video" url={resultUrl} className="" style={{ marginTop: 6 }} />
             </div>
           </div>
           {reelId && (

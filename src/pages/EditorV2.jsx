@@ -3979,6 +3979,7 @@ export default function EditorV2() {
           // finished while the tab was closed/reloaded.
           updateSceneRef.current(sc.id, {
             mediaUrl: poll.videoUrl, url: poll.videoUrl, mediaType: "video",
+            isAiGenerated: true, aiMediaUrl: poll.videoUrl,
             thumbnail: poll.thumbnailUrl || poll.videoUrl,
             lipSynced: !!poll.lipSynced, needsBleedFade: !!poll.needsBleedFade,
             generationPending: false, jobId: null,
@@ -4662,7 +4663,7 @@ export default function EditorV2() {
             ? { durationShortfall: true, durationShortfallExpected: expectedDuration, durationShortfallDelivered: realDuration }
             : { durationShortfall: false };
           const current = (scenesRef.current || []).find(s => s.id === id) || scene;
-          updateSceneRef.current(id, { mediaUrl: poll.videoUrl, url: poll.videoUrl, mediaType: "video", thumbnail: poll.thumbnailUrl || poll.videoUrl, lipSynced: !!poll.lipSynced, needsBleedFade: !!poll.needsBleedFade, generationPending: false, jobId: null, ...durationChanges, ...shortfallChanges, ...resyncedChanges(current) });
+          updateSceneRef.current(id, { mediaUrl: poll.videoUrl, url: poll.videoUrl, mediaType: "video", isAiGenerated: true, aiMediaUrl: poll.videoUrl, thumbnail: poll.thumbnailUrl || poll.videoUrl, lipSynced: !!poll.lipSynced, needsBleedFade: !!poll.needsBleedFade, generationPending: false, jobId: null, ...durationChanges, ...shortfallChanges, ...resyncedChanges(current) });
           return;
         }
         if (poll.status === "failed") throw new Error(poll.error || "Generation failed");
@@ -4687,6 +4688,7 @@ export default function EditorV2() {
     const probed = poll.deliveredDuration ?? await probeVideoDuration(poll.videoUrl);
     updateSceneRef.current(id, {
       mediaUrl: poll.videoUrl, url: poll.videoUrl, mediaType: "video",
+      isAiGenerated: true, aiMediaUrl: poll.videoUrl,
       thumbnail: poll.thumbnailUrl || poll.videoUrl,
       // The video carries the voiceover in its own audio track, so render
       // must not add it again (render.js skips muxing lipSynced scenes).
@@ -4851,6 +4853,7 @@ export default function EditorV2() {
     }
     updateSceneRef.current(id, {
       mediaUrl: videoUrl, url: videoUrl, mediaType: "video",
+      isAiGenerated: true, aiMediaUrl: videoUrl,
       lipSynced: true, preLipSyncMediaUrl: currentUrl || null,
       lipSyncJobId: null, lipSyncSourceUrl: null,
       ...resyncedChanges(scene),
