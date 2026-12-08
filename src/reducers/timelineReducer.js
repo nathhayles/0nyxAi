@@ -574,14 +574,12 @@ export function timelineReducer(state, action) {
         ...t,
         clips: t.clips.map(c => {
           if (c.id !== action.clipId) return c;
-          // Must derive from the fixed sourceDuration anchor, not the current
-          // trimEnd -- trimEnd already reflects whatever speed was last
-          // applied, so re-deriving "raw" duration from it here would divide
-          // out the wrong thing on every speed change after the first one,
-          // compounding further each time. The fallback below only exists for
-          // clips created before sourceDuration existed; it reproduces the
-          // old (buggy, compounding) behavior and should be considered a
-          // known gap, not a real fix, for any such legacy clip.
+          // Seconds of source this clip plays (utils/clipTiming.js): the
+          // sourceDuration anchor while it matches the trims, else
+          // (trimEnd - trimStart) x current speed. Either way it's the same
+          // source span on every repeated speed change, so nothing compounds,
+          // and a clip with no or a stale sourceDuration (split or trimmed
+          // before this fix) keeps its own length instead of the whole clip's.
           const rawDur = sourceSeconds(c);
           const newDur = rawDur / speed;
           return { ...c, speed, duration: newDur, trimEnd: c.trimStart + newDur, sourceDuration: rawDur };
