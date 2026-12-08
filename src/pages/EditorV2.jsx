@@ -49,6 +49,7 @@ import { purchasesAllowed, NO_CREDITS_TEXT } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures } from "../utils/ambassador.js";
+import { exportTrimEnd } from "../utils/clipTiming.js";
 
 // ── Error boundary ────────────────────────────────────────────────────────────
 class Safe extends React.Component {
@@ -1671,11 +1672,13 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
       url,
       duration:          clip.trimEnd - clip.trimStart,
       trimStart:         clip.trimStart || null,
-      // Real source range, not the shrunk value SPEED_CLIP leaves in trimEnd
-      // when speed !== 1 -- sourceDuration is the fixed anchor (never mutated
-      // by speed changes, see timelineReducer.js SPEED_CLIP). Falls back to
-      // the plain trimEnd for clips that predate sourceDuration.
-      trimEnd:           clip.trimStart + (clip.sourceDuration ?? (clip.trimEnd - clip.trimStart)) || null,
+      // Real source range (clip.trimEnd is a timeline length, shrunk or
+      // stretched by speed). Was trimStart + sourceDuration, but split and
+      // trim never updated sourceDuration, so every split or end-trimmed
+      // clip exported to the end of its original span. See
+      // utils/clipTiming.js; unsplit, untrimmed clips get the same value
+      // as before.
+      trimEnd:           exportTrimEnd(clip),
       speed:             clip.speed || 1,
       voiceoverUrl:      voClip?.src || scene.voiceoverUrl || null,
       lipSynced:         !!scene.lipSynced,

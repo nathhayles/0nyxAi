@@ -24,6 +24,7 @@ import { STYLE_PRESETS } from "../config/stylePresets.js";
 import { voiceIsInVideo } from "../utils/lipSyncState.js";
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures, AMBASSADOR_RATIOS } from "../utils/ambassador.js";
+import { trimStartBy, trimEndBy } from "../utils/clipTiming.js";
 
 // ─── constants ────────────────────────────────────────────────────────────────
 const TRACK_H       = 48;   // px per track row
@@ -436,9 +437,12 @@ function TransitionHandle({ x, color, transitionType, duration, onDurationChange
         position: "absolute",
         // Widened well past the 10px visual marker so the click target
         // near the cut point is easy to hit -- the marker itself stays
-        // visually thin, only the interactive hit area is bigger.
+        // visually thin, only the interactive hit area is bigger. Top half
+        // of the track only: full height, it sat over both clips' trim
+        // handles at the cut, so the end of any clip followed by another
+        // clip (and the start of the next) could not be trimmed.
         left: x - 14,
-        top: 0, bottom: 0,
+        top: 0, height: "50%",
         width: 28,
         cursor: "pointer",
         zIndex: 10,
@@ -447,8 +451,12 @@ function TransitionHandle({ x, color, transitionType, duration, onDurationChange
       }}
     >
       <div style={{
+        // Drawn over the whole track height as before; only the hit area
+        // above is half height, so the line ignores the pointer.
+        position: "absolute", top: "30%", left: "50%", transform: "translateX(-50%)",
+        pointerEvents: "none",
         width: dragging ? 4 : hover ? 3 : 2,
-        height: "70%",
+        height: "140%",
         background: color,
         borderRadius: 2,
         boxShadow: `0 0 ${hover || dragging ? 6 : 3}px ${color}`,
@@ -840,16 +848,15 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
   const onTrimStart = useCallback((e, clip) => {
     e.preventDefault();
     const startX     = e.clientX;
-    const origTrimSt = clip.trimStart;
     const origStart  = clip.startTime;
 
     function onMove(ev) {
       const dx   = ev.clientX - startX;
       const dSec = dx / zoom;
-      const newTrimSt = clamp(origTrimSt + dSec, 0, clip.trimEnd - 0.1);
-      const shift     = newTrimSt - origTrimSt;
-      dispatch({ type: "TRIM_CLIP", clipId: clip.id,
-        trimStart: newTrimSt, trimEnd: clip.trimEnd });
+      // utils/clipTiming.js: moves the source start by dSec * speed (it used
+      // to move it by dSec, wrong for any clip not at 1x).
+      const { trimStart, trimEnd, shift } = trimStartBy(clip, dSec);
+      dispatch({ type: "TRIM_CLIP", clipId: clip.id, trimStart, trimEnd });
       dispatch({ type: "MOVE_CLIP", clipId: clip.id, startTime: Math.max(0, origStart + shift) });
     }
     function onUp() {
@@ -864,14 +871,12 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
   const onTrimEnd = useCallback((e, clip) => {
     e.preventDefault();
     const startX    = e.clientX;
-    const origTrimE = clip.trimEnd;
 
     function onMove(ev) {
       const dx       = ev.clientX - startX;
       const dSec     = dx / zoom;
-      const newTrimE = Math.max(clip.trimStart + 0.1, origTrimE + dSec);
-      dispatch({ type: "TRIM_CLIP", clipId: clip.id,
-        trimStart: clip.trimStart, trimEnd: newTrimE });
+      const { trimStart, trimEnd } = trimEndBy(clip, dSec);
+      dispatch({ type: "TRIM_CLIP", clipId: clip.id, trimStart, trimEnd });
     }
     function onUp() {
       window.removeEventListener("mousemove", onMove);
