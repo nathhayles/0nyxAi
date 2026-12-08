@@ -4,6 +4,8 @@
 // Single source of truth for all sequencer track / clip / join state.
 // Used by EditorV2.jsx (parallel build) — does NOT touch Editor.jsx.
 
+import { splitClip, sourceSeconds } from "../utils/clipTiming.js";
+
 export const TRACK_TYPES = {
   VIDEO:     { id: 0, key: "video",     label: "Video",    icon: "🎬", color: "#7c3aed", kind: "video" },
   BROLL:     { id: 1, key: "broll",     label: "B-Roll",   icon: "📽",  color: "#3b82f6", kind: "video" },
@@ -461,15 +463,12 @@ export function timelineReducer(state, action) {
       const tracks = state.tracks.map(t => {
         const idx = t.clips.findIndex(c => c.id === clipId);
         if (idx < 0) return t;
-        const c = t.clips[idx];
-        const localTime = atTime - c.startTime; // position within clip
-        if (localTime <= 0.1 || localTime >= (c.trimEnd - c.trimStart) - 0.1) return t;
-        const leftDur  = localTime;
-        const rightDur = (c.trimEnd - c.trimStart) - localTime;
-        const left  = { ...c, duration: leftDur, trimEnd: c.trimStart + leftDur };
-        const right = { ...c, id: newId("clip"), startTime: atTime, duration: rightDur, trimStart: c.trimStart + leftDur, trimEnd: c.trimEnd };
+        // utils/clipTiming.js: keeps each half's source position and
+        // sourceDuration right (both used to be copied from the whole clip).
+        const halves = splitClip(t.clips[idx], atTime, newId("clip"));
+        if (!halves) return t;
         const clips = [...t.clips];
-        clips.splice(idx, 1, left, right);
+        clips.splice(idx, 1, ...halves);
         return { ...t, clips };
       });
       return { ...state, tracks };
@@ -528,11 +527,18 @@ export function timelineReducer(state, action) {
 
     case "TRIM_CLIP": {
       // action: { clipId, trimStart, trimEnd }
-      return timelineReducer(state, {
-        type: "UPDATE_CLIP",
-        clipId: action.clipId,
-        changes: { trimStart: action.trimStart, trimEnd: action.trimEnd },
-      });
+      // sourceDuration follows the trims: the export and every later speed
+      // change read it (see utils/clipTiming.js).
+      const tracks = state.tracks.map(t => ({
+        ...t,
+        clips: t.clips.map(c => {
+          if (c.id !== action.clipId) return c;
+          const speed = Number(c.speed) > 0 ? Number(c.speed) : 1;
+          return { ...c, trimStart: action.trimStart, trimEnd: action.trimEnd,
+            sourceDuration: (action.trimEnd - action.trimStart) * speed };
+        }),
+      }));
+      return { ...state, tracks };
     }
 
     case "FADE_CLIP": {
@@ -576,7 +582,7 @@ export function timelineReducer(state, action) {
           // clips created before sourceDuration existed; it reproduces the
           // old (buggy, compounding) behavior and should be considered a
           // known gap, not a real fix, for any such legacy clip.
-          const rawDur = c.sourceDuration ?? ((c.trimEnd - c.trimStart) / (c.speed || 1));
+          const rawDur = sourceSeconds(c);
           const newDur = rawDur / speed;
           return { ...c, speed, duration: newDur, trimEnd: c.trimStart + newDur, sourceDuration: rawDur };
         }),
@@ -626,15 +632,11 @@ export function timelineReducer(state, action) {
             atTime < c.startTime + (c.trimEnd - c.trimStart) - 0.05
           );
           if (idx < 0) return { clips, rightId: sourceId };
-          const c = clips[idx];
-          const localTime = atTime - c.startTime;
-          const leftDur  = localTime;
-          const rightDur = (c.trimEnd - c.trimStart) - localTime;
           const rightId = newId("clip");
-          const left  = { ...c, duration: leftDur, trimEnd: c.trimStart + leftDur };
-          const right = { ...c, id: rightId, startTime: atTime, duration: rightDur, trimStart: c.trimStart + leftDur, trimEnd: c.trimEnd };
+          const halves = splitClip(clips[idx], atTime, rightId, 0.05);
+          if (!halves) return { clips, rightId: sourceId };
           const next = [...clips];
-          next.splice(idx, 1, left, right);
+          next.splice(idx, 1, ...halves);
           return { clips: next, rightId };
         }
         let clips = t.clips;
@@ -651,7 +653,7 @@ export function timelineReducer(state, action) {
           const segIdx = segmentIds.indexOf(c.id);
           if (segIdx < 0) return c;
           const segSpeed = preset.segments[segIdx].speed;
-          const rawDur = c.sourceDuration ?? ((c.trimEnd - c.trimStart) / (c.speed || 1));
+          const rawDur = sourceSeconds(c);
           const newDur = rawDur / segSpeed;
           return { ...c, speed: segSpeed, duration: newDur, trimEnd: c.trimStart + newDur, sourceDuration: rawDur, speedRampPreset: action.preset };
         });
@@ -720,14 +722,10 @@ export function timelineReducer(state, action) {
             atTime < c.startTime + (c.trimEnd - c.trimStart) - 0.05
           );
           if (idx < 0) return clips;
-          const c = clips[idx];
-          const localTime = atTime - c.startTime;
-          const leftDur  = localTime;
-          const rightDur = (c.trimEnd - c.trimStart) - localTime;
-          const left  = { ...c, duration: leftDur, trimEnd: c.trimStart + leftDur };
-          const right = { ...c, id: newId("clip"), startTime: atTime, duration: rightDur, trimStart: c.trimStart + leftDur, trimEnd: c.trimEnd };
+          const halves = splitClip(clips[idx], atTime, newId("clip"), 0.05);
+          if (!halves) return clips;
           const next = [...clips];
-          next.splice(idx, 1, left, right);
+          next.splice(idx, 1, ...halves);
           return next;
         }
         let clips = splitAt(t.clips, loopIn);
@@ -736,7 +734,7 @@ export function timelineReducer(state, action) {
           const cEnd = c.startTime + (c.trimEnd - c.trimStart);
           const inside = c.startTime >= loopIn - 0.05 && cEnd <= loopOut + 0.05;
           if (!inside) return c;
-          const rawDur = c.sourceDuration ?? ((c.trimEnd - c.trimStart) / (c.speed || 1));
+          const rawDur = sourceSeconds(c);
           const newDur = rawDur / 0.5;
           return { ...c, speed: 0.5, duration: newDur, trimEnd: c.trimStart + newDur, sourceDuration: rawDur };
         });
