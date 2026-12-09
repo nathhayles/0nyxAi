@@ -9,22 +9,11 @@ import { stripNarrationTags } from "../utils/narrationTags.js";
 import { voiceoverReplacedChanges } from "../utils/lipSyncState.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
 
-// OpenAI gpt-4o-mini-tts voices — all multilingual (language = input text language)
-export const STANDARD_VOICES = [
-  { id: "alloy",   name: "Alloy",   gender: "neutral", accent: "",   language: "Multilingual", provider: "openai" },
-  { id: "echo",    name: "Echo",    gender: "male",    accent: "",   language: "Multilingual", provider: "openai" },
-  { id: "fable",   name: "Fable",   gender: "male",    accent: "UK", language: "Multilingual", provider: "openai" },
-  { id: "onyx",    name: "Onyx",    gender: "male",    accent: "",   language: "Multilingual", provider: "openai" },
-  { id: "nova",    name: "Nova",    gender: "female",  accent: "",   language: "Multilingual", provider: "openai" },
-  { id: "shimmer", name: "Shimmer", gender: "female",  accent: "",   language: "Multilingual", provider: "openai" },
-  { id: "ash",     name: "Ash",     gender: "male",    accent: "",   language: "Multilingual", provider: "openai" },
-  { id: "coral",   name: "Coral",   gender: "female",  accent: "",   language: "Multilingual", provider: "openai" },
-  { id: "sage",    name: "Sage",    gender: "female",  accent: "",   language: "Multilingual", provider: "openai" },
-  { id: "ballad",  name: "Ballad",  gender: "male",    accent: "",   language: "Multilingual", provider: "openai" },
-  { id: "verse",   name: "Verse",   gender: "male",    accent: "",   language: "Multilingual", provider: "openai" },
-  { id: "marin",   name: "Marin",   gender: "female",  accent: "",   language: "Multilingual", provider: "openai" },
-  { id: "cedar",   name: "Cedar",   gender: "male",    accent: "",   language: "Multilingual", provider: "openai" },
-];
+// OpenAI voices are no longer offered: OpenAI shuts down its speech models
+// on 2027-01-06 and the server now makes them with Google (backend
+// lib/openaiVoiceMap.js). Kept as an empty export so existing imports work;
+// the standard tier is the Google Standard/WaveNet catalog.
+export const STANDARD_VOICES = [];
 
 export const GOOGLE_LANGUAGES = [
   { code: "en-US",  label: "English (US)" },
@@ -220,7 +209,7 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
 
   const voiceCatalogFor = (tier) => {
     if (tier === "premium") return [...premiumVoices, ...googlePremiumVoices];
-    // standard: OpenAI voices + Google Standard/WaveNet voices merged
+    // standard: Google Standard/WaveNet voices
     return [...STANDARD_VOICES, ...googleVoices];
   };
 
@@ -344,10 +333,10 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
 
     try {
       const selectedVoice = voiceCatalogFor(tier).find(v => v.id === voiceId);
-      // Use the voice's actual provider so mixed-catalog tiers (Standard has OpenAI+Google, Premium has ElevenLabs+Google) route correctly
+      // Use the voice's actual provider so mixed-catalog tiers (Premium has ElevenLabs+Google) route correctly
       const backendProvider = selectedVoice?.provider === "google" ? "google"
         : selectedVoice?.provider === "elevenlabs" ? "elevenlabs"
-        : (selectedVoice?.provider || "openai");
+        : (selectedVoice?.provider || "google");
       const res = await fetch("/api/tts/generate-batch", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...await getAuthHeaders() },
@@ -538,7 +527,7 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
       setPlayingPreviewId(null);
       return;
     }
-    const provider = voice.provider || (tier === "premium" ? "elevenlabs" : "openai");
+    const provider = voice.provider || (tier === "premium" ? "elevenlabs" : "google");
     const url = provider === "google"
       ? `/api/tts/voice-preview-google?voice=${encodeURIComponent(voice.id)}`
       : provider === "elevenlabs"

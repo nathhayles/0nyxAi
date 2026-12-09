@@ -1,4 +1,5 @@
 import { buildScenesFromAnalysis, buildScenesFromScript } from "./sceneEngine";
+import { DEFAULT_VOICE } from "../utils/defaultVoice.js";
 
 function pickByIndex(list, index) {
   if (!Array.isArray(list) || list.length === 0) return null;
@@ -190,9 +191,7 @@ export async function generateStoryboardFromScript({ script, theme, onProgress, 
       stockSource: media.stockSource || "stock",
       stockAssetId: media.stockAssetId || null,
       stockThumb: media.stockThumb || media.mediaUrl,
-      voiceId: "alloy",
-      voiceName: "Alloy",
-      voiceProvider: "openai",
+      ...DEFAULT_VOICE,
     });
   }
 

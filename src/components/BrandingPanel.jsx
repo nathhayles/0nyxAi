@@ -234,7 +234,8 @@ export default function BrandingPanel({ onApply }) {
     setVoicesLoading(true);
     try {
       const headers = await getHeaders();
-      const res = await fetch(`/api/tts/voices?provider=${tier === "premium" ? "elevenlabs" : "openai"}`, { headers });
+      // Standard tier: Google Standard/WaveNet (OpenAI voices are retired).
+      const res = await fetch(`/api/tts/voices?provider=${tier === "premium" ? "elevenlabs" : "google"}`, { headers });
       const data = await res.json();
       setVoices(Array.isArray(data?.voices) ? data.voices : []);
     } catch { setVoices([]); }
@@ -835,7 +836,7 @@ export default function BrandingPanel({ onApply }) {
                       {filteredVoices.map(v => {
                         const isSel = brand.default_voice_id === v.id;
                         return (
-                          <div key={v.id} onClick={() => setBrand(b => ({ ...b, default_voice_id: v.id, default_voice_name: v.name, default_voice_provider: voiceTier === "premium" ? "elevenlabs" : "openai" }))}
+                          <div key={v.id} onClick={() => setBrand(b => ({ ...b, default_voice_id: v.id, default_voice_name: v.name, default_voice_provider: voiceTier === "premium" ? "elevenlabs" : "google" }))}
                             style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", borderRadius: 8, cursor: "pointer",
                               background: isSel ? "var(--chip-bg-strong)" : "var(--onyx-surface)", border: isSel ? "1px solid var(--onyx-cyan)" : "0.5px solid var(--onyx-hairline)" }}>
                             <div style={{ flex: 1 }}>
