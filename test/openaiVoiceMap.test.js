@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { detectLocale, googleVoiceFor, savedOpenAiVoiceLabel, OPENAI_TO_GOOGLE, LOCALE_VOICES, OPENAI_VOICE_GENDER } from "../src/utils/openaiVoiceMap.js";
+import { detectLocale, languageTextFor, googleVoiceFor, savedOpenAiVoiceLabel, OPENAI_TO_GOOGLE, LOCALE_VOICES, OPENAI_VOICE_GENDER } from "../src/utils/openaiVoiceMap.js";
 
 const SAMPLES = {
   en: "Fresh coffee, roasted this morning. Come and try it with your friends.",
@@ -25,6 +25,20 @@ const SAMPLES = {
   "ar-XA": "القهوة محمصة طازجة هذا الصباح. تعال وجربها مع أصدقائك.",
   "hi-IN": "आज सुबह ताज़ी भुनी हुई कॉफ़ी। अपने दोस्तों के साथ आकर इसका स्वाद लें।",
 };
+
+// Same vectors as the backend test.
+const SHORT_SCRIPT = { "ありがとう": "ja-JP", "안녕하세요": "ko-KR", "谢谢": "cmn-CN", "Привет": "ru-RU", "مرحبا": "ar-XA", "नमस्ते": "hi-IN" };
+
+test("short non-Latin text is detected by script before any length minimum (same as the backend)", () => {
+  for (const [t, want] of Object.entries(SHORT_SCRIPT)) assert.equal(detectLocale(t), want, t);
+  assert.equal(detectLocale("OK ありがとう"), "ja-JP");
+  assert.equal(googleVoiceFor("nova", "ありがとう"), "ja-JP-Wavenet-A");
+  assert.equal(googleVoiceFor("echo", "안녕하세요"), "ko-KR-Wavenet-C");
+  assert.equal(savedOpenAiVoiceLabel({ voiceProvider: "openai", voiceId: "nova", narration: "ありがとう" }), "Nova (now Google ja-JP-Wavenet-A)");
+  // short Latin text still can't be told from English
+  for (const t of ["Hola", "Hi!", "¡Hola!"]) assert.equal(detectLocale(t), null, t);
+  assert.equal(languageTextFor("¡Hola!", SAMPLES["es-US"]), SAMPLES["es-US"]);
+});
 
 test("detects every catalog language from a real sentence; English is null", () => {
   for (const [want, text] of Object.entries(SAMPLES)) assert.equal(detectLocale(text), want === "en" ? null : want, want);

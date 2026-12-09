@@ -9,7 +9,6 @@ import { stripNarrationTags } from "../utils/narrationTags.js";
 import { voiceoverReplacedChanges } from "../utils/lipSyncState.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
 
-// OpenAI gpt-4o-mini-tts voices — all multilingual (language = input text language)
 // OpenAI voices are no longer offered: OpenAI shuts down its speech models
 // on 2027-01-06 and the server now makes them with Google (backend
 // lib/openaiVoiceMap.js). Kept as an empty export so existing imports work;

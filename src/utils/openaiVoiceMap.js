@@ -36,21 +36,37 @@ const STOP = Object.fromEntries(Object.entries(STOPWORDS).map(([k, v]) => [k, ne
 // (No è/à/ù for French: Italian uses them all the time.)
 const MARKS = { es: /[ñ¿¡]/gu, fr: /[çœêôîûë]/gu, de: /[ß]/gu, pt: /[ãõ]/gu, pl: /[łśżźćńąę]/gu, sv: /[å]/gu, it: /[ìò]/gu };
 
+// The text to detect a speaker turn's language from: the turn itself, or
+// -- when it's a Latin-script line too short to tell ("¡Hola!", "Hi!") --
+// the whole scene's narration it belongs to.
+export function languageTextFor(turnText, sceneText) {
+  if (detectLocale(turnText)) return turnText;
+  return isTooShortToDetect(turnText) && sceneText ? sceneText : turnText;
+}
+
 export const LANGUAGE_LOCALE = Object.freeze({
   es: "es-US", fr: "fr-FR", de: "de-DE", it: "it-IT", pt: "pt-BR", nl: "nl-NL", pl: "pl-PL", sv: "sv-SE",
 });
 
+// Too short to tell a Latin-script language from English: under 6 letters
+// or under 3 words. (Non-Latin scripts are detected however short.)
+export function isTooShortToDetect(text) {
+  const s = String(text || "");
+  return (s.match(/\p{L}/gu) || []).length < 6 || (s.match(/\p{L}+/gu) || []).length < 3;
+}
+
 export function detectLocale(text) {
   const s = String(text || "");
   const letters = (s.match(/\p{L}/gu) || []).length;
-  if (letters < 6) return null;
+  if (letters === 0) return null;
+  // Non-Latin scripts first, whatever the length: 30% of the letters in the
+  // script, or any kana at all for Japanese ("ありがとう" is Japanese).
   for (const [locale, re] of SCRIPT_RULES) {
     const n = (s.match(re) || []).length;
-    // Japanese: any kana alongside Han makes it Japanese
-    if (n / letters >= 0.3 || (locale === "ja-JP" && n >= 2)) return locale;
+    if (n / letters >= 0.3 || (locale === "ja-JP" && n >= 1)) return locale;
   }
+  if (isTooShortToDetect(s)) return null;
   const words = s.toLowerCase().match(/\p{L}+/gu) || [];
-  if (words.length < 3) return null;
   const score = {};
   for (const [lang, set] of Object.entries(STOP)) score[lang] = words.filter((w) => set.has(w)).length;
   const lower = s.toLowerCase();
