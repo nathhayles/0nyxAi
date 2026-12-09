@@ -10,6 +10,8 @@ import ReportOutputButton from "./ReportOutputButton.jsx";
 import { isGeneratedVoiceoverUrl } from "../utils/reportOutput.js";
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures, ambassadorUsageSummary, isPremiumVoice, isVoiceFreeForAmbassador, premiumVoiceCredits, FREE_FOR_YOU } from "../utils/ambassador.js";
+import { DEFAULT_VOICE } from "../utils/defaultVoice.js";
+import { savedOpenAiVoiceLabel } from "../utils/openaiVoiceMap.js";
 
 // Voice names that get a "Popular" badge (Premium tab)
 const POPULAR_VOICE_NAMES = new Set(["Natasha", "Aaron"]);
@@ -66,7 +68,7 @@ export default function VoiceOverPanel({
   const safeScenes = Array.isArray(scenes) ? scenes : [];
 
   const [selectedSceneIndex, setSelectedSceneIndex] = useState(0);
-  const [selectedVoiceId, setSelectedVoiceId] = useState("alloy");
+  const [selectedVoiceId, setSelectedVoiceId] = useState(DEFAULT_VOICE.voiceId);
   const [speed, setSpeed] = useState(1);
 
   // Two user-facing tiers: "standard" (OpenAI + Google Standard/WaveNet) and "premium" (ElevenLabs + Google Chirp3-HD)
@@ -139,7 +141,7 @@ export default function VoiceOverPanel({
   }, []);
 
   function voiceProvider(voice) {
-    return voice.provider || (voiceTier === "premium" ? "elevenlabs" : "openai");
+    return voice.provider || (voiceTier === "premium" ? "elevenlabs" : "google");
   }
 
   function toggleFavorite(e, voice) {
@@ -629,6 +631,11 @@ export default function VoiceOverPanel({
                   <span style={{ ...statusStyle, color: isGenerating ? "var(--onyx-cyan,#4dd0ff)" : "var(--onyx-text-faint)" }}>
                     {isGenerating
                       ? "⏳ generating…"
+                      // Saved with an OpenAI voice: show the Google voice that
+                      // voice now maps to on the server (OpenAI TTS is retired).
+                      // Regenerate still uses the voice picked below, as on main.
+                      : savedOpenAiVoiceLabel(scene)
+                      ? `🎙 ${savedOpenAiVoiceLabel(scene)}`
                       : scene?.voiceoverVoiceName
                       ? `🎙 ${scene.voiceoverVoiceName}`
                       : scene?.voiceoverUrl

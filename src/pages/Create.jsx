@@ -20,6 +20,7 @@ import { creditErrorMessage } from "../utils/creditErrors.js";
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures, isFreeVideoModel, FREE_FOR_YOU, defaultRatio, filterRatios } from "../utils/ambassador.js";
 import { CREATE_RATIO_OPTIONS } from "../data/createRatios.js";
+import { DEFAULT_VOICE } from "../utils/defaultVoice.js";
 
 const AUTOSAVE_KEY = "onyx_editor_autosave_v2";
 
@@ -614,7 +615,6 @@ export default function CreatePage() {
 
       if (mode === "ai") refreshCredits();
 
-      const DEFAULT_VOICE = { voiceId: "alloy", voiceName: "Alloy", voiceProvider: "openai" };
       // Convert template colorGrade from CSS multiplier scale (1.0=neutral) to editor 0-100 scale (50=neutral)
       const tplColorGrade = selectedTemplate?.colorGrade ? {
         brightness: Math.round(selectedTemplate.colorGrade.brightness * 50),

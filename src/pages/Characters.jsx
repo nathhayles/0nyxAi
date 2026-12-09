@@ -119,7 +119,8 @@ export default function Characters() {
     setVoicesLoading(true);
     try {
       const headers = await getAuthHeaders();
-      const provider = tier === "premium" ? "elevenlabs" : "openai";
+      // Standard tier: Google Standard/WaveNet (OpenAI voices are retired).
+      const provider = tier === "premium" ? "elevenlabs" : "google";
       const res = await fetch(`/api/tts/voices?provider=${provider}`, { headers });
       const data = await res.json();
       setVoices(Array.isArray(data?.voices) ? data.voices : []);
@@ -677,7 +678,7 @@ export default function Characters() {
                     onChange={(e) => {
                       const id = e.target.value || null;
                       setLinkedVoiceId(id);
-                      setLinkedVoiceProvider(id ? (voiceTier === "premium" ? "elevenlabs" : "openai") : null);
+                      setLinkedVoiceProvider(id ? (voiceTier === "premium" ? "elevenlabs" : "google") : null);
                     }}
                     disabled={voicesLoading}
                     style={{ width: "100%", padding: "10px 12px", borderRadius: 8, background: "var(--onyx-bg-2)", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text)", fontSize: 14, boxSizing: "border-box" }}
