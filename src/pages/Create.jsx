@@ -14,7 +14,7 @@ import { useSpeechInput } from "../hooks/useSpeechInput.js";
 import { useCredits } from "../state/CreditsContext.jsx";
 import { generateReelTitle } from "../utils/autoTitle.js";
 import { STYLE_CHIPS, appendChipModifier } from "../config/styleChips.js";
-import { estimateSceneCount, splitByMarkers, WRITTEN_SCENE_OPTIONS, DEFAULT_WRITTEN_SCENES } from "../utils/sceneEstimate.js";
+import { estimateSceneCount, splitByMarkers, defaultWritingMode, writingModeFor, WRITTEN_SCENE_OPTIONS, DEFAULT_WRITTEN_SCENES } from "../utils/sceneEstimate.js";
 import { analyseWithCache } from "../utils/analysisCache.js";
 import { purchasesAllowed, NO_CREDITS_TEXT } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
@@ -158,8 +158,10 @@ export default function CreatePage() {
   // Form state
   const [script, setScript] = useState("");
   // "write": the AI writes the narration for `writtenScenes` scenes.
-  // "verbatim": the narration is the script's own words.
-  const [writingMode, setWritingMode] = useState("write");
+  // "verbatim": the narration is the script's own words. Selected from the
+  // script (writingModeFor) unless the user clicks the other one.
+  const [writingChoice, setWritingChoice] = useState(null);
+  const writingMode = writingModeFor(script, writingChoice);
   const [writtenScenes, setWrittenScenes] = useState(DEFAULT_WRITTEN_SCENES);
   const [theme, setTheme] = useState("cinematic");
   const [mode, setMode] = useState("standard");
@@ -936,7 +938,7 @@ export default function CreatePage() {
                   key={id}
                   type="button"
                   aria-pressed={writingMode === id}
-                  onClick={() => setWritingMode(id)}
+                  onClick={() => setWritingChoice({ mode: id, over: defaultWritingMode(script) })}
                   style={{
                     padding: "6px 14px", borderRadius: 999, fontSize: 12, fontWeight: 600, cursor: "pointer",
                     border: writingMode === id ? "1px solid var(--onyx-cyan)" : "1px solid var(--onyx-hairline-strong)",

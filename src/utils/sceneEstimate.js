@@ -32,3 +32,18 @@ export function estimateSceneCount(script, { writingMode = "write", sceneCount =
   if (words < SINGLE_SCENE_UNDER_WORDS) return 1;
   return Math.min(MAX_PIPELINE_SCENES, Math.max(1, Math.round(((words / WORDS_PER_MINUTE) * 60) / SECONDS_PER_SCENE)));
 }
+
+// The toggle Create selects by itself: a full script (Scene markers, or 50
+// words or more, as the backend counts them) keeps its own words.
+export function defaultWritingMode(script) {
+  const words = String(script || "").trim().split(/\s+/).length;
+  return splitByMarkers(script).length || words >= 50 ? "verbatim" : "write";
+}
+
+// `choice` is the user's click: { mode, over: the default it replaced }. It
+// holds while that default does, so pasting a full script selects exact words
+// again.
+export function writingModeFor(script, choice = null) {
+  const auto = defaultWritingMode(script);
+  return choice?.over === auto ? choice.mode : auto;
+}

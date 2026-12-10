@@ -1,7 +1,7 @@
 // Run with: npm test (node --test test/)
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { estimateSceneCount, splitByMarkers } from "../src/utils/sceneEstimate.js";
+import { estimateSceneCount, splitByMarkers, writingModeFor } from "../src/utils/sceneEstimate.js";
 
 const filler = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(" ");
 const exact = (script) => estimateSceneCount(script, { writingMode: "verbatim" });
@@ -41,5 +41,26 @@ describe("estimateSceneCount", () => {
   test("markers win over the picked length, up to the maximum", () => {
     assert.equal(estimateSceneCount("Scene 1: a.\nScene 2: b.\nScene 3: c.", { sceneCount: 1 }), 3);
     assert.equal(estimateSceneCount(Array.from({ length: 60 }, (_, i) => `Scene ${i}: x`).join("\n")), 50);
+  });
+});
+
+describe("writingModeFor (which toggle Create selects)", () => {
+  test("a brief selects Write it for me", () => {
+    assert.equal(writingModeFor(""), "write");
+    assert.equal(writingModeFor(filler(49)), "write");
+  });
+
+  test("50 words or more, or Scene markers, selects Use my exact words", () => {
+    assert.equal(writingModeFor(filler(50)), "verbatim");
+    assert.equal(writingModeFor("Scene 1: Hi."), "verbatim");
+  });
+
+  test("the user can switch either way", () => {
+    assert.equal(writingModeFor(filler(60), { mode: "write", over: "verbatim" }), "write");
+    assert.equal(writingModeFor("coffee", { mode: "verbatim", over: "write" }), "verbatim");
+  });
+
+  test("a switch made on a brief does not carry over to a pasted full script", () => {
+    assert.equal(writingModeFor(filler(60), { mode: "write", over: "write" }), "verbatim");
   });
 });
