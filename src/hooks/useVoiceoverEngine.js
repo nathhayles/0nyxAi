@@ -8,7 +8,7 @@ import { getAuthHeaders } from "../utils/auth.js";
 import { stripNarrationTags } from "../utils/narrationTags.js";
 import { voiceoverReplacedChanges } from "../utils/lipSyncState.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
-import { batchWordTimings, needsTranscribeWords, appliedVoiceFields } from "../utils/voiceoverWords.js";
+import { batchWordTimings, needsTranscribeWords, appliedVoiceFields, transcribeWordsBody } from "../utils/voiceoverWords.js";
 
 // OpenAI voices are no longer offered: OpenAI shuts down its speech models
 // on 2027-01-06 and the server now makes them with Google (backend
@@ -472,7 +472,8 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
             const twRes = await fetch('/api/tts/transcribe-words', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json', ...await getAuthHeaders() },
-              body: JSON.stringify({ voiceoverUrl: item.url }),
+              // the same narration text that was sent to generate-batch
+              body: JSON.stringify(transcribeWordsBody(item.url, items.find((it) => it.sceneIndex === idx)?.text)),
             });
             const twData = await twRes.json();
             if (twData.words?.length) {

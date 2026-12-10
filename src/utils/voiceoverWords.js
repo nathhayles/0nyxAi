@@ -27,3 +27,14 @@ export function appliedVoiceFields({ voiceId, provider, manualVoiceOverridden })
   if (manualVoiceOverridden) return { voiceoverVoice: null, voiceoverProvider: null };
   return { voiceoverVoice: voiceId || null, voiceoverProvider: provider || null };
 }
+
+// Body for POST /api/tts/transcribe-words: the voiceover, plus the narration
+// that was voiced (speaker tags stripped, as the backend does before voicing)
+// so the backend keeps our words and only takes timings. Text the backend
+// wouldn't accept (over 5,000 characters, or empty) is left out; the call
+// then still works, without it.
+export const TRANSCRIBE_TEXT_MAX = 5000;
+export function transcribeWordsBody(voiceoverUrl, voicedText) {
+  const text = String(voicedText || "").replace(/@([A-Za-z0-9_]+):\s*/g, "").replace(/\s+/g, " ").trim();
+  return text && text.length <= TRANSCRIBE_TEXT_MAX ? { voiceoverUrl, text } : { voiceoverUrl };
+}

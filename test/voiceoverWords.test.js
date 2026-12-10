@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { batchWordTimings, needsTranscribeWords, appliedVoiceFields } from "../src/utils/voiceoverWords.js";
+import { batchWordTimings, needsTranscribeWords, appliedVoiceFields, transcribeWordsBody, TRANSCRIBE_TEXT_MAX } from "../src/utils/voiceoverWords.js";
 import { savedOpenAiVoiceLabel } from "../src/utils/openaiVoiceMap.js";
 
 const src = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src");
@@ -61,9 +61,33 @@ test("label: a re-voiced old OpenAI scene is NOT labelled with its stale creatio
 
 test("the panel applies batch words and voice fields, and filters transcribe-words with needsTranscribeWords", () => {
   const hook = fs.readFileSync(path.join(src, "hooks/useVoiceoverEngine.js"), "utf8");
-  assert.match(hook, /import \{ batchWordTimings, needsTranscribeWords, appliedVoiceFields \} from "\.\.\/utils\/voiceoverWords\.js"/);
+  assert.match(hook, /import \{ batchWordTimings, needsTranscribeWords, appliedVoiceFields(, transcribeWordsBody)? \} from "\.\.\/utils\/voiceoverWords\.js"/);
   assert.match(hook, /\.\.\.appliedVoiceFields\(\{ voiceId, provider: backendProvider, manualVoiceOverridden: match\.manualVoiceOverridden \}\)/);
   assert.match(hook, /\.\.\.\(batchWordTimings\(match\) \? \{ word_timestamps: batchWordTimings\(match\) \} : \{\}\)/);
   assert.match(hook, /data\.results\s*\.filter\(needsTranscribeWords\)\s*\.forEach/);
   assert.doesNotMatch(hook, /\.filter\(item => item\?\.url\)\s*\.forEach\(async \(item\) => \{\s*const idx/);
+});
+
+test("transcribe-words body: the voiced narration, speaker tags stripped, whitespace collapsed", () => {
+  assert.deepEqual(transcribeWordsBody("https://r2/tts/a.mp3", "@Ana: A $40K earner.  @Ben:\n Here's   why."), { voiceoverUrl: "https://r2/tts/a.mp3", text: "A $40K earner. Here's why." });
+});
+
+test("transcribe-words body: no text when there is none, or it's over the backend's limit", () => {
+  assert.deepEqual(transcribeWordsBody("u", ""), { voiceoverUrl: "u" });
+  assert.deepEqual(transcribeWordsBody("u", undefined), { voiceoverUrl: "u" });
+  assert.deepEqual(transcribeWordsBody("u", "@Ana: "), { voiceoverUrl: "u" });
+  assert.deepEqual(transcribeWordsBody("u", "x".repeat(TRANSCRIBE_TEXT_MAX + 1)), { voiceoverUrl: "u" });
+  assert.equal(transcribeWordsBody("u", "x".repeat(TRANSCRIBE_TEXT_MAX)).text.length, TRANSCRIBE_TEXT_MAX);
+});
+
+test("the panel sends that body, built from the same item text it sent to generate-batch; errors still fall back quietly", () => {
+  const hook = fs.readFileSync(path.join(src, "hooks/useVoiceoverEngine.js"), "utf8");
+  assert.match(hook, /body: JSON\.stringify\(transcribeWordsBody\(item\.url, items\.find\(\(it\) => it\.sceneIndex === idx\)\?\.text\)\)/);
+  assert.match(hook, /text: normalizeNarrationText\(scenes\[index\]\?\.narration \|\| ""\)/);
+  // a 400/429 body has no words: nothing is applied, no toast, just a console warning on a throw
+  const start = hook.indexOf("fetch('/api/tts/transcribe-words'");
+  const loop = hook.slice(start, hook.indexOf("[karaoke] transcribe-words failed", start));
+  assert.ok(start > 0 && loop.length > 100);
+  assert.match(loop, /if \(twData\.words\?\.length\)/);
+  assert.doesNotMatch(loop, /toast|setStatus|setError/);
 });
