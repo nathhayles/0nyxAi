@@ -4,6 +4,9 @@ import { supabase } from "../supabaseClient.js";
 import BrandSelector from "../components/BrandSelector.jsx";
 import HelpTooltip from "../components/HelpTooltip.jsx";
 import { creditErrorMessage } from "../utils/creditErrors.js";
+// The same catalog locales the backend accepts (lib/voicePreviews.js
+// GOOGLE_CATALOG_LOCALES); speech recognition needs the spoken language up front.
+import { GOOGLE_LANGUAGES } from "../hooks/useVoiceoverEngine.js";
 
 export default function AudioToVideo() {
   const navigate = useNavigate();
@@ -13,6 +16,7 @@ export default function AudioToVideo() {
   const [preview, setPreview] = useState(null);
   const [brandId, setBrandId] = useState("");
   const [dragging, setDragging] = useState(false);
+  const [language, setLanguage] = useState("en-US");
   const fileRef = useRef();
 
   async function handleTranscribe() {
@@ -23,6 +27,7 @@ export default function AudioToVideo() {
     try {
       const { data: { session } } = await supabase.auth.getSession();
       const formData = new FormData();
+      formData.append("language", language);
       formData.append("audio", file);
       const res = await fetch("/api/audio-to-video/transcribe", {
         method: "POST",
@@ -93,6 +98,19 @@ export default function AudioToVideo() {
             </div>
           )}
           <input ref={fileRef} type="file" accept="audio/*" style={{ display: "none" }} onChange={e => setFile(e.target.files?.[0] || null)} />
+        </div>
+
+        <div style={{ marginBottom: 16 }}>
+          <label htmlFor="audio-language" style={{ display: "block", marginBottom: 8, fontWeight: 600, fontSize: 14, color: "var(--onyx-text)" }}>Spoken language</label>
+          <select
+            id="audio-language"
+            value={language}
+            onChange={(e) => setLanguage(e.target.value)}
+            disabled={loading}
+            style={{ width: "100%", padding: "10px 12px", borderRadius: 8, background: "var(--onyx-bg-2)", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text)", fontSize: 14, boxSizing: "border-box" }}
+          >
+            {GOOGLE_LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+          </select>
         </div>
 
         <button
