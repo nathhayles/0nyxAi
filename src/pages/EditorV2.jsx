@@ -4547,6 +4547,13 @@ export default function EditorV2() {
         toast.show(`${modelCapabilities[regenModel]?.label || regenModel} doesn't support ${ratio} — supported: ${aspectRatioSpec.values.join(", ")}`, "error");
         return;
       }
+      // Some models accept fewer ratios once a start image is set (MAGI-2's
+      // image-to-video has no 21:9) -- i2vAspectRatio from capabilities.
+      const i2vRatioSpec = sceneImageUrl ? modelCapabilities[regenModel]?.i2vAspectRatio : null;
+      if (i2vRatioSpec && !i2vRatioSpec.values.includes(ratio)) {
+        toast.show(`${modelCapabilities[regenModel]?.label || regenModel} doesn't support ${ratio} with a Start Image — supported: ${i2vRatioSpec.values.join(", ")}`, "error");
+        return;
+      }
       const submitRes = await fetch("/api/kling/generate", {
         method: "POST",
         headers: h,

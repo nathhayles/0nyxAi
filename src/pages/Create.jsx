@@ -21,51 +21,18 @@ import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures, isFreeVideoModel, FREE_FOR_YOU, defaultRatio, filterRatios } from "../utils/ambassador.js";
 import { CREATE_RATIO_OPTIONS } from "../data/createRatios.js";
 import { DEFAULT_VOICE } from "../utils/defaultVoice.js";
+import { useVideoModels, LONG_SCENE_SECONDS } from "../utils/videoModels.js";
 
 const AUTOSAVE_KEY = "onyx_editor_autosave_v2";
 
-// Kling's cost is duration-based now (backend/routes/kling.js getSceneCost),
-// not a flat number — `credits` here is the conservative upper bound (10s
-// tier) used for client-side "do you have enough credits" pre-flight checks
-// only; `creditsLabel` is what's actually shown to the user, since a single
-// flat number would misrepresent the real per-scene cost either direction.
-const VIDEO_MODEL_OPTIONS = [
-  { id: "wan-2.5",       label: "Wan 2.5",        description: "Fast & affordable",          credits: 67, creditsLabel: "34-67 credits/scene, based on scene length" },
-  { id: "wan-2.7",       label: "Wan 2.7",        description: "Native audio, 1080p-capable (Alibaba)", credits: 300, creditsLabel: "27-300 credits/scene, based on scene length and 1080p upgrade" },
-  // Range widened 2026-08-16: fal's real duration schema is 3-15s, not the
-  // old 5s/10s-only bucket this was computed against (was "75-149",
-  // understating both the credits pre-flight number and the displayed max
-  // by ~45%) -- see kling-2.6-pro's own duration spec comment in kling.js.
-  { id: "kling-2.6-pro", label: "Kling 3 Pro",    description: "Balanced quality (default)", credits: 224, creditsLabel: "45-224 credits/scene, final cost based on actual scene length" },
-  { id: "veo-3",         label: "Veo 3.1",         description: "Highest quality (Google)",   credits: 213, creditsLabel: "107-213 credits/scene, based on scene length" },
-  // Real ranges (2-12s/4-15s/1-16s) confirmed against each model's real
-  // duration spec in kling.js's VIDEO_MODELS -- previously understated
-  // here, left over from before the duration picker allowed anything past
-  // the old 5s/10s-only bucket.
-  { id: "seedance-1-pro",label: "Seedance 1 Pro",  description: "Cinematic motion (ByteDance)", credits: 48, creditsLabel: "8-48 credits/scene, based on scene length" },
-  // 107-399 (was 162-606) after the fal->piapi provider switch 2026-08-15
-  // dropped the real per-second rate from $0.3034 to $0.20 -- see
-  // SEEDANCE_2_STANDARD_RATE_PER_SECOND's own comment in kling.js.
-  { id: "seedance-2-standard", label: "Seedance 2.0", description: "Premium quality, native audio (ByteDance)", credits: 399, creditsLabel: "107-399 credits/scene, based on scene length" },
-  { id: "vidu-q3-pro",   label: "Vidu Q3 Pro",    description: "Budget quality (Vidu)",      credits: 266, creditsLabel: "17-266 credits/scene, based on scene length" },
-  // Added 2026-08-15 -- was reachable only from StoryboardPanel.jsx's
-  // per-scene regenerate picker (see REGEN_MODEL_OPTIONS there for the
-  // matching real values), invisible from this primary /create flow where
-  // a new project actually starts. Token-priced, genuinely the widest
-  // credits range of any model here -- not a display bug, see that file's
-  // own comment.
-  { id: "seedance-2.5",  label: "✨ Seedance 2.5", description: "Flagship quality, native audio (ByteDance)", credits: 2421, creditsLabel: "62-2421 credits/scene, based on scene length" },
-  // vidu-q3-turbo deliberately NOT added here -- it requires both a start
-  // AND end image to generate at all (requiresStartAndEnd in
-  // /api/models/capabilities), and this page has no start/end-image UI of
-  // any kind. Adding it would make it selectable but permanently unable to
-  // generate from this flow. It's reachable via StoryboardPanel.jsx, which
-  // has the required Start Image/End Frame fields.
-];
-
+// Video models come from GET /api/kling/models (useVideoModels) -- the
+// backend registry is the single source of truth for which models are
+// offered, their labels and their real credit ranges. Models that need both
+// a start AND end image (requiresStartAndEnd) are left out here: this page
+// has no start/end-image UI. They stay reachable from the editor.
 // Auto-Model-Routing's picker tile -- only ever shown when autoRoutingEnabled
 // (see the capabilities check above) is true. Kept separate from
-// VIDEO_MODEL_OPTIONS itself (rather than appended unconditionally) so the
+// the fetched model list itself (rather than appended unconditionally) so the
 // default single-model flow's option list is completely unaffected while
 // the flag is off.
 const AUTO_MODEL_OPTION = {
@@ -218,6 +185,10 @@ export default function CreatePage() {
   // true server-side (routes/models.js), so this stays false (and the "Auto"
   // picker tile stays hidden) until Nathan flips that flag.
   const [autoRoutingEnabled, setAutoRoutingEnabled] = useState(false);
+  const [modelCapabilities, setModelCapabilities] = useState({});
+  // Pipeline-wide resolution, only for a model with a real resolution enum
+  // (e.g. HappyWan 480p/720p/1080p). null = that model's own default.
+  const [videoResolution, setVideoResolution] = useState(null);
   const [autoModelPreview, setAutoModelPreview] = useState(null); // { scenes, totalCost } | null while the review modal is open
   const [autoModelDecision, setAutoModelDecision] = useState(null); // resolver fn for the pending confirm/cancel Promise
   useEffect(() => {
@@ -227,6 +198,7 @@ export default function CreatePage() {
         const res = await fetch("/api/models/capabilities", { headers: { Authorization: `Bearer ${session.access_token}` } });
         const data = await res.json();
         setAutoRoutingEnabled(Array.isArray(data) && data.some(m => m.isAutoRouter));
+        if (Array.isArray(data)) setModelCapabilities(Object.fromEntries(data.map(m => [m.id, m])));
       } catch (e) {
         console.error("[Create] failed to check auto-routing availability:", e);
       }
@@ -283,7 +255,8 @@ export default function CreatePage() {
   // monthly allowance), everything else shows its normal credit price.
   const { ambassador } = useAmbassador();
   const features = ambassadorFeatures(ambassador);
-  const videoModelOptions = VIDEO_MODEL_OPTIONS;
+  const allVideoModels = useVideoModels();
+  const videoModelOptions = useMemo(() => allVideoModels.filter(m => !m.requiresStartAndEnd), [allVideoModels]);
   // Also catches a ratio set later (e.g. by a template): ambassadors always
   // land on a ratio their exports support.
   useEffect(() => {
@@ -291,13 +264,32 @@ export default function CreatePage() {
   }, [ambassador, ratio]);
   const ratioOptions = filterRatios(CREATE_RATIO_OPTIONS, ambassador);
 
-  // Auto (when enabled) isn't in VIDEO_MODEL_OPTIONS -- see AUTO_MODEL_OPTION
+  // Auto (when enabled) isn't in the fetched model list -- see AUTO_MODEL_OPTION
   // above and the picker render below, which renders from this combined list.
   const pickerOptions = autoRoutingEnabled && features.autoModel ? [AUTO_MODEL_OPTION, ...videoModelOptions] : videoModelOptions;
   const wordCount = script.trim() ? script.trim().split(/\s+/).length : 0;
   // Explicit "Scene 1:" markers when the script has them, else ~22 words a scene.
   const estimatedScenes = estimateSceneCount(script);
-  const selectedModelOption = pickerOptions.find(m => m.id === videoModel) || videoModelOptions[0] || VIDEO_MODEL_OPTIONS[1];
+  const selectedModelOption = pickerOptions.find(m => m.id === videoModel) || videoModelOptions[0] || { id: videoModel, label: "Loading models…", credits: 0, creditsLabel: "" };
+  const resolutionOptions = videoModel === "auto" ? null : (modelCapabilities[videoModel]?.resolutionOptions || null);
+  const effectiveResolution = resolutionOptions
+    ? (resolutionOptions.values.includes(videoResolution) ? videoResolution : resolutionOptions.default)
+    : null;
+  // Per-scene credits for the pre-generate "enough credits?" check: the real
+  // getSceneCost price of a 10s scene at the chosen resolution (the same
+  // upper-bound convention the hardcoded list used), from the backend.
+  const [sceneCreditsAt10s, setSceneCreditsAt10s] = useState(null);
+  useEffect(() => {
+    if (videoModel === "auto" || !session?.access_token) { setSceneCreditsAt10s(null); return; }
+    let alive = true;
+    const params = new URLSearchParams({ model: videoModel, duration: "10", aspect_ratio: ratio });
+    if (effectiveResolution) params.set("resolution", effectiveResolution);
+    fetch(`/api/models/estimate-cost?${params}`, { headers: { Authorization: `Bearer ${session.access_token}` } })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => { if (alive) setSceneCreditsAt10s(Number.isFinite(d?.credits) ? d.credits : null); })
+      .catch(() => { if (alive) setSceneCreditsAt10s(null); });
+    return () => { alive = false; };
+  }, [videoModel, effectiveResolution, ratio, session?.access_token]);
   const isAutoModel = videoModel === "auto";
   // Auto's real per-scene cost isn't known client-side until the pre-flight
   // review step below actually calls /api/kling/preview-auto-model (which
@@ -320,7 +312,7 @@ export default function CreatePage() {
   // narration) at its per-second rate plus a start frame, else the model's
   // per-scene price. Start frames on video scenes are shown separately.
   const scenePlan = estimateScenes(script, {
-    videoCredits: selectedModelOption.credits,
+    videoCredits: sceneCreditsAt10s ?? selectedModelOption.creditsRange?.["10"] ?? selectedModelOption.credits,
     presenter: usePresenter,
     presenterResolution,
     startFrameCredits: startFrameCreditsEach,
@@ -437,10 +429,47 @@ export default function CreatePage() {
           sceneModelOverrides = decision.overrides;
         }
 
+        // Scenes over LONG_SCENE_SECONDS cost noticeably more (HappyWan runs
+        // to 45s, MAGI-2 to 30s): show the real total and ask first. Auto and
+        // Talking presenter already show their own priced review screens.
+        if (videoModel !== "auto" && !usePresenter && analysis?.scenes?.length) {
+          const sceneSeconds = analysis.scenes.map(s => (Number.isFinite(s.duration_estimate) && s.duration_estimate > 0 ? Math.max(3, s.duration_estimate) : null));
+          const longest = Math.max(0, ...sceneSeconds.filter(Boolean));
+          if (longest > LONG_SCENE_SECONDS) {
+            setProgressStep("Working out the cost...");
+            const estRes = await fetch("/api/kling/estimate-scenes", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+              body: JSON.stringify({
+                scenes: analysis.scenes.map((s, i) => ({
+                  text: s.visual_direction || s.visual_prompt || s.narration || "",
+                  model: videoModel,
+                  duration: sceneSeconds[i] ?? undefined,
+                  resolution: effectiveResolution,
+                  continue_from_previous: characterLock && i > 0,
+                })),
+                aspect_ratio: ratio, brand_id: brand || null, start_frame_model: startFrameModel,
+              }),
+            });
+            const est = await estRes.json().catch(() => null);
+            const longCount = sceneSeconds.filter(x => x > LONG_SCENE_SECONDS).length;
+            const totalText = estRes.ok && Number.isFinite(est?.total) ? `about ${est.total} credits` : "more than usual";
+            const ok = window.confirm(
+              `${longCount} of ${analysis.scenes.length} scene${analysis.scenes.length === 1 ? "" : "s"} run${longCount === 1 ? "s" : ""} longer than ${LONG_SCENE_SECONDS}s (longest about ${Math.round(longest)}s) with ${selectedModelOption.label}.\n\nThis reel will cost ${totalText}. Generate it?`
+            );
+            if (!ok) {
+              setLoading(false);
+              setProgressStep("");
+              return;
+            }
+          }
+        }
+
         const effectiveTheme = selectedTemplate
           ? `${selectedTemplate.id} ${selectedTemplate.promptPrefix}`
           : theme;
         const klingBody = { prompt: script, theme: effectiveTheme, analysis, aspect_ratio: ratio, model: videoModel, brand_id: brand || null, content_mode: contentMode };
+        if (effectiveResolution) klingBody.resolution = effectiveResolution;
         if (characterLock) klingBody.character_lock = true;
         klingBody.start_frame_model = startFrameModel;
         if (motionRefUrl.trim()) klingBody.motion_ref_url = motionRefUrl.trim();
@@ -1145,6 +1174,27 @@ export default function CreatePage() {
                       </label>
                     ))}
                   </div>
+                  {resolutionOptions && (
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 10, flexWrap: "wrap" }}>
+                      <span style={{ fontSize: 12, opacity: 0.7 }}>Resolution:</span>
+                      {resolutionOptions.values.map(v => (
+                        <button
+                          key={v}
+                          type="button"
+                          onClick={() => setVideoResolution(v)}
+                          style={{
+                            padding: "4px 10px", borderRadius: 8, fontSize: 12, cursor: "pointer",
+                            background: effectiveResolution === v ? "rgba(0,210,255,0.15)" : "var(--onyx-bg-2)",
+                            border: `1px solid ${effectiveResolution === v ? "rgba(0,210,255,0.5)" : "rgba(255,255,255,0.08)"}`,
+                            color: "var(--onyx-text)",
+                          }}
+                        >{v}</button>
+                      ))}
+                      {sceneCreditsAt10s != null && (
+                        <span style={{ fontSize: 11, opacity: 0.55 }}>{sceneCreditsAt10s} credits per 10s scene</span>
+                      )}
+                    </div>
+                  )}
                 </div>
             </SettingsSection>
             )}

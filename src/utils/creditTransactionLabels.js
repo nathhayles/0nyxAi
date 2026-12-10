@@ -15,6 +15,8 @@ const MODEL_DISPLAY_NAMES = {
   "veo-3.1": "Veo 3.1",
   "seedance-2.0": "Seedance 2.0",
   "seedance-2.5": "Seedance 2.5",
+  "happy-wan": "HappyWan",
+  "magi-2": "MAGI-2",
   kling: "Kling",
 };
 
