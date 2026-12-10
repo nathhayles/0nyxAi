@@ -5,19 +5,29 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { DEFAULT_VIDEO_MODEL } from "../src/utils/defaultVideoModel.js";
+import { DEFAULT_VIDEO_MODEL, defaultVideoModelFor } from "../src/utils/defaultVideoModel.js";
+import { isFreeVideoModel } from "../src/utils/ambassador.js";
 
 const source = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), "utf8");
 
 describe("default video model", () => {
   test("is HappyWan", () => assert.equal(DEFAULT_VIDEO_MODEL, "happy-wan"));
 
-  for (const [name, path, pattern] of [
-    ["Create", "pages/Create.jsx", /\[videoModel, setVideoModel\] = useState\(DEFAULT_VIDEO_MODEL\)/],
-    ["the editor's regenerate picker", "pages/EditorV2.jsx", /\[regenModel, setRegenModel\] = useState\(DEFAULT_VIDEO_MODEL\)/],
-    ["the Storyboard panel", "components/StoryboardPanel.jsx", /regenModel = DEFAULT_VIDEO_MODEL,/],
-    ["Quick Create", "components/QuickCreatePanel.jsx", /useState\(videoModelOptions\?\.\[0\]\?\.id \|\| DEFAULT_VIDEO_MODEL\)/],
+  test("Pro ambassadors start on their free model, everyone else on HappyWan", () => {
+    assert.equal(defaultVideoModelFor({ ambassador: true, tier: "pro" }), "seedance-1-pro");
+    assert.ok(isFreeVideoModel("seedance-1-pro", { ambassador: true, tier: "pro" }));
+    for (const amb of [null, undefined, { ambassador: true, tier: "limited" }, { ambassador: false }]) {
+      assert.equal(defaultVideoModelFor(amb), "happy-wan");
+    }
+  });
+
+  for (const [name, path] of [
+    ["Create", "pages/Create.jsx"],
+    ["the editor's regenerate picker", "pages/EditorV2.jsx"],
+    ["Quick Create", "components/QuickCreatePanel.jsx"],
   ]) {
-    test(`${name} starts on it`, () => assert.match(source(path), pattern));
+    test(`${name} starts on it, and a pick replaces it`, () => {
+      assert.match(source(path), /= chosen\w*Model \?\? defaultVideoModelFor\(ambassador\);/);
+    });
   }
 });

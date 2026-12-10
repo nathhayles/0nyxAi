@@ -50,7 +50,8 @@ import { creditErrorMessage } from "../utils/creditErrors.js";
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures } from "../utils/ambassador.js";
 import { exportTrimEnd } from "../utils/clipTiming.js";
-import { DEFAULT_VIDEO_MODEL } from "../utils/defaultVideoModel.js";
+import { defaultVideoModelFor } from "../utils/defaultVideoModel.js";
+import { sceneResolution } from "../utils/videoResolution.js";
 
 // ── Error boundary ────────────────────────────────────────────────────────────
 class Safe extends React.Component {
@@ -2128,7 +2129,7 @@ export default function EditorV2() {
   const [exportUpgrade,    setExportUpgrade]    = useState(null); // { requiredCredits } | null
   const [magicResizeOpen,  setMagicResizeOpen]  = useState(false);
   const [generatingScenes, setGeneratingScenes] = useState({});
-  const [regenModel, setRegenModel] = useState(DEFAULT_VIDEO_MODEL);
+  const [chosenRegenModel, setRegenModel] = useState(null); // null until the user picks one
   // Fetched once from the backend's capability matrix (GET /api/models/capabilities,
   // sourced from VIDEO_MODELS in kling.js) rather than duplicating a hardcoded
   // list here -- keeps StoryboardPanel's ref-gated controls in sync with the
@@ -2158,6 +2159,7 @@ export default function EditorV2() {
   // Ambassadors can't upscale, so the capability list isn't fetched for them
   // (the route answers 403). Waits until ambassador status has loaded.
   const { ambassador, loading: ambassadorLoading } = useAmbassador();
+  const regenModel = chosenRegenModel ?? defaultVideoModelFor(ambassador);
   const ambFeatures = ambassadorFeatures(ambassador);
   useEffect(() => {
     if (ambassadorLoading || !ambFeatures.upscale) return;
@@ -4597,7 +4599,7 @@ export default function EditorV2() {
           // above: gated on the currently selected model's own capability,
           // so switching away from wan-2.7 doesn't send a stale 1080p
           // choice to a model that doesn't have this concept at all.
-          resolution: supports1080pUpgrade ? (scene.resolution || "720p") : null,
+          resolution: sceneResolution(scene.resolution, { resolutionOptions, supports1080pUpgrade }),
           // Scene start frames: "Continue from previous scene" starts from
           // the previous scene's last frame (the backend extracts it); a
           // Start Image always wins. Otherwise a Kling 3 Pro scene with a
@@ -4686,7 +4688,7 @@ export default function EditorV2() {
       updateSceneRef.current(id, { generationPending: false });
     }
     finally { setGeneratingScenes(p => ({ ...p, [id]: false })); }
-  }, [scenes, ratio, regenModel, toast, supportsRefs, supportsEndFrame, supportsStartImage, requiresStartAndEnd, modelCapabilities, supports1080pUpgrade, aspectRatioSupported, aspectRatioSpec]);
+  }, [scenes, ratio, regenModel, toast, supportsRefs, supportsEndFrame, supportsStartImage, requiresStartAndEnd, modelCapabilities, supports1080pUpgrade, resolutionOptions, aspectRatioSupported, aspectRatioSpec]);
 
   // Talking presenter (routes/presenter.js): one call makes the voiceover if
   // the scene has none, the start frame, and the lip-synced video. The

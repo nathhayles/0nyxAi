@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from "react";
 import { getAuthHeaders } from "../utils/auth.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
 import { TEMPLATES } from "../data/templates.js";
-import { DEFAULT_VIDEO_MODEL } from "../utils/defaultVideoModel.js";
+import { defaultVideoModelFor } from "../utils/defaultVideoModel.js";
+import useAmbassador from "../hooks/useAmbassador.js";
 
 // "Style Presets" one-click flow (Higgsfield gap, see
 // docs/competitive-feature-parity-scoping.md item 3): upload one photo, pick
@@ -24,7 +25,9 @@ export default function QuickCreatePanel({ brand, videoModelOptions, onCreated }
 
   const [selectedTemplateId, setSelectedTemplateId] = useState(null);
   const [duration, setDuration] = useState(5);
-  const [videoModel, setVideoModel] = useState(videoModelOptions?.[0]?.id || DEFAULT_VIDEO_MODEL);
+  const [chosenVideoModel, setVideoModel] = useState(null); // null until the user picks one
+  const { ambassador } = useAmbassador();
+  const videoModel = chosenVideoModel ?? defaultVideoModelFor(ambassador);
   // The option list can shrink after mount (ambassador accounts get their
   // allowed models only): never keep a model that is no longer offered.
   useEffect(() => {

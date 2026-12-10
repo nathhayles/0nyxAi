@@ -9,6 +9,7 @@ import ReportOutputButton from "./ReportOutputButton.jsx";
 import { sceneMediaIsAiGenerated } from "../utils/reportOutput.js";
 import { useVideoModels, LONG_SCENE_SECONDS } from "../utils/videoModels.js";
 import { DEFAULT_VIDEO_MODEL } from "../utils/defaultVideoModel.js";
+import { sceneResolution } from "../utils/videoResolution.js";
 
 function normalizeNarrationText(value) {
   return String(value || "").replace(/\s+/g, " ").trim();
@@ -201,7 +202,7 @@ export default function StoryboardPanel({
   const activeIndex = scenes.findIndex((s) => s.id === activeScene);
   const activeSceneObj = activeIndex >= 0 ? scenes[activeIndex] : null;
   const activeDuration = activeSceneObj?.duration || durationSpec?.default || 5;
-  const activeResolution = activeSceneObj?.resolution || null;
+  const activeResolution = sceneResolution(activeSceneObj?.resolution, { resolutionOptions, supports1080pUpgrade });
   const activeText = [activeSceneObj?.stylePromptPrefix, activeSceneObj?.action || activeSceneObj?.narration].filter(Boolean).join(" ");
   const activeReferenceMode = supportsRefs ? (activeSceneObj?.referenceMode || null) : null;
   const activeHasStartImage = !!(supportsStartImage && (activeSceneObj?.sourceImageUrl || "").trim());
