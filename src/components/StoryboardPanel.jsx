@@ -8,6 +8,7 @@ import { ambassadorFeatures, isFreeVideoModel, FREE_FOR_YOU } from "../utils/amb
 import ReportOutputButton from "./ReportOutputButton.jsx";
 import { sceneMediaIsAiGenerated } from "../utils/reportOutput.js";
 import { useVideoModels, LONG_SCENE_SECONDS } from "../utils/videoModels.js";
+import { DEFAULT_VIDEO_MODEL } from "../utils/defaultVideoModel.js";
 
 function normalizeNarrationText(value) {
   return String(value || "").replace(/\s+/g, " ").trim();
@@ -104,7 +105,7 @@ export default function StoryboardPanel({
   onGenerateScene,
   generatingScenes = {},
   onAddScene,
-  regenModel = "kling-2.6-pro",
+  regenModel = DEFAULT_VIDEO_MODEL,
   onRegenModelChange,
   supportsRefs = false,
   supportsEndFrame = false,

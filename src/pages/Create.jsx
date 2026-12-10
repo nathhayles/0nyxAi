@@ -23,6 +23,7 @@ import { ambassadorFeatures, isFreeVideoModel, FREE_FOR_YOU, defaultRatio, filte
 import { CREATE_RATIO_OPTIONS } from "../data/createRatios.js";
 import { DEFAULT_VOICE } from "../utils/defaultVoice.js";
 import { useVideoModels, LONG_SCENE_SECONDS } from "../utils/videoModels.js";
+import { DEFAULT_VIDEO_MODEL } from "../utils/defaultVideoModel.js";
 
 const AUTOSAVE_KEY = "onyx_editor_autosave_v2";
 
@@ -184,7 +185,7 @@ export default function CreatePage() {
   const [presenterReview, setPresenterReview] = useState(null); // { data, loading } while the review modal is open
   const presenterReviewRef = useRef(null); // { resolve, toggle } for the pending review Promise
   const [motionRefUrl, setMotionRefUrl] = useState("");
-  const [videoModel, setVideoModel] = useState("kling-2.6-pro");
+  const [videoModel, setVideoModel] = useState(DEFAULT_VIDEO_MODEL);
   // Auto-Model-Routing (docs/margin-and-feature-scoping-2026-09-08.md Task
   // 2) -- opt-in, flag-gated per Nathan's explicit call not to make this the
   // default path. GET /api/models/capabilities only includes a synthetic

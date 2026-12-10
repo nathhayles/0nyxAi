@@ -50,6 +50,7 @@ import { creditErrorMessage } from "../utils/creditErrors.js";
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures } from "../utils/ambassador.js";
 import { exportTrimEnd } from "../utils/clipTiming.js";
+import { DEFAULT_VIDEO_MODEL } from "../utils/defaultVideoModel.js";
 
 // ── Error boundary ────────────────────────────────────────────────────────────
 class Safe extends React.Component {
@@ -2127,7 +2128,7 @@ export default function EditorV2() {
   const [exportUpgrade,    setExportUpgrade]    = useState(null); // { requiredCredits } | null
   const [magicResizeOpen,  setMagicResizeOpen]  = useState(false);
   const [generatingScenes, setGeneratingScenes] = useState({});
-  const [regenModel, setRegenModel] = useState("kling-2.6-pro");
+  const [regenModel, setRegenModel] = useState(DEFAULT_VIDEO_MODEL);
   // Fetched once from the backend's capability matrix (GET /api/models/capabilities,
   // sourced from VIDEO_MODELS in kling.js) rather than duplicating a hardcoded
   // list here -- keeps StoryboardPanel's ref-gated controls in sync with the
