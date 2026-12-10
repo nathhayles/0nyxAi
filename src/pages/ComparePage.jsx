@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getAuthHeaders } from "../utils/auth.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
 import ReportOutputButton from "../components/ReportOutputButton.jsx";
+import { useVideoModels } from "../utils/videoModels.js";
 
 // Model comparison mode -- first pass (2026-09-06). Lets a user generate the
 // same prompt across multiple models and see results side-by-side. Feasibility
@@ -11,26 +12,40 @@ import ReportOutputButton from "../components/ReportOutputButton.jsx";
 // are just N ordinary parallel calls to the existing endpoints, no new backend
 // surface needed. Deliberately minimal per product direction: no save/export
 // of a comparison, no history, plain-CSS single-page UI.
-const COMPARE_MODELS = [
-  { id: "kling-2.6-pro", label: "Kling 3 Pro", credits: 45 },
-  { id: "seedance-1-pro", label: "Seedance 1 Pro", credits: 8 },
-  { id: "veo-3", label: "Veo 3.1", credits: 107 },
-  { id: "wan-2.5", label: "Wan 2.5", credits: 34 },
-];
+// Models come from GET /api/kling/models (the same list as every other
+// picker). Start+end-image-only models can't run from a bare prompt, so
+// they're left out. Shown price = that model's real 5s cost at its default
+// resolution (resolution: null below), from the backend's own getSceneCost.
+function compareModelsFrom(list) {
+  return list.filter(m => !m.requiresStartAndEnd).map(m => ({ id: m.id, label: m.label, credits: m.creditsRange?.["5"] ?? m.credits, premium: !!m.premium }));
+}
 
 const DURATION = 5;
 const ASPECT_RATIO = "9:16";
 const POLL_INTERVAL_MS = 5000;
 const POLL_DEADLINE_MS = 20 * 60 * 1000;
 
-function initialResults() {
-  return Object.fromEntries(COMPARE_MODELS.map(m => [m.id, { status: "idle", videoUrl: null, thumbnailUrl: null, error: null }]));
+const IDLE_RESULT = { status: "idle", videoUrl: null, thumbnailUrl: null, error: null };
+
+function initialResults(models) {
+  return Object.fromEntries(models.map(m => [m.id, IDLE_RESULT]));
 }
 
 export default function ComparePage() {
   const [prompt, setPrompt] = useState("");
-  const [selected, setSelected] = useState(() => new Set(COMPARE_MODELS.map(m => m.id)));
-  const [results, setResults] = useState(initialResults);
+  const allModels = useVideoModels();
+  const COMPARE_MODELS = useMemo(() => compareModelsFrom(allModels), [allModels]);
+  const [selected, setSelected] = useState(() => new Set());
+  const [results, setResults] = useState({});
+  // Non-premium models start selected once the list arrives (the old
+  // hardcoded default was 4 cheap models, ~200cr); premium ones are opt-in.
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (seeded.current || !COMPARE_MODELS.length) return;
+    seeded.current = true;
+    setSelected(new Set(COMPARE_MODELS.filter(m => !m.premium).map(m => m.id)));
+    setResults(initialResults(COMPARE_MODELS));
+  }, [COMPARE_MODELS]);
   const [running, setRunning] = useState(false);
 
   function toggleModel(id) {
@@ -94,7 +109,7 @@ export default function ComparePage() {
   async function handleRun() {
     if (!prompt.trim() || selected.size === 0 || running) return;
     setRunning(true);
-    setResults(initialResults());
+    setResults(initialResults(COMPARE_MODELS));
     // Fire all selected models in parallel -- each runOne() call manages its
     // own submit+poll loop independently, none block on the others.
     await Promise.all(Array.from(selected).map(id => runOne(id)));
@@ -144,7 +159,7 @@ export default function ComparePage() {
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16 }}>
         {COMPARE_MODELS.filter(m => selected.has(m.id)).map(m => {
-          const r = results[m.id];
+          const r = results[m.id] || IDLE_RESULT;
           return (
             <div key={m.id} style={{ border: "1px solid var(--onyx-hairline-strong)", borderRadius: 12, overflow: "hidden", background: "var(--onyx-bg-2)" }}>
               <div style={{ aspectRatio: "9/16", background: "#000", display: "flex", alignItems: "center", justifyContent: "center" }}>

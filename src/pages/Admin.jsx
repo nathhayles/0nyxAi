@@ -172,13 +172,15 @@ export default function AdminPanel() {
 const MODEL_LABELS = {
   'wan-2.5': 'Wan 2.5',
   'wan-2.7': 'Wan 2.7',
-  'kling-2.6-pro': 'Kling 3 Pro',
+  'kling-2.6-pro': 'Kling v3 Pro',
   'kling-o1-edit': 'Reshoot (Kling O1)',
   'kling-o3-pro-edit': 'Reshoot (Kling O3 Pro)',
   'veo-3': 'Veo 3.1',
   'seedance-1-pro': 'Seedance 1 Pro',
   'seedance-2-standard': 'Seedance 2.0',
   'seedance-2.5': 'Seedance 2.5',
+  'happy-wan': 'HappyWan',
+  'magi-2': 'MAGI-2',
   'vidu-q3-pro': 'Vidu Q3 Pro',
   'vidu-q3-turbo': 'Vidu Q3 Turbo',
 };

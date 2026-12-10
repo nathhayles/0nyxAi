@@ -7,6 +7,7 @@ import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures, isFreeVideoModel, FREE_FOR_YOU } from "../utils/ambassador.js";
 import ReportOutputButton from "./ReportOutputButton.jsx";
 import { sceneMediaIsAiGenerated } from "../utils/reportOutput.js";
+import { useVideoModels, LONG_SCENE_SECONDS } from "../utils/videoModels.js";
 
 function normalizeNarrationText(value) {
   return String(value || "").replace(/\s+/g, " ").trim();
@@ -38,44 +39,29 @@ function parseLeadingSpeakerTag(text) {
   return match ? [match[1]] : [];
 }
 
-// Kling's cost is duration-based (backend/routes/kling.js getSceneCost),
-// not flat — see the matching comment in Create.jsx's VIDEO_MODEL_OPTIONS.
-const REGEN_MODEL_OPTIONS = [
-  { id: "wan-2.5",        label: "Wan 2.5", credits: 67, creditsLabel: "34-67 cr/scene" },
-  // Range spans both duration (2-15s) AND the optional 1080p upgrade
-  // (720p: 27-200cr, 1080p: 40-300cr) -- shows the full honest range rather
-  // than understating cost for users who pick the upgrade.
-  { id: "wan-2.7",        label: "Wan 2.7", credits: 300, creditsLabel: "27-300 cr/scene" },
-  // Range widened 2026-08-16: fal's real duration schema is 3-15s, not the
-  // old 5s/10s-only bucket this range was computed against (was "75-149",
-  // understating the true max cost by ~45%) -- see kling-2.6-pro's own
-  // duration spec comment in kling.js's VIDEO_MODELS.
-  { id: "kling-2.6-pro",  label: "Kling 3 Pro", credits: 224, creditsLabel: "45-224 cr/scene" },
-  { id: "veo-3",          label: "Veo 3.1",        credits: 213, creditsLabel: "107-213 cr/scene" },
-  // Real ranges (2-12s/4-15s/1-16s) confirmed against each model's real
-  // duration spec in kling.js's VIDEO_MODELS -- previously understated
-  // here, left over from before the duration picker allowed anything past
-  // the old 5s/10s-only bucket.
-  { id: "seedance-1-pro", label: "Seedance 1 Pro", credits: 48, creditsLabel: "8-48 cr/scene" },
-  // 107-399 (was 162-606) after the fal->piapi provider switch 2026-08-15 --
-  // see the matching comment in Create.jsx's VIDEO_MODEL_OPTIONS.
-  { id: "seedance-2-standard", label: "Seedance 2.0", credits: 399, creditsLabel: "107-399 cr/scene" },
-  { id: "vidu-q3-pro",    label: "Vidu Q3 Pro",    credits: 266, creditsLabel: "17-266 cr/scene" },
-  // Start-end-to-video only (see VIDEO_MODELS in kling.js) -- was missing
-  // from this dropdown entirely, so this model was never actually
-  // reachable through the UI despite being fully wired server-side.
-  { id: "vidu-q3-turbo",  label: "Vidu Q3 Turbo",  credits: 128, creditsLabel: "8-128 cr/scene" },
-  // Real min/max computed across the full real range (4-30s duration,
-  // 480p/720p, all 6 real aspect ratios -- see getSeedance25Cost in
-  // kling.js) via a live calc 2026-08-08, not estimated: cheapest is
-  // 4s/480p/1:1 (62cr), most expensive is 30s/720p/21:9 (2421cr). Genuinely
-  // the widest range of any model here -- this is a premium, token-priced
-  // model, the range is honest, not a display bug.
-  { id: "seedance-2.5",   label: "✨ Seedance 2.5", credits: 2421, creditsLabel: "62-2421 cr/scene", premium: true },
-  // Talking presenter (routes/presenter.js): 480p 5s + standard start frame
-  // (34 + 6) up to 768p 15s + high-quality start frame (160 + 16).
-  { id: TALKING_PRESENTER, label: "🎙 Talking presenter", credits: 176, creditsLabel: "40-176 cr/scene" },
-];
+// Generation models come from GET /api/kling/models (useVideoModels) --
+// the backend registry decides what's offered and the real credit ranges.
+// Talking presenter is a separate pipeline (routes/presenter.js), so its
+// option stays here: 480p 5s + standard start frame (34 + 6) up to 768p 15s
+// + high-quality start frame (160 + 16).
+const TALKING_PRESENTER_OPTION = { id: TALKING_PRESENTER, label: "🎙 Talking presenter", credits: 176, creditsLabel: "40-176 cr/scene" };
+
+function buildRegenOptions(models, currentId) {
+  const opts = models.map(m => ({
+    id: m.id,
+    label: m.premium ? `✨ ${m.label}` : m.label,
+    credits: m.credits,
+    creditsLabel: (m.creditsLabel || "").replace(" credits/scene", " cr/scene"),
+    premium: !!m.premium,
+  }));
+  // A scene/editor still set to a model that's since been hidden from the
+  // pickers keeps working (the backend still accepts it) -- show it rather
+  // than letting the <select> silently display a different model.
+  if (models.length && currentId && currentId !== TALKING_PRESENTER && !opts.some(o => o.id === currentId)) {
+    opts.push({ id: currentId, label: `${currentId} (retired)`, credits: 0, creditsLabel: "being phased out" });
+  }
+  return [...opts, TALKING_PRESENTER_OPTION];
+}
 
 // Why a scene can't be lip-synced right now, or null when it can. Mirrors
 // the backend's checks in routes/lipsync.js so the button explains itself
@@ -181,7 +167,8 @@ export default function StoryboardPanel({
   // Pro's free ones say so, the rest show their normal credit price.
   const { ambassador } = useAmbassador();
   const ambF = ambassadorFeatures(ambassador);
-  const regenOptions = REGEN_MODEL_OPTIONS;
+  const videoModels = useVideoModels();
+  const regenOptions = buildRegenOptions(videoModels, regenModel);
   const [uploadingSourceImage, setUploadingSourceImage] = useState({});
   const [characters, setCharacters] = useState([]);
   // Upscale controls are ephemeral per-scene UI state (which of the 5
@@ -410,12 +397,12 @@ export default function StoryboardPanel({
               defaults in any browser -- no gradient/badge/icon is possible
               on an individual <option>. The premium "visual treatment" for
               seedance-2.5 is instead: a distinguishing marker baked into
-              the option's own label text (✨, see REGEN_MODEL_OPTIONS), a
+              the option's own label text (✨, see buildRegenOptions), a
               gold-tinted border/glow on the SELECT ITSELF when it's the
               current selection (a real, CSS-styleable element), and the
               banner block below it. */}
           {(() => {
-            const selectedOpt = REGEN_MODEL_OPTIONS.find(o => o.id === regenModel);
+            const selectedOpt = regenOptions.find(o => o.id === regenModel);
             const isPremium = !!selectedOpt?.premium;
             return (
               <>
@@ -552,7 +539,17 @@ export default function StoryboardPanel({
                   className="sceneSmallBtn primary"
                   disabled={!!generatingScenes[sc.id] || (isPresenter && sc.id === activeScene && !!estimate?.presenter && !!estimate?.blocker)}
                   title={isPresenter && sc.id === activeScene && estimate?.presenter && estimate?.blocker ? estimate.blocker : undefined}
-                  onClick={(e) => { e.stopPropagation(); onGenerateScene(sc.id); }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    // Long scenes (HappyWan to 45s, MAGI-2 to 30s) cost a lot
+                    // more than the 5s default: confirm the price first.
+                    const seconds = sc.duration || durationSpec?.default || 5;
+                    if (!isPresenter && seconds > LONG_SCENE_SECONDS) {
+                      const cost = sc.id === activeScene && estimatedCredits != null ? `${estimatedCredits} credits` : "more than a short scene";
+                      if (!window.confirm(`This scene is ${seconds}s long. Generating it will cost ${cost}. Generate?`)) return;
+                    }
+                    onGenerateScene(sc.id);
+                  }}
                 >
                   {generatingScenes[sc.id]?.status === "submitting"
                     ? "Starting…"
@@ -974,7 +971,7 @@ export default function StoryboardPanel({
                 )}
               </div>
             )}
-            {sc.id === activeScene && !isPresenter && (REGEN_MODEL_OPTIONS.find(o => o.id === regenModel)?.premium || estimate?.startFrameApplies) && (
+            {sc.id === activeScene && !isPresenter && (regenOptions.find(o => o.id === regenModel)?.premium || estimate?.startFrameApplies || activeDuration > LONG_SCENE_SECONDS) && (
               <div style={{ fontSize: 12, marginBottom: 8, opacity: 0.85, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                 <span style={{ opacity: 0.6 }}>Estimated cost:</span>
                 {estimateLoading ? (
@@ -1052,7 +1049,7 @@ export default function StoryboardPanel({
                   <div
                     style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 4, opacity: supportsRefs ? 1 : 0.4 }}
                     onClick={(e) => e.stopPropagation()}
-                    title={supportsRefs ? undefined : `${REGEN_MODEL_OPTIONS.find(o => o.id === regenModel)?.label || regenModel} doesn't support character reference images -- tags are ignored`}
+                    title={supportsRefs ? undefined : `${regenOptions.find(o => o.id === regenModel)?.label || regenModel} doesn't support character reference images -- tags are ignored`}
                   >
                     {parseTaggedNames(sc.action).map((name) => {
                       const known = characters.some((c) => normalizeTagName(c.name) === normalizeTagName(name));
@@ -1090,7 +1087,7 @@ export default function StoryboardPanel({
                       disabled={!supportsRefs}
                       title={supportsRefs
                         ? "Whether this scene's tagged character(s) generate from the prompt (Scene Accuracy) or anchor the video to their reference photo (Character Consistency). Defaults to each character's own setting."
-                        : `${REGEN_MODEL_OPTIONS.find(o => o.id === regenModel)?.label || regenModel} doesn't support character reference images`}
+                        : `${regenOptions.find(o => o.id === regenModel)?.label || regenModel} doesn't support character reference images`}
                       style={{
                         fontSize: 11, padding: "3px 6px", borderRadius: 6,
                         border: "1px solid rgba(255,255,255,0.12)",
@@ -1169,7 +1166,7 @@ export default function StoryboardPanel({
                     opacity: supportsStartImage ? 1 : 0.4,
                   }}
                   onClick={(e) => e.stopPropagation()}
-                  title={supportsStartImage ? undefined : `${REGEN_MODEL_OPTIONS.find(o => o.id === regenModel)?.label || regenModel} doesn't support a start image`}
+                  title={supportsStartImage ? undefined : `${regenOptions.find(o => o.id === regenModel)?.label || regenModel} doesn't support a start image`}
                 >
                   <div style={{ fontSize: 11, opacity: 0.6, marginBottom: 4 }}>Start Image</div>
                   {(sc.sourceImageUrl || "").trim() && (
@@ -1238,7 +1235,7 @@ export default function StoryboardPanel({
                     opacity: supportsEndFrame ? 1 : 0.4,
                   }}
                   onClick={(e) => e.stopPropagation()}
-                  title={supportsEndFrame ? undefined : `${REGEN_MODEL_OPTIONS.find(o => o.id === regenModel)?.label || regenModel} doesn't support an end frame`}
+                  title={supportsEndFrame ? undefined : `${regenOptions.find(o => o.id === regenModel)?.label || regenModel} doesn't support an end frame`}
                 >
                   <div style={{ fontSize: 11, opacity: 0.6, marginBottom: 4 }}>End Frame URL</div>
                   <input
