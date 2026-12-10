@@ -16,7 +16,7 @@ function spokenText(text) {
 // A presenter scene has a switch to use the video model instead; flipping it
 // asks the server again (onToggle), since it can change other scenes' costs
 // too (e.g. which scene opens the video chain and gets a start frame).
-export default function TalkingPresenterReview({ review, loading, videoModelLabel, credits, onToggle, onConfirm, onCancel }) {
+export default function TalkingPresenterReview({ review, loading, videoModelLabel, cappedAt, credits, onToggle, onConfirm, onCancel }) {
   const scenes = review?.scenes || [];
   const presenterCount = scenes.filter((s) => s.mode === "presenter").length;
   const notEnoughCredits = credits != null && review && review.totalCost > credits;
@@ -34,6 +34,8 @@ export default function TalkingPresenterReview({ review, loading, videoModelLabe
               ? `${presenterCount} scene${presenterCount > 1 ? "s" : ""} will be a Talking presenter: the character speaks the narration to camera, lip-synced. Their voiceovers are ready. Switch any of them to ${videoModelLabel} below.`
               : `Every scene will use ${videoModelLabel}.`}
           </p>
+
+          {cappedAt && <div className="tp-note">This reel is capped at {cappedAt} scenes.</div>}
 
           <div className="tp-scenes">
             {scenes.map((s) => {

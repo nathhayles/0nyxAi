@@ -14,7 +14,7 @@ import { useSpeechInput } from "../hooks/useSpeechInput.js";
 import { useCredits } from "../state/CreditsContext.jsx";
 import { generateReelTitle } from "../utils/autoTitle.js";
 import { STYLE_CHIPS, appendChipModifier } from "../config/styleChips.js";
-import { estimateSceneCount, estimateScenes } from "../utils/sceneEstimate.js";
+import { estimateSceneCount, splitByMarkers, WRITTEN_SCENE_OPTIONS, DEFAULT_WRITTEN_SCENES } from "../utils/sceneEstimate.js";
 import { analyseWithCache } from "../utils/analysisCache.js";
 import { purchasesAllowed, NO_CREDITS_TEXT } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
@@ -157,6 +157,10 @@ export default function CreatePage() {
 
   // Form state
   const [script, setScript] = useState("");
+  // "write": the AI writes the narration for `writtenScenes` scenes.
+  // "verbatim": the narration is the script's own words.
+  const [writingMode, setWritingMode] = useState("write");
+  const [writtenScenes, setWrittenScenes] = useState(DEFAULT_WRITTEN_SCENES);
   const [theme, setTheme] = useState("cinematic");
   const [mode, setMode] = useState("standard");
   const [ratio, setRatio] = useState("16:9");
@@ -269,8 +273,8 @@ export default function CreatePage() {
   // above and the picker render below, which renders from this combined list.
   const pickerOptions = autoRoutingEnabled && features.autoModel ? [AUTO_MODEL_OPTION, ...videoModelOptions] : videoModelOptions;
   const wordCount = script.trim() ? script.trim().split(/\s+/).length : 0;
-  // Explicit "Scene 1:" markers when the script has them, else about one per 6.5s.
-  const estimatedScenes = estimateSceneCount(script);
+  const hasMarkers = splitByMarkers(script).length > 0;
+  const estimatedScenes = estimateSceneCount(script, { writingMode, sceneCount: writtenScenes });
   const selectedModelOption = pickerOptions.find(m => m.id === videoModel) || videoModelOptions[0] || { id: videoModel, label: "Loading models…", credits: 0, creditsLabel: "" };
   const resolutionOptions = videoModel === "auto" ? null : (modelCapabilities[videoModel]?.resolutionOptions || null);
   const effectiveResolution = resolutionOptions
@@ -298,30 +302,39 @@ export default function CreatePage() {
   // scenes-times-flat-credits pre-check is skipped for Auto specifically;
   // the review screen shows the REAL total before any credits are spent,
   // and the server still enforces the real balance check regardless.
-  // Start frames can't be counted before the script is analysed (which
-  // scenes tag a Character consistency character isn't known yet), so the
-  // Estimator shows the per-scene price separately; the real charge is
-  // exact, and Auto's review step shows it per scene. With Character Lock,
-  // scenes 2+ continue from the previous scene, so at most scene 1 has one.
   const startFrameEligibleModel = videoModel === "kling-2.6-pro" || isAutoModel;
-  const startFrameCreditsEach = START_FRAME_OPTIONS.find(o => o.id === startFrameModel)?.credits || 6;
-  const showStartFrameEstimate = mode === "ai" && startFrameEligibleModel && /@[A-Za-z0-9_]/.test(script);
   // Not with Auto model routing in this version (its own review screen).
   const presenterAvailable = mode === "ai" && !isAutoModel;
   const usePresenter = presenterAvailable && talkingPresenter && features.presenter;
-  // Per guessed scene: Talking presenter (one tagged character, <=15s of
-  // narration) at its per-second rate plus a start frame, else the model's
-  // per-scene price. Start frames on video scenes are shown separately.
-  const scenePlan = estimateScenes(script, {
-    videoCredits: sceneCreditsAt10s ?? selectedModelOption.creditsRange?.["10"] ?? selectedModelOption.credits,
-    presenter: usePresenter,
-    presenterResolution,
-    startFrameCredits: startFrameCreditsEach,
-  });
-  const presenterScenePlan = scenePlan.filter((s) => s.mode === "presenter");
-  const videoSceneCount = scenePlan.length - presenterScenePlan.length;
-  const presenterEstimateCredits = presenterScenePlan.reduce((a, s) => a + s.credits, 0);
-  const estimatedCredits = mode === "ai" && !isAutoModel ? scenePlan.reduce((a, s) => a + s.credits, 0) : 0;
+  // The Estimator's total is the backend's own pricing of the planned scenes
+  // (POST /api/kling/estimate-script), so it matches the review quote.
+  const estimateRequest = mode === "ai" && !isAutoModel && script.trim()
+    ? JSON.stringify({
+        script, writing_mode: writingMode, scene_count: writtenScenes, model: videoModel,
+        ...(effectiveResolution ? { resolution: effectiveResolution } : {}),
+        aspect_ratio: ratio, brand_id: brand || null, start_frame_model: startFrameModel,
+        character_lock: characterLock, content_mode: contentMode,
+        ...(usePresenter ? { talking_presenter: { enabled: true, resolution: presenterResolution } } : {}),
+      })
+    : null;
+  const [quote, setQuote] = useState(null); // { request, data }
+  useEffect(() => {
+    if (!estimateRequest || !session?.access_token) return;
+    let alive = true;
+    const timer = setTimeout(() => {
+      fetch("/api/kling/estimate-script", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+        body: estimateRequest,
+      })
+        .then(r => (r.ok ? r.json() : null))
+        .then(data => { if (alive && data) setQuote({ request: estimateRequest, data }); })
+        .catch(() => {});
+    }, 500);
+    return () => { alive = false; clearTimeout(timer); };
+  }, [estimateRequest, session?.access_token]);
+  const estimate = quote && quote.request === estimateRequest ? quote.data : null;
+  const estimatedCredits = estimate?.totalCost ?? null;
 
   // Only block if credits have loaded and are genuinely insufficient. With
   // Talking presenter the rough word-count estimate overstates the cost, so
@@ -329,7 +342,7 @@ export default function CreatePage() {
   // A Pro ambassador's free model doesn't need credits (the server charges
   // them only if this month's free allowance has run out).
   const freeModelForAmbassador = isFreeVideoModel(videoModel, ambassador);
-  const insufficientCredits = mode === "ai" && !isAutoModel && !usePresenter && !freeModelForAmbassador && credits !== null && estimatedCredits > credits;
+  const insufficientCredits = mode === "ai" && !isAutoModel && !usePresenter && !freeModelForAmbassador && credits !== null && estimatedCredits !== null && estimatedCredits > credits;
 
   const canGenerate = useMemo(() => {
     if (!script.trim()) return false;
@@ -369,11 +382,18 @@ export default function CreatePage() {
           promptPrefix: selectedTemplate?.promptPrefix || null,
           token: session?.access_token,
           userId: session?.user?.id,
+          writingMode,
+          sceneCount: writtenScenes,
+          onCapped: (max) => window.confirm(`This reel is capped at ${max} scenes. Generate it?`),
           onProgress: ({ step, percent }) => {
             setProgressStep(step || "Generating storyboard");
             setProgressPercent(typeof percent === "number" ? percent : 0);
           }
         });
+        if (!scenes) {
+          setProgressStep("");
+          return;
+        }
       } else {
         setProgressStep("Starting AI video generation...");
         setProgressPercent(10);
@@ -389,7 +409,7 @@ export default function CreatePage() {
         // 2. Analyse script for style + speakers
         setProgressStep("Analysing script...");
         setProgressPercent(8);
-        const analyseBody = { script, voices, ratio, content_mode: contentMode };
+        const analyseBody = { script, voices, ratio, content_mode: contentMode, writing_mode: writingMode, scene_count: writtenScenes };
         const analysis = await analyseWithCache({
           userId: session?.user?.id,
           body: analyseBody,
@@ -425,7 +445,7 @@ export default function CreatePage() {
             throw new Error(previewData?.error || "Couldn't compute auto model picks — try a specific model instead.");
           }
           const decision = await new Promise((resolve) => {
-            setAutoModelPreview(previewData);
+            setAutoModelPreview({ ...previewData, cappedAt: analysis.capped_at });
             setAutoModelDecision(() => resolve);
           });
           setAutoModelPreview(null);
@@ -438,42 +458,6 @@ export default function CreatePage() {
           sceneModelOverrides = decision.overrides;
         }
 
-        // Scenes over LONG_SCENE_SECONDS cost noticeably more (HappyWan runs
-        // to 45s, MAGI-2 to 30s): show the real total and ask first. Auto and
-        // Talking presenter already show their own priced review screens.
-        if (videoModel !== "auto" && !usePresenter && analysis?.scenes?.length) {
-          const sceneSeconds = analysis.scenes.map(s => (Number.isFinite(s.duration_estimate) && s.duration_estimate > 0 ? Math.max(3, s.duration_estimate) : null));
-          const longest = Math.max(0, ...sceneSeconds.filter(Boolean));
-          if (longest > LONG_SCENE_SECONDS) {
-            setProgressStep("Working out the cost...");
-            const estRes = await fetch("/api/kling/estimate-scenes", {
-              method: "POST",
-              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-              body: JSON.stringify({
-                scenes: analysis.scenes.map((s, i) => ({
-                  text: s.visual_direction || s.visual_prompt || s.narration || "",
-                  model: videoModel,
-                  duration: sceneSeconds[i] ?? undefined,
-                  resolution: effectiveResolution,
-                  continue_from_previous: characterLock && i > 0,
-                })),
-                aspect_ratio: ratio, brand_id: brand || null, start_frame_model: startFrameModel,
-              }),
-            });
-            const est = await estRes.json().catch(() => null);
-            const longCount = sceneSeconds.filter(x => x > LONG_SCENE_SECONDS).length;
-            const totalText = estRes.ok && Number.isFinite(est?.total) ? `about ${est.total} credits` : "more than usual";
-            const ok = window.confirm(
-              `${longCount} of ${analysis.scenes.length} scene${analysis.scenes.length === 1 ? "" : "s"} run${longCount === 1 ? "s" : ""} longer than ${LONG_SCENE_SECONDS}s (longest about ${Math.round(longest)}s) with ${selectedModelOption.label}.\n\nThis reel will cost ${totalText}. Generate it?`
-            );
-            if (!ok) {
-              setLoading(false);
-              setProgressStep("");
-              return;
-            }
-          }
-        }
-
         const effectiveTheme = selectedTemplate
           ? `${selectedTemplate.id} ${selectedTemplate.promptPrefix}`
           : theme;
@@ -483,6 +467,36 @@ export default function CreatePage() {
         klingBody.start_frame_model = startFrameModel;
         if (motionRefUrl.trim()) klingBody.motion_ref_url = motionRefUrl.trim();
         if (sceneModelOverrides && Object.keys(sceneModelOverrides).length) klingBody.sceneModelOverrides = sceneModelOverrides;
+
+        // Without a review screen, ask first when scenes run long, the reel
+        // was capped, or it costs more than the Estimator showed. Priced by
+        // the same plan the pipeline charges (/review-pipeline).
+        if (videoModel !== "auto" && !usePresenter && analysis?.scenes?.length) {
+          setProgressStep("Working out the cost...");
+          const r = await fetch("/api/kling/review-pipeline", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+            body: JSON.stringify(klingBody),
+          });
+          const review = await r.json().catch(() => null);
+          const total = r.ok && Number.isFinite(review?.totalCost) ? review.totalCost : null;
+          const longest = Math.max(0, ...analysis.scenes.map(s => Number(s.duration_estimate) || 0));
+          const dearer = total !== null && estimatedCredits !== null && total > estimatedCredits;
+          if (analysis.capped_at || longest > LONG_SCENE_SECONDS || dearer) {
+            const notes = [
+              analysis.capped_at && `This reel is capped at ${analysis.capped_at} scenes.`,
+              longest > LONG_SCENE_SECONDS && `The longest scene runs about ${Math.round(longest)}s.`,
+              `It will cost ${total !== null ? `${total} credits` : "more than usual"} with ${selectedModelOption.label}.`,
+            ].filter(Boolean).join("\n");
+            if (!window.confirm(`${notes}\n\nGenerate it?`)) {
+              setLoading(false);
+              setProgressStep("");
+              return;
+            }
+          }
+          // A motion reference's billed seconds aren't in the review total.
+          if (total !== null && !klingBody.motion_ref_url) klingBody.expected_total = total;
+        }
 
         // Talking presenter review: POST /api/kling/review-pipeline prices
         // the exact plan the pipeline will charge (and makes the presenter
@@ -511,14 +525,14 @@ export default function CreatePage() {
                 videoModelScenes = useVideo ? [...new Set([...videoModelScenes, sceneIndex])] : videoModelScenes.filter((i) => i !== sceneIndex);
                 setPresenterReview((prev) => ({ ...prev, loading: true }));
                 try {
-                  setPresenterReview({ data: await fetchReview(), loading: false });
+                  setPresenterReview({ data: await fetchReview(), loading: false, cappedAt: analysis.capped_at });
                 } catch (err) {
                   setPresenterReview((prev) => ({ ...prev, loading: false }));
                   setError(err.message);
                 }
               },
             };
-            setPresenterReview({ data: first, loading: false });
+            setPresenterReview({ data: first, loading: false, cappedAt: analysis.capped_at });
           });
           setPresenterReview(null);
           presenterReviewRef.current = null;
@@ -916,6 +930,39 @@ export default function CreatePage() {
               </div>
             )}
 
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 8 }}>
+              {[["write", "Write it for me"], ["verbatim", "Use my exact words"]].map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={writingMode === id}
+                  onClick={() => setWritingMode(id)}
+                  style={{
+                    padding: "6px 14px", borderRadius: 999, fontSize: 12, fontWeight: 600, cursor: "pointer",
+                    border: writingMode === id ? "1px solid var(--onyx-cyan)" : "1px solid var(--onyx-hairline-strong)",
+                    background: writingMode === id ? "rgba(77,208,255,0.12)" : "transparent",
+                    color: writingMode === id ? "var(--onyx-cyan)" : "var(--onyx-text-dim)",
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+              {writingMode === "write" && (hasMarkers ? (
+                <span style={{ fontSize: 12, color: "var(--onyx-text-faint)" }}>Your Scene markers set the length and the words.</span>
+              ) : (
+                <label style={{ fontSize: 12, color: "var(--onyx-text-dim)", display: "flex", alignItems: "center", gap: 6 }}>
+                  Length
+                  <select
+                    value={writtenScenes}
+                    onChange={(e) => setWrittenScenes(Number(e.target.value))}
+                    style={{ ...selectStyle, width: "auto", marginBottom: 0, padding: "5px 8px" }}
+                  >
+                    {WRITTEN_SCENE_OPTIONS.map((n) => <option key={n} value={n}>{n} scene{n === 1 ? "" : "s"}</option>)}
+                  </select>
+                </label>
+              ))}
+            </div>
+
             <textarea
               value={script}
               onChange={(e) => setScript(e.target.value)}
@@ -1031,28 +1078,23 @@ export default function CreatePage() {
             >
               <div style={{ fontWeight: 600, marginBottom: 10, color: "var(--onyx-text)" }}>Estimator</div>
               <div style={{ color: "var(--onyx-text-faint)" }}>Words: {wordCount}</div>
-              <div style={{ color: "var(--onyx-text-faint)" }}>Scenes: {estimatedScenes}</div>
-              {mode === "ai" && videoSceneCount > 0 && <div style={{ color: "var(--onyx-text-faint)" }}>{freeModelForAmbassador ? `${FREE_FOR_YOU} (${videoSceneCount} scene${videoSceneCount === 1 ? "" : "s"}, within your monthly allowance)` : selectedModelOption.creditsLabel ? `${selectedModelOption.creditsLabel} (${videoSceneCount} scene${videoSceneCount === 1 ? "" : "s"})` : `${selectedModelOption.credits} credits × ${videoSceneCount} scene${videoSceneCount === 1 ? "" : "s"}`}</div>}
-              {showStartFrameEstimate && (
+              <div style={{ color: "var(--onyx-text-faint)" }}>Scenes: {estimatedScenes}{estimate?.cappedAt ? ` (capped at ${estimate.cappedAt} scenes)` : ""}</div>
+              {freeModelForAmbassador && mode === "ai" && <div style={{ color: "var(--onyx-text-faint)" }}>{FREE_FOR_YOU} (within your monthly allowance)</div>}
+              {estimate?.presenterScenes > 0 && (
                 <div style={{ color: "var(--onyx-text-faint)" }}>
-                  {characterLock
-                    ? `+ ${startFrameCreditsEach} credits if scene 1 tags a character (start frame)`
-                    : `+ ${startFrameCreditsEach} credits per scene that tags a character (start frames)`}
-                </div>
-              )}
-              {usePresenter && (
-                <div style={{ color: "var(--onyx-text-faint)" }}>
-                  {presenterScenePlan.length
-                    ? `${presenterScenePlan.length} Talking presenter scene${presenterScenePlan.length === 1 ? "" : "s"}: about ${presenterEstimateCredits} credits (about ${presenterResolution === "480P" ? 7 : 11} credits per second of narration + a start frame)`
-                    : `Talking presenter scenes instead: about ${presenterResolution === "480P" ? 7 : 11} credits per second of narration + a start frame`}
+                  {estimate.presenterScenes} Talking presenter scene{estimate.presenterScenes === 1 ? "" : "s"}, priced from the word count
                 </div>
               )}
               <div style={{ color: insufficientCredits ? "#ff5c5c" : "var(--onyx-text)" }}>
                 {mode === "ai" && isAutoModel
                   ? "AI Credits Needed: shown in the review step before you generate"
-                  : usePresenter
-                  ? `AI Credits Needed: up to about ${estimatedCredits}${showStartFrameEstimate ? " + start frames" : ""} — the exact total is shown on the review screen before you generate`
-                  : `AI Credits Needed: ${estimatedCredits}${showStartFrameEstimate ? " + start frames" : ""}`}
+                  : mode !== "ai"
+                  ? "AI Credits Needed: 0"
+                  : !script.trim()
+                  ? "AI Credits Needed: 0"
+                  : estimatedCredits === null
+                  ? "AI Credits Needed: working out…"
+                  : `AI Credits Needed: ${estimate.approximate ? "about " : ""}${estimatedCredits}`}
               </div>
             </div>
           </div>
@@ -1455,6 +1497,7 @@ export default function CreatePage() {
             review={presenterReview.data}
             loading={presenterReview.loading}
             videoModelLabel={selectedModelOption.label}
+            cappedAt={presenterReview.cappedAt}
             credits={credits}
             onToggle={(sceneIndex, useVideo) => presenterReviewRef.current?.toggle(sceneIndex, useVideo)}
             onCancel={() => presenterReviewRef.current?.resolve({ confirmed: false })}

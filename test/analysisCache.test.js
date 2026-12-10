@@ -40,7 +40,9 @@ describe("analysis cache", () => {
     await run({ body: { ...body, ratio: "16:9" } });
     await run({ body: { ...body, content_mode: "marketing" } });
     await run({ userId: "u2" });
-    assert.equal(charges, 5);
+    await run({ body: { ...body, writing_mode: "verbatim" } });
+    await run({ body: { ...body, scene_count: 4 } });
+    assert.equal(charges, 7);
   });
 
   test("a failed analysis is not cached", async () => {

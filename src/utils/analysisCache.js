@@ -3,8 +3,8 @@
 // kept result, so it never needs a new analysis.
 const cache = new Map();
 
-const keyFor = (userId, { script, ratio, content_mode, theme, voices }) =>
-  JSON.stringify([userId, String(script || "").trim(), ratio, content_mode || null, theme || null, voices?.length || 0]);
+const keyFor = (userId, { script, ratio, content_mode, writing_mode, scene_count, theme, voices }) =>
+  JSON.stringify([userId, String(script || "").trim(), ratio, content_mode || null, writing_mode || null, scene_count || null, theme || null, voices?.length || 0]);
 
 export async function analyseWithCache({ userId, body, fetchAnalysis }) {
   const key = keyFor(userId, body);

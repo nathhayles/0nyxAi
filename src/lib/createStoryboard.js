@@ -115,12 +115,12 @@ function buildFallbackImage(query) {
   };
 }
 
-export async function generateStoryboardFromScript({ script, theme, onProgress, token, userId, orientation = "landscape" }) {
+export async function generateStoryboardFromScript({ script, theme, onProgress, token, userId, writingMode, sceneCount, onCapped, orientation = "landscape" }) {
   onProgress?.({ step: "Analysing script", percent: 10 });
 
   let analysisResult = null;
   try {
-    const body = { script, voices: [], theme, ratio: orientation === 'portrait' ? '9:16' : '16:9' };
+    const body = { script, voices: [], theme, ratio: orientation === 'portrait' ? '9:16' : '16:9', writing_mode: writingMode, scene_count: sceneCount };
     analysisResult = await analyseWithCache({
       userId,
       body,
@@ -136,6 +136,9 @@ export async function generateStoryboardFromScript({ script, theme, onProgress, 
   } catch (err) {
     console.warn('[createStoryboard] analyse failed, using fallback splitter:', err);
   }
+
+  // null = the user declined the capped reel.
+  if (analysisResult?.capped_at && onCapped && !onCapped(analysisResult.capped_at)) return null;
 
   // Use GPT analysis if available, fall back to word-count splitter
   let scenes;

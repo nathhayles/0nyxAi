@@ -39,6 +39,8 @@ export default function AutoModelRoutingPreview({ preview, modelOptions, onConfi
             motion, audio). Override any scene below before generating.
           </p>
 
+          {preview.cappedAt && <p className="auto-model-hint">This reel is capped at {preview.cappedAt} scenes.</p>}
+
           <div className="auto-model-scenes">
             {effectiveScenes.map(s => (
               <div key={s.sceneIndex} className="auto-model-scene-row">
