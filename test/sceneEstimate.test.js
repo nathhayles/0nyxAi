@@ -23,9 +23,16 @@ describe("estimateSceneCount", () => {
     assert.equal(splitByMarkers("## Scene 1: Open\n- Scene 2: More").length, 0);
   });
 
-  test("no markers: one scene per 22 words", () => {
-    assert.equal(estimateSceneCount(filler(148)), 7);
-    assert.equal(estimateSceneCount(""), 1);
+  // Same table as the backend's test/sceneCount.test.js.
+  for (const [words, scenes] of [[0, 1], [12, 1], [14, 1], [15, 1], [21, 1], [22, 2], [39, 3], [65, 5], [130, 9]]) {
+    test(`no markers, ${words} words -> ${scenes}`, () => {
+      assert.equal(estimateSceneCount(filler(words)), scenes);
+      assert.equal(estimateScenes(filler(words), { videoCredits: 10 }).length, scenes);
+    });
+  }
+
+  test("speaker labels are not narration words (same as the backend)", () => {
+    assert.equal(estimateSceneCount(`@Opal: ${filler(21)}`), 1);
   });
 });
 

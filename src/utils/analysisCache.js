@@ -1,0 +1,47 @@
+// POST /api/analyse costs credits, so a successful result is kept for the tab
+// and reused while the request is unchanged. Merging two scenes edits the
+// kept result, so it never needs a new analysis.
+const cache = new Map();
+
+const keyFor = (userId, { script, ratio, content_mode, theme, voices }) =>
+  JSON.stringify([userId, String(script || "").trim(), ratio, content_mode || null, theme || null, voices?.length || 0]);
+
+export async function analyseWithCache({ userId, body, fetchAnalysis }) {
+  const key = keyFor(userId, body);
+  if (cache.has(key)) return structuredClone(cache.get(key));
+  const analysis = await fetchAnalysis();
+  if (analysis?.scenes?.length) cache.set(key, structuredClone(analysis));
+  return analysis;
+}
+
+// Joins scene `index` with the one after it: both narrations and durations,
+// the first one's visuals.
+function mergeScenes(analysis, index) {
+  const first = analysis.scenes[index];
+  const next = analysis.scenes[index + 1];
+  if (!first || !next) return analysis;
+  const label = String(first.narration || "").match(/@[A-Za-z0-9_]+:/g)?.pop();
+  let tail = String(next.narration || "");
+  if (label && tail.startsWith(`${label} `)) tail = tail.slice(label.length + 1);
+  const speakers = [...(first.speakers || [])];
+  for (const s of next.speakers || []) if (!speakers.some((x) => x.name === s.name)) speakers.push(s);
+  const merged = {
+    ...first,
+    narration: [first.narration, tail].filter(Boolean).join(" "),
+    duration_estimate: +((first.duration_estimate || 0) + (next.duration_estimate || 0)).toFixed(1),
+    speakers,
+  };
+  const scenes = [...analysis.scenes.slice(0, index), merged, ...analysis.scenes.slice(index + 2)];
+  return { ...analysis, scenes: scenes.map((s, i) => ({ ...s, scene_index: i })) };
+}
+
+export function mergeCachedScenes({ userId, body }, index) {
+  const key = keyFor(userId, body);
+  if (!cache.has(key)) return null;
+  cache.set(key, mergeScenes(cache.get(key), index));
+  return structuredClone(cache.get(key));
+}
+
+export function clearAnalysisCache() {
+  cache.clear();
+}

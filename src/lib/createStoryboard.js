@@ -1,4 +1,5 @@
 import { buildScenesFromAnalysis, buildScenesFromScript } from "./sceneEngine";
+import { analyseWithCache } from "../utils/analysisCache.js";
 import { DEFAULT_VOICE } from "../utils/defaultVoice.js";
 
 function pickByIndex(list, index) {
@@ -114,17 +115,24 @@ function buildFallbackImage(query) {
   };
 }
 
-export async function generateStoryboardFromScript({ script, theme, onProgress, token, orientation = "landscape" }) {
+export async function generateStoryboardFromScript({ script, theme, onProgress, token, userId, orientation = "landscape" }) {
   onProgress?.({ step: "Analysing script", percent: 10 });
 
   let analysisResult = null;
   try {
-    const analyseRes = await fetch('/api/analyse', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: JSON.stringify({ script, voices: [], theme, ratio: orientation === 'portrait' ? '9:16' : '16:9' }),
+    const body = { script, voices: [], theme, ratio: orientation === 'portrait' ? '9:16' : '16:9' };
+    analysisResult = await analyseWithCache({
+      userId,
+      body,
+      fetchAnalysis: async () => {
+        const analyseRes = await fetch('/api/analyse', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: JSON.stringify(body),
+        });
+        return analyseRes.ok ? analyseRes.json() : null;
+      },
     });
-    if (analyseRes.ok) analysisResult = await analyseRes.json();
   } catch (err) {
     console.warn('[createStoryboard] analyse failed, using fallback splitter:', err);
   }

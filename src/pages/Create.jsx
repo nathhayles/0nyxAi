@@ -15,6 +15,7 @@ import { useCredits } from "../state/CreditsContext.jsx";
 import { generateReelTitle } from "../utils/autoTitle.js";
 import { STYLE_CHIPS, appendChipModifier } from "../config/styleChips.js";
 import { estimateSceneCount, estimateScenes } from "../utils/sceneEstimate.js";
+import { analyseWithCache } from "../utils/analysisCache.js";
 import { purchasesAllowed, NO_CREDITS_TEXT } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
 import useAmbassador from "../hooks/useAmbassador.js";
@@ -268,7 +269,7 @@ export default function CreatePage() {
   // above and the picker render below, which renders from this combined list.
   const pickerOptions = autoRoutingEnabled && features.autoModel ? [AUTO_MODEL_OPTION, ...videoModelOptions] : videoModelOptions;
   const wordCount = script.trim() ? script.trim().split(/\s+/).length : 0;
-  // Explicit "Scene 1:" markers when the script has them, else ~22 words a scene.
+  // Explicit "Scene 1:" markers when the script has them, else about one per 6.5s.
   const estimatedScenes = estimateSceneCount(script);
   const selectedModelOption = pickerOptions.find(m => m.id === videoModel) || videoModelOptions[0] || { id: videoModel, label: "Loading models…", credits: 0, creditsLabel: "" };
   const resolutionOptions = videoModel === "auto" ? null : (modelCapabilities[videoModel]?.resolutionOptions || null);
@@ -367,6 +368,7 @@ export default function CreatePage() {
           orientation,
           promptPrefix: selectedTemplate?.promptPrefix || null,
           token: session?.access_token,
+          userId: session?.user?.id,
           onProgress: ({ step, percent }) => {
             setProgressStep(step || "Generating storyboard");
             setProgressPercent(typeof percent === "number" ? percent : 0);
@@ -387,12 +389,19 @@ export default function CreatePage() {
         // 2. Analyse script for style + speakers
         setProgressStep("Analysing script...");
         setProgressPercent(8);
-        const analyseRes = await fetch("/api/analyse", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ script, voices, ratio, content_mode: contentMode }),
+        const analyseBody = { script, voices, ratio, content_mode: contentMode };
+        const analysis = await analyseWithCache({
+          userId: session?.user?.id,
+          body: analyseBody,
+          fetchAnalysis: async () => {
+            const analyseRes = await fetch("/api/analyse", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+              body: JSON.stringify(analyseBody),
+            });
+            return analyseRes.ok ? analyseRes.json() : null;
+          },
         });
-        const analysis = analyseRes.ok ? await analyseRes.json() : null;
 
         // Auto-Model-Routing's pre-flight review step -- inserted here,
         // between the analyse call above and the real pipeline submission

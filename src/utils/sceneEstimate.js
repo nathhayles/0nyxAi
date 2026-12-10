@@ -3,16 +3,19 @@
 // comes from POST /api/analyse, and with Talking presenter on the review
 // screen shows the exact total before anything is charged.
 //
-// A script that marks its scenes is counted by those markers, which the
-// backend's analyser keeps as exactly one scene each; without markers it
-// falls back to the old one-scene-per-22-words guess.
+// The scene count and narration split mirror the backend's
+// lib/sceneCount.js: markers win; otherwise a script under 15 words is 1
+// scene, else about one per 6.5s of narration at 130 words/min.
 
 // "Scene N:" at the start of a line (any case, optional leading
 // whitespace) -- the same rule the backend's /api/analyse uses to keep one
 // scene per marker (lib/sceneMarkers.js). "the scene 2 lighting" inside a
 // sentence is not a marker.
 const SCENE_MARKER_RE = /^[ \t]*scene[ \t]*\d+[ \t]*:/gim;
-const WORDS_PER_SCENE_GUESS = 22;
+const SECONDS_PER_SCENE = 6.5;
+const SINGLE_SCENE_UNDER_WORDS = 15;
+const SENTENCE_END_RE = /[.!?…]["'”’)\]]*$/;
+const CLAUSE_END_RE = /[,;:—]$/;
 
 // Same as the backend's (lib/resolveTaggedEntities.js TAG_RE, speaker labels
 // "@Name: ", lib/sceneDefaults.js WORDS_PER_MINUTE).
@@ -39,10 +42,35 @@ export function splitByMarkers(script) {
   return starts.map((s, i) => text.slice(s.end, i + 1 < starts.length ? starts[i + 1].at : text.length).trim());
 }
 
+const spokenWords = (text) => words(String(text || "").replace(SPEAKER_LABEL_RE, " "));
+
 export function estimateSceneCount(script) {
   const marked = splitByMarkers(script).length;
   if (marked) return marked;
-  return Math.max(1, Math.ceil(words(script).length / WORDS_PER_SCENE_GUESS));
+  const count = spokenWords(script).length;
+  if (count < SINGLE_SCENE_UNDER_WORDS) return 1;
+  return Math.max(1, Math.round(((count / WORDS_PER_MINUTE) * 60) / SECONDS_PER_SCENE));
+}
+
+// The script cut into `count` runs of words, at a sentence end (else a
+// clause end) near each even split (backend splitNarration, without the
+// speaker labels, which don't affect the price).
+function splitNarration(script, count) {
+  const all = spokenWords(script);
+  const n = Math.max(1, Math.min(count, all.length));
+  const reach = Math.floor(all.length / n / 2);
+  const cuts = [0];
+  for (let k = 1; k < n; k++) {
+    const ideal = Math.round((k * all.length) / n);
+    const min = cuts[k - 1] + 1;
+    const max = all.length - (n - k);
+    const near = [];
+    for (let d = 0; d <= reach; d++) near.push(ideal - d, ideal + d);
+    const find = (re) => near.find((c) => c >= min && c <= max && re.test(all[c - 1]));
+    cuts.push(find(SENTENCE_END_RE) ?? find(CLAUSE_END_RE) ?? Math.min(max, Math.max(min, ideal)));
+  }
+  cuts.push(all.length);
+  return cuts.slice(0, -1).map((start, i) => all.slice(start, cuts[i + 1]).join(" "));
 }
 
 export function presenterCreditsFor(resolution, seconds) {
@@ -62,11 +90,10 @@ export function estimateScenes(script, { videoCredits, presenter = false, presen
   if (blocks.length) {
     scenes = blocks.map((text) => ({ text, tagSource: text }));
   } else {
-    // No markers: fixed-size chunks, with the whole script's tags applied
-    // to each (a guessed chunk can't be trusted to hold its own tag).
-    const all = words(script);
-    scenes = Array.from({ length: estimateSceneCount(script) }, (_, i) => ({
-      text: all.slice(i * WORDS_PER_SCENE_GUESS, (i + 1) * WORDS_PER_SCENE_GUESS).join(" "),
+    // No markers: the backend's split, with the whole script's tags applied
+    // to each (which scene the visuals tag isn't known yet).
+    scenes = splitNarration(script, estimateSceneCount(script)).map((text) => ({
+      text,
       tagSource: String(script || ""),
     }));
   }
