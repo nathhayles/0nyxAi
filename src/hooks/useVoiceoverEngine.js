@@ -8,6 +8,7 @@ import { getAuthHeaders } from "../utils/auth.js";
 import { stripNarrationTags } from "../utils/narrationTags.js";
 import { voiceoverReplacedChanges } from "../utils/lipSyncState.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
+import { batchWordTimings, needsTranscribeWords, appliedVoiceFields } from "../utils/voiceoverWords.js";
 
 // OpenAI voices are no longer offered: OpenAI shuts down its speech models
 // on 2027-01-06 and the server now makes them with Google (backend
@@ -420,7 +421,13 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
             voiceoverVoiceId: voiceId,
             voiceoverVoiceName,
             voiceoverTier: tier,
+            // Keep the voice/provider labels in step with the audio (they
+            // used to keep the creation-time voice); utils/voiceoverWords.js.
+            ...appliedVoiceFields({ voiceId, provider: backendProvider, manualVoiceOverridden: match.manualVoiceOverridden }),
             voiceoverSegments: match.segments || null,
+            // Word timings that came with the voiceover (Google Standard/
+            // WaveNet); otherwise transcribe-words fills them in below.
+            ...(batchWordTimings(match) ? { word_timestamps: batchWordTimings(match) } : {}),
             // A new voiceover no longer matches the audio an earlier
             // lip-sync baked into the video. Clearing the flag makes the
             // export mux this voiceover again (render.js skips muxing for
@@ -448,9 +455,16 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
         });
       }).length;
 
-      // Non-blocking: fetch word-level timings for karaoke captions
+      // Word timings that came back with the voiceover are already applied
+      // above; save them like the transcribe-words path below does.
+      if (data.results.some((item) => uniqueIndexes.includes(Number(item?.sceneIndex ?? -1)) && batchWordTimings(item))) {
+        setTimeout(() => onSave?.(), 500);
+      }
+
+      // Non-blocking: fetch word-level timings for karaoke captions, only for
+      // voiceovers that didn't come with them (Chirp3-HD, ElevenLabs, ...)
       data.results
-        .filter(item => item?.url)
+        .filter(needsTranscribeWords)
         .forEach(async (item) => {
           const idx = Number(item?.sceneIndex ?? -1);
           if (!uniqueIndexes.includes(idx)) return;

@@ -146,7 +146,12 @@ export function savedOpenAiVoiceLabel(scene) {
   if (!scene) return null;
   const provider = String(scene.voiceoverProvider || scene.voiceProvider || "").toLowerCase();
   if (provider && provider !== "openai") return null;
-  const id = [scene.voiceoverVoiceId, scene.voiceoverVoice, scene.voiceId].find((v) => isOpenAiVoiceName(v));
+  // voiceoverVoiceId is what the Voice Over panel last applied; when it's
+  // set, it alone decides (a re-voiced scene can still carry a stale
+  // creation-time voiceoverVoice/voiceoverProvider such as openai/"nova").
+  const id = scene.voiceoverVoiceId
+    ? (isOpenAiVoiceName(scene.voiceoverVoiceId) ? scene.voiceoverVoiceId : null)
+    : [scene.voiceoverVoice, scene.voiceId].find((v) => isOpenAiVoiceName(v));
   if (!id) return null;
   const name = scene.voiceoverVoiceName && isOpenAiVoiceName(scene.voiceoverVoiceName) ? scene.voiceoverVoiceName
     : id.charAt(0).toUpperCase() + id.slice(1).toLowerCase();
