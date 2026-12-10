@@ -28,7 +28,7 @@ const HELP_TOPICS = [
       "Generate a voiceover on any scene first.",
       "Switch the toolbar to Captions mode.",
       "Hit play — each word highlights in yellow as it is spoken.",
-      "Word timing comes from Whisper AI transcription, which runs automatically after VO generation.",
+      "Word timing comes from Google speech recognition, which runs automatically after VO generation.",
       "If no word timings exist yet, the full narration text shows as a graceful fallback.",
       "Highlight colour is customisable via brand.caption_highlight_color.",
     ],
