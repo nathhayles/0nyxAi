@@ -3,8 +3,13 @@
 // kept result, so it never needs a new analysis.
 const cache = new Map();
 
+// What the backend's voice matching reads, so a changed voice list is
+// analysed again. Sorted: order alone isn't a change.
+const voiceKey = (voices = []) =>
+  voices.map((v) => JSON.stringify([v.voice_id ?? v.id, v.name, v.labels, v.settings])).sort();
+
 const keyFor = (userId, { script, ratio, content_mode, writing_mode, scene_count, theme, voices }) =>
-  JSON.stringify([userId, String(script || "").trim(), ratio, content_mode || null, writing_mode || null, scene_count || null, theme || null, voices?.length || 0]);
+  JSON.stringify([userId, String(script || "").trim(), ratio, content_mode || null, writing_mode || null, scene_count || null, theme || null, voiceKey(voices)]);
 
 export async function analyseWithCache({ userId, body, fetchAnalysis }) {
   const key = keyFor(userId, body);

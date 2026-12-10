@@ -56,3 +56,27 @@ describe("analysis cache", () => {
     assert.equal((await run()).scenes.length, 3);
   });
 });
+
+describe("analysis cache and voices", () => {
+  const voice = (id, extra = {}) => ({ id, name: id, labels: { gender: "female" }, ...extra });
+  const withVoices = (voices) => run({ body: { ...body, voices } });
+
+  test("a different voice id with the same count is analysed again", async () => {
+    await withVoices([voice("a")]);
+    await withVoices([voice("b")]);
+    assert.equal(charges, 2);
+  });
+
+  test("changed voice settings or labels are analysed again", async () => {
+    await withVoices([voice("a", { settings: { stability: 0.5 } })]);
+    await withVoices([voice("a", { settings: { stability: 0.9 } })]);
+    await withVoices([voice("a", { labels: { gender: "male" } })]);
+    assert.equal(charges, 3);
+  });
+
+  test("the same voices in another order are not charged again", async () => {
+    await withVoices([voice("a"), voice("b")]);
+    await withVoices([voice("b"), voice("a")]);
+    assert.equal(charges, 1);
+  });
+});
