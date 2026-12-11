@@ -609,7 +609,7 @@ export default function Review() {
               {publishing ? "Publishing…" : "Publish Now"}
             </button>
             <div style={{ fontSize: 11, color: "var(--onyx-text-faint)", textAlign: "center" }}>
-              Need to schedule for later, or post to TikTok? Use Publish &amp; Schedule on desktop.
+              Need to schedule for later? Use Publish &amp; Schedule on desktop.
             </div>
           </div>
         )}

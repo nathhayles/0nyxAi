@@ -1286,11 +1286,7 @@ function CreatePlanModal({ onClose, onCreated }) {
               {new Date(startDate + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
               {" – "}
               {new Date(endDate + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
-              {estimate.free_for_plan ? (
-                <><br /><span style={{ color: "var(--onyx-success)" }}>✓ Free for your plan — no credits deducted</span></>
-              ) : (
-                <><br />Credit cost: <strong style={{ color: "var(--onyx-amber)" }}>{estimate.total_credits} credits</strong></>
-              )}
+              <br />Credit cost: <strong style={{ color: "var(--onyx-amber)" }}>{estimate.total_credits} credits</strong>
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               <button

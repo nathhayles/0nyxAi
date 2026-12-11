@@ -71,7 +71,7 @@ function buildSoftwareApplication() {
     url: SITE_URL,
     applicationCategory: "MultimediaApplication",
     operatingSystem: "Web",
-    description: "AI video editor and AI video maker with multi-track editing, AI voiceover, captions, and auto-posting to YouTube, Instagram, and LinkedIn.",
+    description: "AI video editor and maker: turn a script into a reel with AI voiceover and captions, then post to YouTube & LinkedIn. TikTok & Instagram coming soon.",
     publisher: { "@id": ORG_ID },
     offers: [
       { "@type": "Offer", name: "Free — full editor, no card required", price: "0", priceCurrency: "USD", url: `${SITE_URL}/pricing` },

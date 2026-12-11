@@ -4,7 +4,7 @@ export const SECTIONS = [
   {
     title: "Getting Started",
     items: [
-      { q: "How do I create my first reel?", a: "Go to Studio → Text to Video. Enter your script, choose a duration per scene, select Stock or AI video, then click Generate. Your reel will appear in the editor automatically." },
+      { q: "How do I create my first reel?", a: "Go to Studio → Text to Video. Enter your script, choose Write it for me or Use my exact words, pick stock or AI video, then click Generate. Your reel opens in the editor." },
       { q: "What video formats are supported for upload?", a: "MP4, MOV, WebM, and common image formats (PNG, JPG). Files are stored securely on Cloudflare R2." },
       { q: "How long does export take?", a: "Typically 1–3 minutes depending on reel length, number of scenes, and whether captions are enabled. AI-generated scenes take longer to produce before export begins." },
       { q: "Can I dictate my script instead of typing it?", a: "Yes. On the Create, Viral Hooks, and Campaign pages you'll see a Dictate button (microphone icon). Click it to speak your script and it will be transcribed automatically. Dictation requires Chrome or Edge — the button is hidden on Safari and Firefox, which don't support the Web Speech API." },
@@ -25,7 +25,7 @@ export const SECTIONS = [
     title: "Captions",
     items: [
       { q: "How do I enable captions?", a: "In the editor, click the CC button in the toolbar. Captions will appear in the preview. Make sure your scenes have narration/voiceover text set." },
-      { q: "How do I change caption style?", a: "Click the Layers icon in the left sidebar → Captions tab. Choose from 14 styles including Karaoke, TikTok, Bubble, Neon, Gradient, Typewriter and more. Click 'Apply to this scene' or 'Apply to all'." },
+      { q: "How do I change caption style?", a: "Click the Layers icon in the left sidebar → Captions tab. Choose from 15 styles including Karaoke, TikTok, Bubble, Neon, Gradient, Typewriter and more. Click 'Apply to this scene' or 'Apply to all'." },
       // INTERNAL (not user-facing): bubble, typewriter, underline, and soft are now real
       // implementations in export rather than approximations — still confirming all four are
       // correctly reachable/selectable end-to-end from the Styles panel UI before we say so to users.
@@ -48,7 +48,7 @@ export const SECTIONS = [
   {
     title: "Avatar",
     items: [
-      { q: "How do I add an AI avatar to a scene?", a: "In the editor, open the Avatar panel, choose an avatar and a position, then click 'Apply to this scene' or 'Apply to all scenes'. Both scopes now work correctly and the avatar appears reliably on the timeline." },
+      { q: "How do I add an AI avatar to a scene?", a: "In the editor, open the Avatar panel, choose an avatar and a position, pick This scene or All scenes, then click Generate Avatar." },
       { q: "Why does my avatar have a green background?", a: "It shouldn't — the green-screen background behind the avatar is automatically removed, both in the live preview and in the final exported video." },
       { q: "Does the avatar speak my scene's voiceover?", a: "No. Avatar lip-sync uses HeyGen's own generated audio for that scene rather than your separate voiceover/narration track." },
     ]
@@ -81,7 +81,7 @@ export const SECTIONS = [
     title: "AI Studio",
     items: [
       { q: "What is AI Studio?", a: "AI Studio is your library of AI-generated video clips. When you generate a scene using an AI video model, you can save it to AI Studio for reuse across different reels." },
-      { q: "How do I save a clip to AI Studio?", a: "In the editor, click the AI button in the transport controls, or use the 'Save to AI Studio' option on a generated scene. Clips are saved to your account and persist across sessions." },
+      { q: "How do I save a clip to AI Studio?", a: "In the Scenes panel, click Save on a scene that has a generated clip. It saves the reel and adds the clip to AI Studio, where you can reuse it in other reels." },
       { q: "Are AI Studio clips private?", a: "Yes. AI Studio clips are stored per-user with row-level security. Only you can see your clips." },
       { q: "How much does AI video generation cost?", a: "Cost varies by model, length and resolution, and the exact price is shown before you generate. Per scene: HappyWan 14-1197 credits, Kling v3 Pro 46-227, Veo 3.1 107-213, Seedance 1 Pro 8-48, Seedance 2.5 110-1845, MAGI-2 43-320. Talking presenter is 40-176 (see the Talking presenter section). If a scene has a voiceover when you regenerate it in the editor, a lip-sync charge is added — see the AI Lip-Sync section. Credits can be bought (100 credits = $1) or earned through referrals." },
       { q: "Which AI video model should I choose?", a: "HappyWan is the default: 2 to 45 seconds, with 480p, 720p and 1080p options. Kling v3 Pro (3-15s) suits cinematic, character-led scenes. Veo 3.1 (4-8s) is the premium option for realism. Seedance 1 Pro (2-12s) is the cheapest. Seedance 2.5 (4-30s) handles physically complex motion. MAGI-2 (4-30s) is another option for longer shots. Pick one in the model dropdown on the scene panel." },
@@ -102,7 +102,7 @@ export const SECTIONS = [
     title: "Library & Assets",
     items: [
       { q: "Where do my uploaded files live?", a: "All uploaded files — videos, images, audio, and generated assets — are accessible in the Library panel (folder icon in the left sidebar of the editor). Assets are grouped into collapsible sections by media type." },
-      { q: "How do I upload files to the Library?", a: "Use the Upload button at the top of the Library panel, or drag files from your computer directly onto the panel. Supported formats: MP4, MOV, WebM (video); PNG, JPG (images); MP3, WAV (audio)." },
+      { q: "How do I upload files to the Library?", a: "Click Upload in the editor's top toolbar, or drag files from your computer onto that button. Supported formats: MP4, MOV, WebM (video); PNG, JPG (images); MP3, WAV (audio)." },
       { q: "How do folders work in the Library?", a: "Right-click any asset to get a context menu with options to create a new folder, move the asset to an existing folder, or rename/delete a folder. Use the folder filter at the top of the panel to browse by folder." },
       { q: "How do I add a Library asset to my timeline?", a: "Drag any asset from the Library panel onto the VIDEO, B-Roll, or AUDIO track in the sequencer. The drop target highlights when you hover over it." },
       { q: "Can I preview assets before adding them?", a: "Yes. Hover over any video or image asset in the Library for a moment and a preview tooltip will appear at your cursor position. Audio files play on click using the built-in preview player." },
@@ -113,11 +113,11 @@ export const SECTIONS = [
   {
     title: "Music & Audio",
     items: [
-      { q: "How do I add background music?", a: "Open the Library panel (folder icon in the left sidebar) and expand the Music section. Browse stock or saved tracks and click Apply, or generate original music from a text prompt. Generated music costs 15 credits per song. Music selection lives in the Library panel." },
+      { q: "How do I add background music?", a: "Open the Library panel (folder icon in the left sidebar), expand the Music section and click Apply on a track. To make new music, use Music Studio: generated music costs 15 credits per song." },
       { q: "How do I see what music is currently applied, or remove it?", a: "Open the Audio tab in the editor sidebar. Once music is applied, you'll see \"Now playing: [track name]\" along with a Change button (jumps back to the Library's Music section to pick something else) and a Clear button (removes the music track entirely). The Music volume slider is also here and works the same as always." },
       { q: "Can I separate stems from a music track?", a: "Yes. Use the Fadr stem separation feature (8 credits per minute of audio) to split any track into Vocals, Drums, Bass, and Instrumental." },
       { q: "How do I add voiceover?", a: "Click VO in the transport bar to open the Voice Over panel. Choose a tier (Standard or Premium), filter by gender/accent/language, preview a voice, then generate. Voiceover is automatically synced to your scene duration." },
-      { q: "What is BPM detection?", a: "Fadr automatically detects the BPM and key of your music track, helping you sync cuts and transitions to the beat." },
+      { q: "What is BPM detection?", a: "It finds the tempo of your music track so clips can snap to the beat. Click Detect BPM on the music track; it costs 2 credits." },
       { q: "Why does my music track show the wrong title on the timeline?", a: "Track titles for stock and generated music now display correctly once applied via the Music panel's Apply button. Note: titles for manually uploaded tracks are not yet fixed — this is a known issue we're still working on." },
       { q: "Why did my long music track show as a short clip on the timeline?", a: "This was a bug — now fixed. Music tracks now correctly display and can be dragged at their real, full duration on the timeline. Previously, longer tracks could appear as a short, fixed-length clip regardless of their actual length." },
     ]
@@ -155,10 +155,10 @@ export const SECTIONS = [
       { q: "What is the B-Roll track for?", a: "The B-Roll track lets you overlay additional footage on top of your main A-Roll video. Drag stock or uploaded clips onto the B-Roll track." },
       { q: "Can I resize and reposition B-Roll clips?", a: "Yes. Click a B-Roll clip's icon in the timeline, or click it directly in the canvas during its active time window, to open the B-Roll panel. From there, drag the clip directly on the canvas or use the Position X, Position Y, and Size sliders. Leaving all sliders untouched keeps the clip full-frame, exactly as before." },
       { q: "Can B-Roll clips animate in and out?", a: "Yes. In the B-Roll panel, set an Enter animation and an Exit animation independently — Slide or Fade for each — so a clip can, for example, slide in and fade out." },
-      { q: "How do I add transitions?", a: "Click the Transitions icon in the left sidebar. Choose Cut, Fade, Slide, or Zoom. Apply per-scene or to all scenes." },
+      { q: "How do I add transitions?", a: "Click the Transitions icon in the left sidebar. Choose Cut, Fade, Dissolve, Slide, Wipe, Zoom, Blur, Circle, Fade to Black, Fade to White, Pixelize, Radial or Whip Pan, then apply it per scene or to all scenes." },
       { q: "What speed options are available?", a: "0.25x, 0.5x, 1x, 1.5x, 2x playback speed in the sequencer toolbar. Slow motion regions can be set per clip." },
       { q: "How do I mute or change the volume of a clip?", a: "Use the mute button and volume slider on a track or clip in the sequencer — both now work correctly and the result is reflected in preview and export." },
-      { q: "What is the Safe Zone overlay?", a: "A visual guide showing where each platform (TikTok, Instagram Reels, YouTube Shorts) typically places its own UI — captions, buttons, profile info — so you can avoid putting important text or action there. Toggle it on next to the captions button in the sequencer and pick a platform. It's a passive reference only — nothing is automatically enforced or blocked." },
+      { q: "What is the Safe Zone overlay?", a: "A visual guide showing where each platform (TikTok, Instagram Reels, YouTube Shorts) typically places its own UI — captions, buttons, profile info — so you can avoid putting important text or action there. It's available on 9:16 reels: toggle it on next to the captions button in the sequencer and pick a platform. It's a passive reference only — nothing is automatically enforced or blocked." },
     ]
   },
   {
@@ -190,7 +190,7 @@ export const SECTIONS = [
   {
     title: "PPT to Video",
     items: [
-      { q: "Does PPT to Video extract my slide images and colours?", a: "Yes — when you upload a PPTX, any embedded images are extracted and added to your Library panel in a folder named after the presentation. Your slide's colour scheme is also extracted and can be applied to a brand via the 'Apply to Brand' button shown after extraction." },
+      { q: "Does PPT to Video extract my slide images and colours?", a: "Yes — when you upload a PPTX, any embedded images are extracted and added to your Library panel in a folder named after the presentation. Your slide's colour scheme is also extracted and can be applied to a brand with the 'Apply colours to brand' button shown after extraction." },
       { q: "My PPT-generated reel has the wrong brand colours/logo.", a: "Ensure you select your brand from the dropdown on the PPT to Video page before clicking 'Open in Editor'. The brand selection now correctly flows through to the generated reel." },
     ]
   },

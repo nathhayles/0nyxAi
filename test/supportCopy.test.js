@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { SECTIONS } from "../src/data/supportSections.js";
 
 // The /support page. Prices and platforms must match what the backend does.
@@ -36,4 +37,30 @@ test("the platform answer survives in the apps", () => {
 
 test("nothing retired is offered", () => {
   assert.doesNotMatch(all, /OpenAI|speak any language|motion ref|style ref|Pro\/Agency/i);
+});
+
+// The other places these claims appear.
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replace(/\s+/g, " ");
+
+test("no stale price or claim elsewhere", () => {
+  const stale = {
+    "src/pages/PricingPage.jsx": /75-149|3 credits\/scene|cost:"10 credits"/,
+    "src/components/AvatarPanel.jsx": /40 credits per minute/,
+    "src/components/HelpTooltip.jsx": /18–150|3 credits per scene|10 credits|OpenAI|2 track options|Score My Reel|Instagram, YouTube/,
+    "src/pages/Music.jsx": /Generate Track — 10 credits/,
+    "src/pages/Account.jsx": /10 credits\/min/,
+    "src/components/BrandingPanel.jsx": /uses? credits per scene/,
+    "src/components/VoiceOverPanel.jsx": /speak any language/,
+    "src/components/SupportPanel.jsx": /~8 credits per separation|YouTube, TikTok, Instagram, LinkedIn/,
+    "src/pages/Review.jsx": /post to TikTok/,
+    "src/pages/ContentPlan.jsx": /free_for_plan|Free for your plan/,
+  };
+  for (const [file, pattern] of Object.entries(stale)) assert.doesNotMatch(read(file), pattern, file);
+});
+
+test("page descriptions don't promise Instagram or TikTok posting", () => {
+  for (const file of ["index.html", "public/manifest.json", "scripts/prerender-seo.js", "src/data/staticPagesSeo.js"]) {
+    assert.doesNotMatch(read(file), /auto-posting to [^."]*(Instagram|TikTok)/i, file);
+  }
+  assert.match(read("index.html"), /TikTok (&amp;|&|and) Instagram coming soon/);
 });

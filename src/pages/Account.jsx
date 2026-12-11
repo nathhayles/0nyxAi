@@ -7,6 +7,7 @@ import { useCredits } from "../state/CreditsContext.jsx";
 import { isNative, openExternal } from "../capacitor.js";
 import { purchasesAllowed, NOT_ON_PLAN_TEXT } from "../utils/nativeApp.js";
 import { describeTransaction } from "../utils/creditTransactionLabels.js";
+import { PREMIUM_VOICE_PER_100_CHARS, AVATAR_PER_MINUTE, AVATAR_IV_PER_MINUTE } from "../data/creditPrices.js";
 
 // Must match routes/account.js's own CONFIRMATION_TEXT constant exactly --
 // that route rejects any /delete call whose body.confirmation isn't this
@@ -450,8 +451,8 @@ export default function Account() {
             <div style={{ fontSize: 12, color: "var(--onyx-text-faint)" }}>Used across all premium services</div>
             <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 8 }}>
               {[
-                { label: "ElevenLabs",     icon: "♪",  color: "#f97316", detail: "Premium voices · 10 credits/min" },
-                { label: "HeyGen Avatars", icon: "◎",  color: "#6366f1", detail: "Avatar generation · 200–600 credits/min" },
+                { label: "ElevenLabs",     icon: "♪",  color: "#f97316", detail: `Premium voices · ${PREMIUM_VOICE_PER_100_CHARS} credits per 100 characters` },
+                { label: "HeyGen Avatars", icon: "◎",  color: "#6366f1", detail: `Avatar generation · ${AVATAR_PER_MINUTE}–${AVATAR_IV_PER_MINUTE} credits/min` },
                 { label: "Kling AI Video", icon: "▶",  color: "#ec4899", detail: "AI video generation · credits per scene" },
               ].map(s => (
                 <div key={s.label} style={{ display: "flex", alignItems: "center", gap: 8 }}>
