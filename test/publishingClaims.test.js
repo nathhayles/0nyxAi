@@ -19,3 +19,11 @@ test("the help page quotes no flat price per AI scene", () => {
   assert.doesNotMatch(help, /AI scene uses \d+ credits/);
   assert.match(help, /varies by model, length and resolution/);
 });
+
+test("help and guide prices match what is charged", () => {
+  assert.match(help, /15 credits per song/);
+  assert.doesNotMatch(help, /\b10 (AI )?credits per (song|minute)/);
+  assert.doesNotMatch(help, /free and unlimited|free with own key|Pro\/Agency/i);
+  assert.match(help, /1\.5 credits per 100 characters \(about 12 per minute\)/);
+  assert.match(read("../src/pages/LearnCharacterConsistency.jsx"), /6 credits, or 16 at High quality/);
+});

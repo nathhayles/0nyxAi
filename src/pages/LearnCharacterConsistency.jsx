@@ -175,8 +175,8 @@ export default function LearnCharacterConsistency() {
         setting and animates it speaking the voiceover — made first in their
         linked voice if the scene doesn't have one. It replaces both the
         video model and lip-sync for these shots, at a fraction of the cost:
-        about 11 credits a second at 768p (7 at 480p) plus 6 for the start
-        frame. The voiceover can be up to 15 seconds; split longer narration
+        about 11 credits a second at 768p (7 at 480p), plus the start frame:
+        6 credits, or 16 at High quality. The voiceover can be up to 15 seconds; split longer narration
         across two scenes. On the Create page it's on by default: after your
         script is analysed you'll see each scene's mode and exact cost, and
         can switch any presenter scene back to the video model before
