@@ -93,9 +93,8 @@ export default function LearnChoosingAModel() {
       <h2 style={h2Style}>Kling — our balanced default</h2>
       <p style={pStyle}>
         Kling is the model most Onyx Reelz reels are actually built on. It
-        offers strong general-purpose quality, full support for character
-        consistency through reference photos, and motion-reference clips for
-        carrying a specific movement style into a new scene. It doesn't support
+        offers strong general-purpose quality and full support for character
+        consistency through reference photos. It doesn't support
         seed-locking, so each generation is its own independent attempt rather
         than something to fine-tune iteratively — but its Character Library
         integration makes it the natural choice for any content built around a

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { MOTION_REFERENCE_ENABLED } from "../src/utils/motionReference.js";
 
 const create = readFileSync(new URL("../src/pages/Create.jsx", import.meta.url), "utf8");
@@ -15,4 +15,14 @@ test("Create shows and sends it only behind the flag", () => {
   assert.match(create, /\{showMotionRef && \(\s*<div/);
   // No other use of the model check to show or summarise it.
   assert.equal(create.match(/videoModel === "kling-2\.6-pro" &&/g)?.length || 0, 0);
+});
+
+test("no Learn page or its search listing advertises motion reference", () => {
+  const pages = readdirSync(new URL("../src/pages/", import.meta.url))
+    .filter((f) => f.startsWith("Learn"))
+    .map((f) => `../src/pages/${f}`);
+  for (const path of [...pages, "../src/data/learnPagesSeo.js"]) {
+    const text = readFileSync(new URL(path, import.meta.url), "utf8");
+    assert.doesNotMatch(text, /motion[\s-]+ref/i, path);
+  }
 });

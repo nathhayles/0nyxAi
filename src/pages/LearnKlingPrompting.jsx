@@ -168,12 +168,6 @@ export default function LearnKlingPrompting() {
         subtly different each time. A tagged reference photo gives Kling
         something concrete and consistent to work from.
       </p>
-      <p style={pStyle}>
-        Motion is separate from character tagging: Kling 2.6 Pro has its own
-        Motion Reference field (a pasted video URL, not a @tag) for carrying a
-        specific movement or camera style across scenes — it only takes effect
-        from scene 2 onward and only with Character Lock turned on.
-      </p>
 
       <h2 style={h2Style}>Character consistency across scenes</h2>
       <p style={pStyle}>
@@ -198,8 +192,8 @@ export default function LearnKlingPrompting() {
       <h2 style={h2Style}>When to reach for Kling</h2>
       <p style={pStyle}>
         Kling is our balanced, default model — strong general quality across
-        most content types, with full support for character consistency and
-        motion reference. It's the model most Onyx Reelz reels are built on. It
+        most content types, with full support for character consistency. It's
+        the model most Onyx Reelz reels are built on. It
         doesn't support seed-locking (see our Wan and Veo guides for that
         workflow), so treat each generation as its own attempt rather than
         something to fine-tune iteratively with a fixed seed.

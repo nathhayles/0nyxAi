@@ -67,16 +67,6 @@ export default function LearnInfluencerContent() {
         ))}
       </svg>
 
-      <h2 style={h2Style}>Motion reference for a signature style</h2>
-      <p style={pStyle}>
-        Attach a motion reference clip to carry a specific movement, gesture,
-        or camera style into a new generation. If you've established a
-        particular visual signature — a specific way you move, a
-        recognizable camera style — motion reference lets you carry that
-        signature forward into new content rather than reinventing it from
-        scratch each time.
-      </p>
-
       <h2 style={h2Style}>Stay compliant automatically</h2>
       <p style={pStyle}>
         Onyx Reelz's TikTok publishing flow includes AI-content labeling, the
