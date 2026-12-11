@@ -22,7 +22,7 @@ const SOCIAL = [
 
 const SERVICE_ICONS = [
   { label: "Claude AI",       icon: "✦",  color: "#cc785c" },
-  { label: "OpenAI TTS",      icon: "OA", color: "#10a37f" },
+  { label: "Google Voices",   icon: "GV", color: "#10a37f" },
   { label: "ElevenLabs",      icon: "EL", color: "#f97316" },
   { label: "HeyGen Avatars",  icon: "HG", color: "#6366f1" },
   { label: "Kling AI Video",  icon: "KL", color: "#ec4899" },
@@ -436,9 +436,9 @@ export default function Account() {
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24 }}>
           <div>
             <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-              <span style={{ fontSize: 13, fontWeight: 600, color: "#10a37f" }}>OpenAI TTS</span>
+              <span style={{ fontSize: 13, fontWeight: 600, color: "#10a37f" }}>Standard voices</span>
             </div>
-            <div style={{ fontSize: 12, color: "var(--onyx-text-faint)" }}>Standard voiceover minutes</div>
+            <div style={{ fontSize: 12, color: "var(--onyx-text-faint)" }}>Google voiceover minutes</div>
             <UsageBar used={voUsed} limit={voLimit} color="#10a37f" />
             <div style={{ fontSize: 11, color: "var(--onyx-text-faint)", marginTop: 4 }}>Resets monthly · Free with your plan</div>
           </div>

@@ -55,3 +55,9 @@ test("playback of a saved scene reads only its stored voiceoverUrl, never its pr
   const hits = walk(src).filter((f) => /voice(over)?Provider\s*===\s*["']openai["']/.test(fs.readFileSync(f, "utf8")));
   assert.deepEqual(hits, []);
 });
+
+test("Account no longer says OpenAI TTS", async () => {
+  const { readFileSync } = await import("node:fs");
+  const src = readFileSync(new URL("../src/pages/Account.jsx", import.meta.url), "utf8");
+  assert.doesNotMatch(src, /OpenAI TTS/);
+});

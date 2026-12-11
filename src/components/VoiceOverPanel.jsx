@@ -632,7 +632,7 @@ export default function VoiceOverPanel({
                     {isGenerating
                       ? "⏳ generating…"
                       // Saved with an OpenAI voice: show the Google voice that
-                      // voice now maps to on the server (OpenAI TTS is retired).
+                      // voice now maps to on the server (OpenAI voices are retired).
                       // Regenerate still uses the voice picked below, as on main.
                       : savedOpenAiVoiceLabel(scene)
                       ? `🎙 ${savedOpenAiVoiceLabel(scene)}`
