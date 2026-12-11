@@ -50,15 +50,15 @@ export default function LearnInfluencerContent() {
       <h2 style={h2Style}>From idea to published post, in one place</h2>
       <p style={pStyle}>
         Generate your video, add voiceover and captions, then publish
-        directly to TikTok and other connected platforms from inside Onyx
-        Reelz — no manual export, no re-uploading, no switching between
+        directly to YouTube and LinkedIn from inside Onyx Reelz (TikTok and
+        Instagram are coming soon) — no manual export, no re-uploading, no switching between
         separate tools for creation and publishing. This matters most at
         volume: creators publishing daily or near-daily benefit enormously
         from cutting the manual steps between an idea and a live post.
       </p>
       <svg viewBox="0 0 500 100" role="img" aria-labelledby="influencer-pipeline-title" style={{ width: "100%", maxWidth: 500, margin: "24px auto", display: "block" }}>
-        <title id="influencer-pipeline-title">From AI video generation to publishing on TikTok, all in one platform</title>
-        {["Generate", "Voice & captions", "Publish to TikTok"].map((label, i) => (
+        <title id="influencer-pipeline-title">From AI video generation to publishing on YouTube and LinkedIn, all in one platform</title>
+        {["Generate", "Voice & captions", "YouTube & LinkedIn"].map((label, i) => (
           <g key={label} transform={`translate(${i * 170 + 5}, 20)`}>
             <rect width="150" height="55" rx="6" fill="none" stroke="var(--onyx-cyan)" />
             <text x="75" y="32" textAnchor="middle" fill="var(--onyx-text)" fontSize="11">{label}</text>
@@ -67,21 +67,11 @@ export default function LearnInfluencerContent() {
         ))}
       </svg>
 
-      <h2 style={h2Style}>Motion reference for a signature style</h2>
-      <p style={pStyle}>
-        Attach a motion reference clip to carry a specific movement, gesture,
-        or camera style into a new generation. If you've established a
-        particular visual signature — a specific way you move, a
-        recognizable camera style — motion reference lets you carry that
-        signature forward into new content rather than reinventing it from
-        scratch each time.
-      </p>
-
       <h2 style={h2Style}>Stay compliant automatically</h2>
       <p style={pStyle}>
-        Onyx Reelz's TikTok publishing flow includes AI-content labeling, the
-        required Music Usage Confirmation, and privacy controls pulled live
-        from your connected account — built to keep your content compliant
+        TikTok publishing is coming soon. Its flow includes AI-content
+        labeling, the required Music Usage Confirmation, and privacy controls
+        pulled live from your connected account — built to keep your content compliant
         with platform rules without you having to manually track
         requirements that change over time.
       </p>
@@ -99,7 +89,7 @@ export default function LearnInfluencerContent() {
 
       <h2 style={h2Style}>Getting started</h2>
       <p style={{ ...pStyle, marginBottom: 0 }}>
-        Build your Character, connect your TikTok account, and start creating
+        Build your Character, connect your YouTube or LinkedIn account, and start creating
         on{" "}
         <Link to="/create" style={{ color: "var(--onyx-cyan)" }}>Create</Link>{" "}
         — from first generation to published post, without leaving the

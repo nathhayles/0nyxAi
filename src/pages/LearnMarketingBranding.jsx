@@ -59,11 +59,11 @@ export default function LearnMarketingBranding() {
       <h2 style={h2Style}>Publish with the right disclosures built in</h2>
       <p style={pStyle}>
         If your content promotes your own brand or a third party's product,
-        Onyx Reelz's publishing flow includes a built-in Branded Content
-        declaration for TikTok and other platforms — the disclosure toggles,
-        the required labeling text, and the privacy restrictions that come
-        with promotional content are all handled for you, so you stay
-        compliant without manually tracking each platform's individual rules.
+        TikTok publishing is coming soon to Onyx Reelz, with a built-in
+        Branded Content declaration — the disclosure toggles, the required
+        labeling text, and the privacy restrictions that come with
+        promotional content will be handled for you, so you can stay
+        compliant without manually tracking those rules.
       </p>
 
       <h2 style={h2Style}>Keep the message clear</h2>
