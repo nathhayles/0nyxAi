@@ -7,6 +7,7 @@ import { useCredits } from "../state/CreditsContext.jsx";
 import { isNative, openExternal } from "../capacitor.js";
 import { purchasesAllowed, NOT_ON_PLAN_TEXT } from "../utils/nativeApp.js";
 import { describeTransaction } from "../utils/creditTransactionLabels.js";
+import { parseBrandLimit } from "../utils/brandLimit.js";
 import { PREMIUM_VOICE_PER_100_CHARS, AVATAR_PER_MINUTE, AVATAR_IV_PER_MINUTE } from "../data/creditPrices.js";
 
 // Must match routes/account.js's own CONFIRMATION_TEXT constant exactly --
@@ -327,7 +328,7 @@ export default function Account() {
       if (brandsRes.ok) {
         const d = await brandsRes.json();
         setBrands(d.brands || []);
-        setBrandLimit(d.limit || 1);
+        setBrandLimit(parseBrandLimit(d.limit));
         setCanAutopost(d.canAutopost || false);
         const def = (d.brands || []).find(b => b.is_default) || (d.brands || [])[0];
         if (def) setSelectedBrandId(def.id);

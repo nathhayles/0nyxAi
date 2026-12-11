@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { SECTIONS } from "../src/data/supportSections.js";
+import { parseBrandLimit } from "../src/utils/brandLimit.js";
+import { AI_SCENE_FROM } from "../src/data/creditPrices.js";
 
 // The /support page. Prices and platforms must match what the backend does.
 const items = SECTIONS.flatMap((s) => s.items);
@@ -63,4 +65,17 @@ test("page descriptions don't promise Instagram or TikTok posting", () => {
     assert.doesNotMatch(read(file), /auto-posting to [^."]*(Instagram|TikTok)/i, file);
   }
   assert.match(read("index.html"), /TikTok (&amp;|&|and) Instagram coming soon/);
+});
+
+test("an unlimited brand limit is Infinity, so the page shows ∞ and never blocks", () => {
+  assert.equal(parseBrandLimit("unlimited"), Infinity);
+  assert.equal(parseBrandLimit(1), 1);
+  assert.equal(parseBrandLimit(undefined), 1);
+  assert.ok(!(50 >= parseBrandLimit("unlimited")));
+  assert.match(read("src/pages/Account.jsx"), /setBrandLimit\(parseBrandLimit\(d\.limit\)\)/);
+});
+
+test("pricing quotes the cheapest scene as 'From N credits'", () => {
+  assert.equal(AI_SCENE_FROM, 8);
+  assert.match(read("src/pages/PricingPage.jsx"), /feature:"AI Video Scene", cost:`From \$\{AI_SCENE_FROM\} credits`, note:"By model, length and resolution; shown before you generate"/);
 });

@@ -8,3 +8,6 @@ export const AVATAR_PER_MINUTE = 200;          // routes/heygen.js CREDIT_COSTS
 export const AVATAR_IV_PER_MINUTE = 600;       // routes/heygen.js CREDIT_COSTS
 export const TRANSLATION_PER_MINUTE = 300;     // routes/heygen.js CREDIT_COSTS
 export const STEMS_PER_MINUTE = 8;             // routes/fadr.js FADR_CREDITS
+// Cheapest minimum scene price among the picker's models (Seedance 1 Pro, 2s):
+// routes/kling.js getSceneCost. The Pricing page is public, so it can't ask.
+export const AI_SCENE_FROM = 8;
