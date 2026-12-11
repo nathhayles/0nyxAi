@@ -26,3 +26,9 @@ test("no Learn page or its search listing advertises motion reference", () => {
     assert.doesNotMatch(text, /motion[\s-]+ref/i, path);
   }
 });
+
+test("the help page offers neither Motion Reference nor Style Reference", () => {
+  const help = readFileSync(new URL("../public/help.html", import.meta.url), "utf8");
+  assert.doesNotMatch(help, /(motion|style)[\s-]+ref/i);
+  assert.match(help, /What is Character Lock\?/);
+});
