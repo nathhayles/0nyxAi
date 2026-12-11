@@ -3,6 +3,7 @@ import { FONTS } from "../data/fonts.js";
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures } from "../utils/ambassador.js";
 import { readAvatarList } from "../utils/heygenAvatars.js";
+import { PREMIUM_VOICE_PER_100_CHARS, AVATAR_PER_MINUTE, AVATAR_IV_PER_MINUTE } from "../data/creditPrices.js";
 const LOGO_POSITIONS = ["top-left", "top-right", "top-center", "bottom-left", "bottom-right", "bottom-center"];
 const AVATAR_POSITIONS = ["bottom-left", "bottom-right", "bottom-center", "left", "right"];
 const CAPTION_POSITIONS = ["top", "middle", "bottom"];
@@ -819,7 +820,7 @@ export default function BrandingPanel({ onApply }) {
                     <div style={{ fontSize: 11, color: "#fbbf24", padding: "6px 10px", background: "rgba(251,191,36,0.08)", border: "1px solid rgba(251,191,36,0.25)", borderRadius: 6, marginBottom: 12 }}>
                       {ambassador
                         ? "Premium voices cost 1.5 credits per 100 characters each time a voiceover is made. Standard voices are free for you."
-                        : "Premium voices use credits per scene"}
+                        : `Premium voices cost ${PREMIUM_VOICE_PER_100_CHARS} credits per 100 characters. Standard voices are free.`}
                     </div>
                   )}
                   <input value={voiceSearch} onChange={e => setVoiceSearch(e.target.value)}
@@ -910,7 +911,7 @@ export default function BrandingPanel({ onApply }) {
               {activeTab === "Avatar" && ambF.avatars && (
                 <div style={{ maxWidth: 680 }}>
                   <div style={{ fontSize: 11, color: "#fbbf24", padding: "6px 10px", background: "rgba(251,191,36,0.08)", border: "1px solid rgba(251,191,36,0.25)", borderRadius: 6, marginBottom: 14 }}>
-                    Avatar uses credits per scene
+                    Avatar video costs {AVATAR_PER_MINUTE}–{AVATAR_IV_PER_MINUTE} credits per minute
                   </div>
                   <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
                     {[{ key: "preset", label: "Preset Avatars" }, { key: "mine", label: `My Avatars${userAvatars.length ? ` (${userAvatars.length})` : ""}` }].map(s => (

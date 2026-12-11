@@ -1,7 +1,7 @@
 {
   "name": "Onyx Reelz",
   "short_name": "Onyx Reelz",
-  "description": "AI video editor and maker — generate, edit, and publish video content with AI voiceover, captions, and auto-posting to Instagram, YouTube & LinkedIn.",
+  "description": "AI video editor and maker: turn a script into a reel with AI voiceover and captions, then post to YouTube & LinkedIn. TikTok & Instagram coming soon.",
   "start_url": "/dashboard",
   "id": "/",
   "scope": "/",

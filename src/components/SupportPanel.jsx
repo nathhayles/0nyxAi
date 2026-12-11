@@ -10,7 +10,7 @@ const HELP_TOPICS = [
       "Pick a reel — the stems appear as 4 new coloured tracks in the sequencer.",
       "Each stem track has its own volume slider and mute (M) button.",
       "Stems survive page refresh and auto-save.",
-      "Cost: ~8 credits per separation.",
+      "Cost: 8 credits per minute of audio.",
     ],
   },
   {
@@ -94,7 +94,7 @@ const HELP_TOPICS = [
     title: "Per-Brand Social Connections",
     content: [
       "Each brand in your Brand Kit has its own independent social media connections.",
-      "Connect YouTube, TikTok, Instagram, LinkedIn separately per brand.",
+      "Connect YouTube and LinkedIn separately per brand. TikTok and Instagram publishing are coming soon.",
       "Switching your active brand automatically switches which social accounts are used for publishing.",
       "Manage connections from the Brand Kit → Social tab for each brand.",
     ],

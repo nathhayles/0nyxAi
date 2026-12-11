@@ -417,7 +417,7 @@ export default function VoiceOverPanel({
             {/* Multilingual note */}
             <div style={{ fontSize: 10, color: "var(--onyx-text-faint)", marginBottom: 8, lineHeight: 1.4 }}>
               {voiceTier === "standard"
-                ? "Multilingual voices speak any language. Select a language above for additional regional voices."
+                ? "Select a language above to see voices for it."
                 : "Premium voices speak 29+ languages automatically. Select a language above for Premium HD regional voices."}
             </div>
 

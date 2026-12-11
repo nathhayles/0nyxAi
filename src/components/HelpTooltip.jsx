@@ -30,7 +30,7 @@ const CONTENT = {
       },
       {
         heading: "Cost",
-        body: "Each AI scene costs 18–150 credits depending on the model. Regenerating a scene that has a voiceover also lip-syncs it, which adds a surcharge (about 86 credits for 5s, 171 for 10s). To lip-sync without regenerating, use the scene's Lip-sync button."
+        body: "AI scene cost varies by model, length and resolution, and the exact price is shown before you generate. Regenerating a scene that has a voiceover also lip-syncs it, which adds a surcharge (about 86 credits for 5s, 171 for 10s). To lip-sync without regenerating, use the scene's Lip-sync button."
       },
       {
         heading: "Talking presenter",
@@ -82,14 +82,14 @@ const CONTENT = {
     sections: [
       { heading: "What Export does", body: "Renders all your scenes, voiceover, music and captions into a single MP4 file and downloads it to your device." },
       { heading: "Requirements", items: [(purchasesAllowed() ? "A clean, watermark-free download costs 1 credit per minute of video — check your balance on the Account page and top up on Pricing" : "A clean, watermark-free download costs 1 credit per minute of video — check your balance on the Account page"), "Your reel must have at least one scene with a video clip", "Rendering usually takes 1–3 minutes depending on reel length and captions"] },
-      { heading: "After export", body: "Share creates a watermarked preview link and never costs credits. Publish posts to your connected Instagram, YouTube, LinkedIn and TikTok accounts." },
+      { heading: "After export", body: "Share creates a watermarked preview link and never costs credits. Publish posts to your connected YouTube and LinkedIn accounts. TikTok and Instagram publishing are coming soon." },
     ],
   },
   voiceover: {
     title: "AI Voiceover Guide",
     sections: [
-      { heading: "Standard voices (free)", body: "A mix of OpenAI and Google voices across many languages. No credits required." },
-      { heading: "Premium voices (credits)", body: "ElevenLabs and Google Chirp3-HD voices, with a wide range of accents, emotions and styles. Costs 3 credits per scene." },
+      { heading: "Standard voices (free)", body: "Google voices across many languages. No credits required." },
+      { heading: "Premium voices (credits)", body: "ElevenLabs and Google Chirp3-HD voices, with a wide range of accents, emotions and styles. Costs 1.5 credits per 100 characters (about 12 per minute)." },
       { heading: "How to apply", items: ["Select a voice with the ▶ preview button", "Click Apply to generate voiceover for the active scene", "The clip appears on the VOICE track in the sequencer", "Re-apply after editing the narration text to regenerate", "Use ★ Favourites to show only the voices you've starred"] },
       { heading: "Character voices", items: ["A scene that tags one character uses that character's linked voice — the scene row shows \"Using Opal's voice\"", "For several speakers, start each line with @Name: (with the colon)", "Tags are never spoken or shown in captions", "Changed the narration or a character's voice? Click Apply again"] },
     ],
@@ -100,15 +100,14 @@ const CONTENT = {
       { heading: "What is B-Roll?", body: "B-Roll overlays your main scene for as long as the clip lasts, then the scene continues underneath. Works with stock video, uploads, PNGs and APNGs." },
       { heading: "Adding B-Roll", items: ["Go to Media tab → Uploads or Stock", "Drag a clip or image onto the B-ROLL track in the sequencer", "Drag the clip's edges in the sequencer to set how long it overlays"] },
       { heading: "Position & animation", items: ["Click the clip in the timeline, or on the canvas while it's showing, to open this panel", "Drag on the canvas or use the Position X/Y and Size sliders — leave them untouched to stay full-frame", "Enter and Exit animations (Slide or Fade) are set independently"] },
-      { heading: "Stock footage", body: "Pexels stock clips are always free. AI-generated scenes cost 18–150 credits each depending on the model." },
+      { heading: "Stock footage", body: "Pexels stock clips are always free. AI-generated scenes cost credits; the price depends on the model, length and resolution." },
     ],
   },
   music: {
     title: "Music Studio Guide",
     sections: [
       { heading: "Stock music", body: "Free Pixabay tracks. Search by mood or genre, preview, then click Apply to add to your reel's MUSIC track." },
-      { heading: "AI-generated music", body: "Powered by Google Lyria. Generate a track matched to your reel's mood. Costs 10 credits and returns 2 track options." },
-      { heading: "Score My Reel", body: "Auto-generates music perfectly matched to your reel's content and length. 10 credits. Find it in the Music Studio page." },
+      { heading: "AI-generated music", body: "Powered by Google Lyria. Generate a track matched to your reel's mood. The price is shown on the Generate button." },
       { heading: "Volume", body: "Use the Music Volume slider in the Audio panel to balance music against voiceover. 20–40% is usually right when voiceover is present." },
     ],
   },

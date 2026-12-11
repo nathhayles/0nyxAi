@@ -33,7 +33,7 @@ export const staticPages = [
   },
   {
     title: "AI Video Editor & Maker",
-    description: "Onyx Reelz is an AI video editor and AI video maker with multi-track editing, AI voiceover, captions, and auto-posting to YouTube & LinkedIn.",
+    description: "Onyx Reelz is an AI video editor and maker: turn a script into a reel with AI voiceover and captions, then post to YouTube & LinkedIn. TikTok & Instagram coming soon.",
     path: "/",
     ogType: "website",
     schemaType: "WebSite",

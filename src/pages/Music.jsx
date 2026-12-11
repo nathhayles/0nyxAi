@@ -329,7 +329,7 @@ export default function Music() {
   const [soundsLike, setSoundsLike] = useState("");
   const [generating, setGenerating] = useState(false);
   const [hasSunoKey, setHasSunoKey] = useState(false);
-  const [lyriaCost, setLyriaCost] = useState(15); // matches getMusicCredits' non-premium default until the real cost loads
+  const [lyriaCost, setLyriaCost] = useState(15); // until /api/music/cost loads
   const [genStatus, setGenStatus] = useState("");
   const [genError, setGenError] = useState("");
   const [generatedTracks, setGeneratedTracks] = useState([]);
@@ -1240,7 +1240,7 @@ export default function Music() {
 
                   <button onClick={generateRapTrack} disabled={rapGenerating}
                     className="btn-teal" style={{ marginTop: 12, width: "100%" }}>
-                    {rapGenerating ? "Generating... ⏳" : "🎤 Generate Track — 10 credits"}
+                    {rapGenerating ? "Generating... ⏳" : `🎤 Generate Track — ${lyriaCost} credits`}
                   </button>
                 </div>
               )}

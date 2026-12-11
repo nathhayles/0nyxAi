@@ -3,6 +3,7 @@ import { getAuthHeaders } from "../utils/auth.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
 import HelpTooltip from "./HelpTooltip.jsx";
 import { readAvatarList, supportsAvatarIV, photoToDataUrl, MAX_PHOTO_BYTES } from "../utils/heygenAvatars.js";
+import { AVATAR_IV_PER_MINUTE, TRANSLATION_PER_MINUTE } from "../data/creditPrices.js";
 
 const AVATAR_POSITIONS = [
   { id: "bottom-left",  label: "↙ Bottom Left" },
@@ -327,7 +328,7 @@ export default function AvatarPanel({ scenes, setScenes, activeScene, reelVideoU
             </label>
           )}
           <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 8 }}>
-            600 credits/min • Your photo is animated with lip sync to match the scene narration.
+            {AVATAR_IV_PER_MINUTE} credits/min • Your photo is animated with lip sync to match the scene narration.
           </div>
         </Section>
       )}
@@ -343,7 +344,7 @@ export default function AvatarPanel({ scenes, setScenes, activeScene, reelVideoU
             {LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
           </select>
           <div style={{ fontSize: 11, color: "#f59e0b", padding: "6px 8px", background: "rgba(245,158,11,0.1)", borderRadius: 4, marginBottom: 12 }}>
-            40 credits per minute of video
+            {TRANSLATION_PER_MINUTE} credits per minute of video, rounded up
           </div>
           {!reelVideoUrl && (
             <div style={{ fontSize: 11, color: "#f59e0b", padding: "6px 8px",

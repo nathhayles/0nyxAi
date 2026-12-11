@@ -6,6 +6,7 @@ import { staticPages } from "../data/staticPagesSeo";
 import { isNative, openExternal } from "../capacitor.js";
 import { purchasesAllowed } from "../utils/nativeApp.js";
 import PricingCreditCallout from "../components/PricingCreditCallout";
+import { DOWNLOAD_PER_MINUTE, MUSIC_PER_SONG, PREMIUM_VOICE_PER_100_CHARS, AVATAR_PER_MINUTE, AVATAR_IV_PER_MINUTE, TRANSLATION_PER_MINUTE, AI_SCENE_FROM } from "../data/creditPrices.js";
 
 const EASE_OUT = [0.23, 1, 0.32, 1];
 const fadeUp = {
@@ -140,13 +141,13 @@ const Checklist = ({ style }) => (
 );
 
 const FEATURE_ITEMS = [
-  { feature:"Clean Download",      cost:"1 credit/min",      note:"Watermark-free export",                             accent:"var(--onyx-cyan)" },
-  { feature:"AI Video Scene",      cost:"75-149 credits",    note:"Kling 3 Pro via fal.ai, based on scene length",      accent:"var(--onyx-amber)" },
-  { feature:"Premium Voiceover",   cost:"3 credits/scene",   note:"ElevenLabs voices",                                 accent:"var(--onyx-violet)" },
-  { feature:"AI Music",            cost:"10 credits",        note:"Google Lyria 3 Pro",                                accent:"var(--onyx-rose)" },
-  { feature:"Avatar Standard",     cost:"200 credits/min",   note:"HeyGen presenter",                                  accent:"var(--onyx-cyan)" },
-  { feature:"Avatar IV",           cost:"600 credits/min",   note:"Photorealistic",                                    accent:"var(--onyx-amber)" },
-  { feature:"Reel Translation",    cost:"300 credits/min",   note:"AI lip sync",                                       accent:"var(--onyx-violet)" },
+  { feature:"Clean Download",      cost:`${DOWNLOAD_PER_MINUTE} credit/min`,       note:"Watermark-free export",                             accent:"var(--onyx-cyan)" },
+  { feature:"AI Video Scene", cost:`From ${AI_SCENE_FROM} credits`, note:"By model, length and resolution; shown before you generate", accent:"var(--onyx-amber)" },
+  { feature:"Premium Voiceover",   cost:`${PREMIUM_VOICE_PER_100_CHARS} credits`,  note:"Per 100 characters (about 12 per minute)",          accent:"var(--onyx-violet)" },
+  { feature:"AI Music",            cost:`${MUSIC_PER_SONG} credits`,               note:"Per song",                                          accent:"var(--onyx-rose)" },
+  { feature:"Avatar Standard",     cost:`${AVATAR_PER_MINUTE} credits/min`,        note:"HeyGen presenter",                                  accent:"var(--onyx-cyan)" },
+  { feature:"Avatar IV",           cost:`${AVATAR_IV_PER_MINUTE} credits/min`,     note:"Photorealistic",                                    accent:"var(--onyx-amber)" },
+  { feature:"Reel Translation",    cost:`${TRANSLATION_PER_MINUTE} credits/min`,   note:"AI lip sync",                                       accent:"var(--onyx-violet)" },
 ];
 
 const CREDIT_PACKS = [
