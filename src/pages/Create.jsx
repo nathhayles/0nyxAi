@@ -22,6 +22,7 @@ import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures, isFreeVideoModel, FREE_FOR_YOU, defaultRatio, filterRatios } from "../utils/ambassador.js";
 import { CREATE_RATIO_OPTIONS } from "../data/createRatios.js";
 import { DEFAULT_VOICE } from "../utils/defaultVoice.js";
+import { MOTION_REFERENCE_ENABLED } from "../utils/motionReference.js";
 import { useVideoModels, LONG_SCENE_SECONDS } from "../utils/videoModels.js";
 import { defaultVideoModelFor } from "../utils/defaultVideoModel.js";
 
@@ -278,6 +279,7 @@ export default function CreatePage() {
   const pickerOptions = autoRoutingEnabled && features.autoModel ? [AUTO_MODEL_OPTION, ...videoModelOptions] : videoModelOptions;
   const wordCount = script.trim() ? script.trim().split(/\s+/).length : 0;
   const hasMarkers = splitByMarkers(script).length > 0;
+  const showMotionRef = MOTION_REFERENCE_ENABLED && mode === "ai" && videoModel === "kling-2.6-pro";
   const estimatedScenes = estimateSceneCount(script, { writingMode, sceneCount: writtenScenes });
   const selectedModelOption = pickerOptions.find(m => m.id === videoModel) || videoModelOptions[0] || { id: videoModel, label: "Loading models…", credits: 0, creditsLabel: "" };
   const resolutionOptions = videoModel === "auto" ? null : (modelCapabilities[videoModel]?.resolutionOptions || null);
@@ -469,7 +471,7 @@ export default function CreatePage() {
         if (effectiveResolution) klingBody.resolution = effectiveResolution;
         if (characterLock) klingBody.character_lock = true;
         klingBody.start_frame_model = startFrameModel;
-        if (motionRefUrl.trim()) klingBody.motion_ref_url = motionRefUrl.trim();
+        if (showMotionRef && motionRefUrl.trim()) klingBody.motion_ref_url = motionRefUrl.trim();
         if (sceneModelOverrides && Object.keys(sceneModelOverrides).length) klingBody.sceneModelOverrides = sceneModelOverrides;
 
         // Without a review screen, ask first when scenes run long, the reel
@@ -759,7 +761,7 @@ export default function CreatePage() {
     mode === "ai" && characterLock && { id: "lock", label: "Character Lock", section: "characters" },
     mode === "ai" && startFrameEligibleModel && { id: "frames", label: `Start frames: ${startFrameLabel}`, section: "characters" },
     mode === "ai" && usePresenter && { id: "presenter", label: `🎙 Talking presenter ${presenterResolution === "480P" ? "480p" : "768p"}`, section: "characters" },
-    mode === "ai" && videoModel === "kling-2.6-pro" && motionRefUrl.trim() && { id: "motion", label: "Motion reference", section: "advanced" },
+    showMotionRef && motionRefUrl.trim() && { id: "motion", label: "Motion reference", section: "advanced" },
     ...activeChips.map((chip) => ({ id: `chip-${chip.id}`, label: chip.label, section: "advanced" })),
   ].filter(Boolean);
   const sectionSummaries = {
@@ -767,7 +769,7 @@ export default function CreatePage() {
     format: ratio,
     video: selectedModelOption.label,
     characters: [characterLock ? "Lock on" : "Lock off", startFrameEligibleModel && startFrameLabel, usePresenter && "Presenter on"].filter(Boolean).join(" · "),
-    advanced: [videoModel === "kling-2.6-pro" && motionRefUrl.trim() && "Motion ref", activeChips.length ? `${activeChips.length} prompt chip${activeChips.length > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ") || "None",
+    advanced: [showMotionRef && motionRefUrl.trim() && "Motion ref", activeChips.length ? `${activeChips.length} prompt chip${activeChips.length > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ") || "None",
   };
 
   return (
@@ -1373,7 +1375,7 @@ export default function CreatePage() {
                     working-looking field for 4 of 5 models that quietly does
                     nothing is worse than hiding it -- see the 2026-08-07
                     motionRefUrl/styleRefUrl investigation. */}
-                {mode === "ai" && videoModel === "kling-2.6-pro" && (
+                {showMotionRef && (
                   <div style={{
                     padding: "10px 14px", borderRadius: 10,
                     background: "var(--onyx-bg-2)", border: `1px solid ${motionRefUrl.trim() ? "rgba(0,210,255,0.4)" : "rgba(255,255,255,0.08)"}`,
@@ -1399,7 +1401,7 @@ export default function CreatePage() {
                   </div>
                 )}
 
-            <div style={{ fontWeight: 600, fontSize: 14, margin: mode === "ai" && videoModel === "kling-2.6-pro" ? "12px 0 6px" : "0 0 6px" }}>Prompt chips</div>
+            <div style={{ fontWeight: 600, fontSize: 14, margin: showMotionRef ? "12px 0 6px" : "0 0 6px" }}>Prompt chips</div>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               {STYLE_CHIPS.map((chip) => {
                 const active = script.includes(chip.modifier);

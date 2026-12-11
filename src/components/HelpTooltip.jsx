@@ -242,7 +242,7 @@ const CONTENT = {
     sections: [
       { heading: "How it works", body: "Pick ✨ Auto and Onyx chooses the best AI video model for each scene — for example, scenes with a tagged character route differently from scenes without one." },
       { heading: "No surprises", body: "Before anything is charged, a preview shows the model and cost picked for each scene, and you can override any of them." },
-      { heading: "Limits", items: ["Only on the Create page's multi-scene flow — not the editor's single-scene Regenerate", "Can't be combined with a motion reference image — pick a model manually for that"] },
+      { heading: "Limits", items: ["Only on the Create page's multi-scene flow — not the editor's single-scene Regenerate"] },
     ],
   },
   captions: {
