@@ -1,3 +1,49 @@
+# Public marketing/Learn/Blog pages are open to search and AI answer engines.
+# App pages stay disallowed. (A bot with its own group ignores the * group,
+# so the Disallow list is repeated.)
+User-agent: Googlebot
+User-agent: Bingbot
+User-agent: Google-Extended
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: Applebot
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /dashboard
+Disallow: /create
+Disallow: /editor
+Disallow: /editor-v2
+Disallow: /account
+Disallow: /branding
+Disallow: /studio
+Disallow: /campaign
+Disallow: /music
+Disallow: /url-to-video
+Disallow: /ppt-to-video
+Disallow: /audio-to-video
+Disallow: /publish
+Disallow: /scheduler
+Disallow: /planner
+Disallow: /screen-recorder
+Disallow: /webcam-recorder
+Disallow: /viral-hooks
+Disallow: /content-plan
+Disallow: /video-to-reel
+Disallow: /reframe360
+Disallow: /projects
+Disallow: /characters
+Disallow: /admin
+Disallow: /preview
+Disallow: /earn
+Disallow: /api/
+
+
 User-agent: *
 Disallow: /dashboard
 Disallow: /create
@@ -26,5 +72,6 @@ Disallow: /admin
 Disallow: /preview
 Disallow: /earn
 Disallow: /api/
+
 
 Sitemap: https://onyx-reelz.com/sitemap.xml

@@ -25,9 +25,10 @@ import { learnHub, learnPages } from "../src/data/learnPagesSeo.js";
 import { blogHub, blogPosts } from "../src/data/blogPostsSeo.js";
 import { staticPages } from "../src/data/staticPagesSeo.js";
 import { SECTIONS as SUPPORT_SECTIONS } from "../src/data/supportSections.js";
+import { createBodyRenderer } from "./prerender-body.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const DIST = join(__dirname, "..", "dist");
+const DIST = process.env.PRERENDER_DIST || join(__dirname, "..", "dist");
 const SITE_URL = "https://onyx-reelz.com";
 const DEFAULT_OG_IMAGE = `${SITE_URL}/onyx-logo.png`;
 const ORG_ID = `${SITE_URL}/#organization`;
@@ -111,7 +112,7 @@ function buildBreadcrumb(page, sectionName, sectionPath) {
   return { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: items };
 }
 
-function buildHead(page) {
+function buildHead(page, bodyHtml) {
   const fullTitle = page.title ? `${page.title} | Onyx Reelz` : "Onyx Reelz";
   const url = `${SITE_URL}${page.path}`;
   const ogImage = page.ogImage || DEFAULT_OG_IMAGE;
@@ -164,10 +165,13 @@ function buildHead(page) {
 
   html = html.replace("</head>", `    ${twitterTags}\n    ${jsonLdTags}\n  </head>`);
 
-  if (page.noscriptHtml) {
+  // Hand-written noscriptHtml wins; otherwise use the page's real rendered
+  // body (see prerender-body.mjs) so non-JS crawlers can read the content.
+  const noscript = page.noscriptHtml || bodyHtml;
+  if (noscript) {
     const root = '<div id="root"></div>';
     if (!html.includes(root)) throw new Error(`prerender: no empty #root in dist/index.html for ${page.path}'s noscript`);
-    html = html.replace(root, `${root}\n    <noscript>${page.noscriptHtml}</noscript>`);
+    html = html.replace(root, `${root}\n    <noscript>${noscript}</noscript>`);
   }
 
   return html;
@@ -181,19 +185,39 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
-function writeRoute(page) {
-  const html = buildHead(page);
+// Support's answers sit in collapsed accordions, so a rendered snapshot has no
+// answer text. Build its crawler-readable body straight from the same
+// SECTIONS data the page and the FAQPage JSON-LD use.
+function buildSupportNoscript() {
+  const sections = SUPPORT_SECTIONS.map((section) =>
+    `<h2>${escapeHtml(section.title || section.heading || "")}</h2>` +
+    section.items.map((item) => `<h3>${escapeHtml(item.q)}</h3><p>${escapeHtml(item.a)}</p>`).join("")
+  ).join("");
+  return `<h1>Onyx Reelz Help Centre</h1><p>Answers to common questions about Onyx Reelz, the AI video editor and maker.</p>${sections}`;
+}
+
+let bodyRenderer = null;
+async function writeRoute(page) {
+  if (page.path === "/support" && !page.noscriptHtml) page = { ...page, noscriptHtml: buildSupportNoscript() };
+  const bodyHtml = page.noscriptHtml || !bodyRenderer ? null : await bodyRenderer.render(page.path);
+  const html = buildHead(page, bodyHtml);
   const routeDir = join(DIST, page.path.replace(/^\//, ""));
   mkdirSync(routeDir, { recursive: true });
   writeFileSync(join(routeDir, "index.html"), html);
-  console.log(`prerendered ${page.path} -> dist${page.path}/index.html`);
+  console.log(`prerendered ${page.path} -> dist${page.path}/index.html${bodyHtml || page.noscriptHtml ? " (with body text)" : " (head only)"}`);
 }
 
-writeRoute(learnHub);
-for (const page of learnPages) writeRoute(page);
-writeRoute(blogHub);
-for (const page of blogPosts) writeRoute(page);
-for (const page of staticPages) writeRoute(page);
+try {
+  bodyRenderer = await createBodyRenderer();
+} catch (e) {
+  console.warn(`prerender: body rendering unavailable, falling back to head-only (${e.message})`);
+}
+await writeRoute(learnHub);
+for (const page of learnPages) await writeRoute(page);
+await writeRoute(blogHub);
+for (const page of blogPosts) await writeRoute(page);
+for (const page of staticPages) await writeRoute(page);
+if (bodyRenderer) await bodyRenderer.close();
 
 const total = 1 + learnPages.length + 1 + blogPosts.length + staticPages.length;
 console.log(`Done: ${total} static routes prerendered.`);
