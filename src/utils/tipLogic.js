@@ -20,3 +20,15 @@ export function computeTipPosition(rect, size, vp) {
 export function tipTarget(el) {
   return el && typeof el.closest === "function" ? el.closest("[data-tip]") : null;
 }
+
+// How a control that carries a tip is rendered.
+// A disabled <button> does not deliver pointer events in every browser (Firefox and
+// Safari have historically swallowed them), so a tip placed on it would never show.
+// For a disabled control the tip moves to a wrapping <span> and the button itself
+// ignores the pointer (pointer-events: none), so the span receives the events.
+// Enabled controls keep the tip on the button. Controls with no tip are left alone.
+export function tipWrapping({ tip, disabled }) {
+  if (!tip) return { wrap: false, wrapperTip: undefined, buttonTip: undefined, buttonPointerEvents: undefined };
+  if (disabled) return { wrap: true, wrapperTip: tip, buttonTip: undefined, buttonPointerEvents: "none" };
+  return { wrap: false, wrapperTip: undefined, buttonTip: tip, buttonPointerEvents: undefined };
+}

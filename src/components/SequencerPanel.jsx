@@ -25,6 +25,7 @@ import { voiceIsInVideo } from "../utils/lipSyncState.js";
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures, AMBASSADOR_RATIOS } from "../utils/ambassador.js";
 import { trimStartBy, trimEndBy } from "../utils/clipTiming.js";
+import { tipWrapping } from "../utils/tipLogic.js";
 
 // ─── constants ────────────────────────────────────────────────────────────────
 const TRACK_H       = 48;   // px per track row
@@ -1654,7 +1655,7 @@ function SequencerPanelBase({
           <>
             <Div/>
             <button onClick={onUndo} aria-label="Undo" data-tip="editor.undo" style={{ background: "var(--chip-bg)", border: "0.5px solid rgba(255,255,255,0.14)", borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: "var(--onyx-text-dim)", fontSize: 11, fontFamily: "inherit" }}>↩</button>
-            <button onClick={onRedo} title="Redo (Cmd+Shift+Z)" style={{ background: "var(--chip-bg)", border: "0.5px solid rgba(255,255,255,0.14)", borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: "var(--onyx-text-dim)", fontSize: 11, fontFamily: "inherit" }}>↪</button>
+            <button onClick={onRedo} aria-label="Redo" data-tip="editor.redo" style={{ background: "var(--chip-bg)", border: "0.5px solid rgba(255,255,255,0.14)", borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: "var(--onyx-text-dim)", fontSize: 11, fontFamily: "inherit" }}>↪</button>
           </>
         )}
 
@@ -2065,8 +2066,11 @@ export default memo(SequencerPanelBase);
 // `tip` (an id in data/tooltips.js) replaces the native title tooltip; the title text then
 // becomes the accessible name.
 function TlBtn({ onClick, title, tip, disabled, active, children }) {
-  return (
-    <button onClick={onClick} title={tip ? undefined : title} aria-label={tip ? title : undefined} data-tip={tip} disabled={disabled} style={{
+  // A disabled button can swallow pointer events, so a tip on it would never show:
+  // the tip then sits on a wrapping span and the button ignores the pointer (see tipWrapping).
+  const w = tipWrapping({ tip, disabled });
+  const button = (
+    <button onClick={onClick} title={tip ? undefined : title} aria-label={tip ? title : undefined} data-tip={w.buttonTip} disabled={disabled} style={{
       width: 26, height: 26, borderRadius: 6, border: "none",
       background: active ? "rgba(77,208,255,0.15)" : "transparent",
       color: disabled ? "var(--onyx-text-faint)" : active ? "#4dd0ff" : "var(--onyx-text-dim)",
@@ -2074,10 +2078,12 @@ function TlBtn({ onClick, title, tip, disabled, active, children }) {
       display: "flex", alignItems: "center", justifyContent: "center",
       transition: "background 0.1s, color 0.1s",
       flexShrink: 0,
+      pointerEvents: w.buttonPointerEvents,
     }}>
       {children}
     </button>
   );
+  return w.wrap ? <span data-tip={w.wrapperTip} style={{ display: "inline-flex", flexShrink: 0 }}>{button}</span> : button;
 }
 
 function Div() {

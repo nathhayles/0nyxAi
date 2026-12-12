@@ -47,6 +47,7 @@ export const TIPS = {
   "editor.snap": "Make clips snap to each other's edges as you drag them. Shortcut: S.",
   "editor.loop": "Play one section over and over. Drag on the ruler to choose the section, then switch this on.",
   "editor.undo": "Undo your last change. Shortcut: Cmd or Ctrl + Z.",
+  "editor.redo": "Redo the change you just undid. Shortcut: Cmd or Ctrl + Shift + Z.",
   "editor.colourGrade": "Change brightness, contrast and saturation for the selected scene. Changes show in the preview and are applied when you export.",
   "editor.captions": "Turn captions on or off for the whole reel. Each scene also needs narration text and its own captions tick.",
   "editor.safeZone": "Show a guide of where each platform's buttons and text cover the video. It is an approximate guide only.",
