@@ -1,9 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { supabase } from "../supabaseClient.js";
 import { isNative, openExternal } from "../capacitor.js";
 import { purchasesAllowed, storeSafeMessage } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
 import TipWrap from "../components/TipWrap.js";
+import PublishDestinations from "../components/PublishDestinations.jsx";
+import {
+  pickInitialBrandId, reelBrandHint, connectedMap, overrideFields, tiktokQuery, chooseDestination,
+  platformsWithoutDestination, describePublishError, PLATFORM_LABELS,
+} from "../utils/publishDestinations.js";
 
 // No purchase wording in the native apps (src/utils/nativeApp.js).
 const AUTOPOST_LOCKED_TEXT = purchasesAllowed() ? "Auto-posting requires an upgrade." : "Auto-posting isn't available on your plan.";
@@ -27,7 +32,14 @@ export default function Publish() {
   const [selectedBrandId, setSelectedBrandId]     = useState(null);
   const [canAutopost, setCanAutopost]             = useState(false);
   const [plan, setPlan]                           = useState("starter");
-  const [accounts, setAccounts]                   = useState({});
+  // The brand's own connections and the user's other ones (GET /api/social/destinations),
+  // and this publish's overrides ({ [platform]: chosen connection }). Overrides are
+  // never saved: they are cleared on a brand change and after a publish.
+  const [dest, setDest]                           = useState(null);
+  const [destError, setDestError]                 = useState(false);
+  const [overrides, setOverrides]                 = useState({});
+  const destRequest                               = useRef(0);
+  const tiktokOverrideRef                         = useRef({}); // the override a TikTok publish started with, for status polling
   const [projects, setProjects]                   = useState([]);
   const [selectedPlatforms, setSelectedPlatforms] = useState([]);
   const [selectedProject, setSelectedProject]     = useState(null);
@@ -63,6 +75,7 @@ export default function Publish() {
   // Publish action, or bounced back here via the OAuth-connect redirect),
   // as opposed to landing on Publish generically from nav with no reel in
   // mind. Drives whether the project-picker list is shown at all (see below).
+  const accounts = connectedMap(dest, overrides); // { platform: label } for every platform that has somewhere to publish
   const [arrivedWithReelId] = useState(() => !!new URLSearchParams(window.location.search).get("reelId"));
   // Bumped to force-remount the schedule <input> after the user leaves it
   // half-filled (see the onBlur handler below) -- a native datetime-local
@@ -87,7 +100,8 @@ export default function Publish() {
 
   useEffect(() => {
     if (!session) return;
-    loadAccounts(session, selectedBrandId);
+    setOverrides({});
+    loadDestinations(session, selectedBrandId);
   }, [session, selectedBrandId]);
 
   useEffect(() => {
@@ -112,7 +126,7 @@ export default function Publish() {
     }
     setTiktokInfoLoading(true);
     setTiktokInfoError("");
-    const qs = selectedBrandId ? `?brand_id=${selectedBrandId}` : "";
+    const qs = tiktokQuery({ brandId: selectedBrandId, overrides });
     fetch(`/api/social/tiktok/creator-info${qs}`, { headers: { Authorization: `Bearer ${session.access_token}` } })
       .then(r => r.ok ? r.json() : Promise.reject(new Error("Failed to load TikTok account options")))
       .then(info => {
@@ -129,7 +143,7 @@ export default function Publish() {
       })
       .catch(err => setTiktokInfoError(err.message))
       .finally(() => setTiktokInfoLoading(false));
-  }, [session, selectedPlatforms, accounts.tiktok, selectedBrandId]);
+  }, [session, selectedPlatforms, accounts.tiktok, selectedBrandId, overrides.tiktok?.id]);
 
   // Probes the ACTUAL video file's real duration rather than trusting any
   // stored/summed value -- this project has a documented history of stored
@@ -183,19 +197,42 @@ export default function Publish() {
       setBrands(brandsRes.brands);
       setCanAutopost(brandsRes.canAutopost || false);
       setPlan(brandsRes.plan || "starter");
-      const def = brandsRes.brands.find(b => b.is_default) || brandsRes.brands[0];
-      if (def) { setSelectedBrandId(def.id); await loadAccounts(sess, def.id); }
+      // Opened from a reel (?reelId=): start in that reel's own brand, else the default brand.
+      const reelIdParam = new URLSearchParams(window.location.search).get("reelId");
+      const reel = (projectsRes.projects || []).find(p => p.id === reelIdParam);
+      const initialBrandId = pickInitialBrandId({ brands: brandsRes.brands, reelBrandId: reel?.brand_id || null, arrivedWithReel: !!reelIdParam });
+      if (initialBrandId) setSelectedBrandId(initialBrandId);
     }
     setProjects(projectsRes.projects || []);
     setPosts(postsRes.posts || []);
     setLoading(false);
   }
 
-  async function loadAccounts(sess, brandId) {
+  async function loadDestinations(sess, brandId) {
+    const mine = ++destRequest.current; // ignore a slower answer for a brand the user has already left
     const headers = { Authorization: `Bearer ${sess.access_token}` };
     const qs = brandId ? `?brand_id=${brandId}` : "";
-    const res = await fetch(`/api/social/accounts${qs}`, { headers });
-    if (res.ok) { const d = await res.json(); setAccounts(d.accounts || {}); }
+    try {
+      const res = await fetch(`/api/social/destinations${qs}`, { headers });
+      if (mine !== destRequest.current) return;
+      if (!res.ok) { setDest({ platforms: {} }); setDestError(true); return; }
+      setDest(await res.json());
+      setDestError(false);
+    } catch (_) {
+      if (mine !== destRequest.current) return;
+      setDest({ platforms: {} }); setDestError(true);
+    }
+  }
+
+  // Rename a connection (nickname), then refresh the list.
+  async function renameDestination(row, nickname) {
+    const res = await fetch(`/api/social/destinations/${row.kind}/${row.id}/nickname`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` },
+      body: JSON.stringify({ nickname }),
+    });
+    if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || "Could not save the name."); }
+    await loadDestinations(session, selectedBrandId);
   }
 
   function togglePlatform(id) {
@@ -216,7 +253,7 @@ export default function Publish() {
     for (let attempt = 0; attempt < 20; attempt++) {
       await new Promise(r => setTimeout(r, 3000));
       try {
-        const qs = selectedBrandId ? `?brand_id=${selectedBrandId}` : "";
+        const qs = tiktokQuery({ brandId: selectedBrandId, overrides: tiktokOverrideRef.current });
         const res = await fetch(`/api/social/tiktok/publish-status/${publishId}${qs}`, {
           headers: { Authorization: `Bearer ${session?.access_token}` },
         });
@@ -246,7 +283,10 @@ export default function Publish() {
       return setMsg({ text: `This video (${Math.round(selectedVideoDurationSec)}s) is longer than TikTok's ${tiktokInfo.max_video_post_duration_sec}s limit for this account.`, type: "error" });
     }
     if (tiktokDisclosureIncomplete) return setMsg({ text: "Select 'Your Brand' or 'Branded Content' (or both) to disclose this content, or turn off Content Disclosure Setting.", type: "error" });
+    const noDest = platformsWithoutDestination({ selectedPlatforms, dest, overrides });
+    if (noDest.length > 0) return setMsg({ text: `${noDest.map(p => PLATFORM_LABELS[p] || p).join(", ")} isn't connected${selectedBrand ? ` for ${selectedBrand.brand_label}` : ""}. Connect it, or choose another account for this publish.`, type: "error" });
     setSubmitting(true); setMsg({ text: "", type: "" }); setTiktokPublishStatus(null);
+    tiktokOverrideRef.current = overrides;
     const results = [];
     const headers = { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` };
     const videoUrl = selectedProject.output_url || selectedProject.render_url;
@@ -263,10 +303,10 @@ export default function Publish() {
         const v = variants[platform];
         const res = await fetch("/api/publish/now", {
           method: "POST", headers,
-          body: JSON.stringify({ platform, video_url: videoUrl, caption: v?.caption ?? caption, hashtags: v?.hashtags ?? hashtags, title: selectedProject.title, brand_id: selectedBrandId, ...tiktokFields }),
+          body: JSON.stringify({ platform, video_url: videoUrl, caption: v?.caption ?? caption, hashtags: v?.hashtags ?? hashtags, title: selectedProject.title, brand_id: selectedBrandId, ...overrideFields(platform, overrides), ...tiktokFields }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(storeSafeMessage(data.error) || "Publish failed");
+        if (!res.ok) throw new Error(storeSafeMessage(describePublishError(data, "Publish failed")));
         results.push(data.warning ? `${platform} (${data.warning})` : platform);
         if (platform === "tiktok" && data.publishId) {
           pollTiktokPublishStatus(data.publishId); // fire-and-forget -- updates tiktokPublishStatus as it goes, doesn't block this loop
@@ -277,7 +317,7 @@ export default function Publish() {
     }
     const allOk = results.every(r => !r.startsWith("FAIL:"));
     setMsg({ text: results.join(" · "), type: allOk ? "success" : "error" });
-    if (allOk) { setCaption(""); setHashtags(""); setVariants({}); }
+    if (allOk) { setCaption(""); setHashtags(""); setVariants({}); setOverrides({}); }
     setSubmitting(false);
   }
 
@@ -296,10 +336,10 @@ export default function Publish() {
         const v = variants[platform];
         const res = await fetch("/api/publish/schedule", {
           method: "POST", headers,
-          body: JSON.stringify({ platform, video_url: selectedProject.output_url || selectedProject.render_url, caption: v?.caption ?? caption, hashtags: v?.hashtags ?? hashtags, title: selectedProject.title, post_at: new Date(scheduleAt).toISOString(), brand_id: selectedBrandId }),
+          body: JSON.stringify({ platform, video_url: selectedProject.output_url || selectedProject.render_url, caption: v?.caption ?? caption, hashtags: v?.hashtags ?? hashtags, title: selectedProject.title, post_at: new Date(scheduleAt).toISOString(), brand_id: selectedBrandId, ...overrideFields(platform, overrides) }),
         });
         const data = await res.json();
-        if (!res.ok) throw new Error(storeSafeMessage(data.error) || "Schedule failed");
+        if (!res.ok) throw new Error(storeSafeMessage(describePublishError(data, "Schedule failed")));
         results.push(data.warning ? `${platform} (${data.warning})` : platform);
       } catch (err) {
         results.push(`FAIL: ${platform}: ${err.message}`);
@@ -307,7 +347,7 @@ export default function Publish() {
     }
     const allOk = results.every(r => !r.startsWith("FAIL:"));
     setMsg({ text: `${results.join(" · ")} · ${new Date(scheduleAt).toLocaleString()}`, type: allOk ? "success" : "error" });
-    if (allOk) { setCaption(""); setHashtags(""); setScheduleAt(""); setVariants({}); }
+    if (allOk) { setCaption(""); setHashtags(""); setScheduleAt(""); setVariants({}); setOverrides({}); }
     setSubmitting(false);
   }
 
@@ -381,6 +421,7 @@ export default function Publish() {
   const inputS = { width: "100%", background: "var(--onyx-bg-2)", border: "1px solid var(--onyx-hairline-strong)", color: "#e2e8f0", borderRadius: 8, padding: "10px 14px", fontSize: 14, boxSizing: "border-box", outline: "none", marginTop: 6 };
   const allConnected = selectedPlatforms.length > 0 && selectedPlatforms.every(p => accounts[p]);
   const selectedBrand = brands.find(b => b.id === selectedBrandId);
+  const reelHint = reelBrandHint({ project: selectedProject, selectedBrandId, brands });
   // TikTok's guideline: "at least one of the options above [Your Brand /
   // Branded Content] must be chosen to proceed with publishing... If neither
   // is selected, the publish button remains disabled" -- only applies once
@@ -428,6 +469,12 @@ export default function Publish() {
               ))}
             </div>
             {selectedBrand && <div style={{ fontSize: 11, color: "#475569", marginTop: 10 }}>Social accounts connected under <span style={{ color: "#7de0ff" }}>{selectedBrand.brand_label}</span> will be used.</div>}
+            {reelHint && (
+              <div style={{ fontSize: 12, color: "#fbbf24", marginTop: 8 }}>
+                This reel belongs to <strong>{reelHint.label}</strong>, but you're publishing as {selectedBrand?.brand_label || "another brand"}.{" "}
+                <button onClick={() => setSelectedBrandId(reelHint.id)} style={{ background: "none", border: "none", padding: 0, color: "#4dd0ff", fontWeight: 700, cursor: "pointer", textDecoration: "underline", fontSize: 12 }}>Switch to {reelHint.label}</button>
+              </div>
+            )}
           </div>
         )}
 
@@ -443,30 +490,20 @@ export default function Publish() {
         </div>
         <div style={{ fontSize: 11, color: "#475569", marginBottom: 16 }}>Select one or more platforms to publish to.</div>
 
-        {selectedPlatforms.length > 0 && (
-          <div style={{ ...card, padding: "14px 20px" }}>
-            {selectedPlatforms.map(pid => {
-              const platform = PLATFORMS.find(p => p.id === pid);
-              const connected = !!accounts[pid];
-              return (
-                <div key={pid} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingBottom: selectedPlatforms[selectedPlatforms.length - 1] !== pid ? 10 : 0, marginBottom: selectedPlatforms[selectedPlatforms.length - 1] !== pid ? 10 : 0, borderBottom: selectedPlatforms[selectedPlatforms.length - 1] !== pid ? "1px solid var(--onyx-hairline-strong)" : "none" }}>
-                  <div>
-                    <span style={{ fontSize: 13, color: "#94a3b8" }}>{platform?.icon} {platform?.label}: </span>
-                    {connected
-                      ? <span style={{ fontSize: 13, fontWeight: 600, color: "#4ade80" }}>@{accounts[pid]}</span>
-                      : <span style={{ fontSize: 13, color: "#ef4444" }}>Not connected{selectedBrand ? ` for ${selectedBrand.brand_label}` : ""}</span>
-                    }
-                  </div>
-                  {!connected && (canAutopost || purchasesAllowed()) && (
-                    <button data-tip="publish.connect" onClick={() => connectPlatform(pid)} style={{ padding: "7px 16px", borderRadius: 8, border: "none", background: canAutopost ? (platform?.color || "var(--btn-primary-grad)") : "#4dd0ff", color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>
-                      {canAutopost ? `Connect ${platform?.label}` : "Upgrade to Connect"}
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+        <PublishDestinations
+          cardStyle={card}
+          brandLabel={selectedBrand?.brand_label || null}
+          selectedPlatforms={selectedPlatforms}
+          platformMeta={PLATFORMS}
+          dest={dest}
+          overrides={overrides}
+          loadError={destError}
+          canConnect={canAutopost || purchasesAllowed()}
+          canAutopost={canAutopost}
+          onChoose={(platform, row) => setOverrides(o => chooseDestination({ platform, choice: row, overrides: o }))}
+          onConnect={connectPlatform}
+          onRename={renameDestination}
+        />
 
         {selectedPlatforms.includes("tiktok") && accounts.tiktok && (
           <div style={{ ...card, padding: "14px 20px" }}>
