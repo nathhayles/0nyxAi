@@ -48,6 +48,8 @@ const LearnModelComparison = lazy(() => import("./pages/LearnModelComparison"));
 const LearnEuAiActDisclosure = lazy(() => import("./pages/LearnEuAiActDisclosure"));
 const LearnMagicResize = lazy(() => import("./pages/LearnMagicResize"));
 const LearnAudioToVideo = lazy(() => import("./pages/LearnAudioToVideo"));
+const LearnVsHiggsfield = lazy(() => import("./pages/LearnVsHiggsfield"));
+const LearnChooseVideoGenerator = lazy(() => import("./pages/LearnChooseVideoGenerator"));
 const PrivacyPage = lazy(() => import("./pages/PrivacyPage"));
 const DeleteAccountPage = lazy(() => import("./pages/DeleteAccountPage"));
 const Account = lazy(() => import("./pages/Account"));
@@ -424,6 +426,8 @@ export default function App() {
         <Route path="/learn/eu-ai-act-disclosure" element={<LearnEuAiActDisclosure />} />
         <Route path="/learn/magic-resize" element={<LearnMagicResize />} />
         <Route path="/learn/audio-to-video" element={<LearnAudioToVideo />} />
+        <Route path="/learn/onyx-reelz-vs-higgsfield" element={<LearnVsHiggsfield />} />
+        <Route path="/learn/best-ai-video-generator-with-voiceover" element={<LearnChooseVideoGenerator />} />
         <Route path="/blog" element={<Blog />} />
         <Route path="/blog/ai-video-marketing-budget" element={<BlogAiVideoMarketingBudget />} />
         <Route path="/blog/reshoot-and-style-system-launch" element={<BlogReshootAndStyleSystemLaunch />} />

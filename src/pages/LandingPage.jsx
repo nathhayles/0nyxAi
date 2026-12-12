@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import SEO from "../components/SEO";
 import { staticPages } from "../data/staticPagesSeo";
+import { homeDefinition, homeFaq } from "../data/homeFaq";
 import PromptResultShowcase from "../components/PromptResultShowcase";
 import "../style.css";
 
@@ -278,6 +279,21 @@ export default function LandingPage({ session }) {
               <div key={p} className="landing-solution-point"><span className="landing-check">✓</span><span>{p}</span></div>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* WHAT IS / FAQ -- plain-text answers, same data as the FAQPage JSON-LD */}
+      <section className="landing-section" id="faq">
+        <div className="landing-container landing-container-narrow">
+          <h2>What is Onyx Reelz?</h2>
+          <p className="landing-section-sub">{homeDefinition}</p>
+          <h2>Frequently asked questions</h2>
+          {homeFaq.slice(1).map(item => (
+            <div key={item.q}>
+              <h3>{item.q}</h3>
+              <p>{item.a}</p>
+            </div>
+          ))}
         </div>
       </section>
 

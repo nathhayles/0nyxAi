@@ -1,6 +1,6 @@
 # Onyx Reelz
 
-> Onyx Reelz is an AI video editor and AI video maker: multi-track editing, AI voiceover, captions, AI video generation (Kling, Seedance, Wan, Veo), avatar presenters, AI music, and one-click auto-posting to Instagram, YouTube, and LinkedIn.
+> Onyx Reelz is an AI video editor and AI video maker: multi-track editing, AI voiceover, captions, AI video generation (Kling, Seedance, Wan, Veo), avatar presenters, AI music, and auto-posting to YouTube and LinkedIn (TikTok and Instagram coming soon).
 
 Free to use, no card required. Credits (never expire) pay for AI generation, premium voiceover, avatar presenters, music, and clean/watermark-free downloads. Optional $15/month add-ons: Unlimited Brands, Auto-posting.
 
@@ -26,6 +26,8 @@ Free to use, no card required. Credits (never expire) pay for AI generation, pre
 - [Editor tools tour](https://onyx-reelz.com/learn/editor-tools)
 - [Reshoot: edit an existing clip with AI](https://onyx-reelz.com/learn/reshoot-editing)
 - [Magic Resize: one reel, every aspect ratio](https://onyx-reelz.com/learn/magic-resize)
+- [Onyx Reelz vs Higgsfield](https://onyx-reelz.com/learn/onyx-reelz-vs-higgsfield)
+- [Choosing an AI video generator with voiceover and auto-posting](https://onyx-reelz.com/learn/best-ai-video-generator-with-voiceover)
 - [Audio to video](https://onyx-reelz.com/learn/audio-to-video)
 - [Music video](https://onyx-reelz.com/learn/music-video)
 - [EU AI Act disclosure](https://onyx-reelz.com/learn/eu-ai-act-disclosure)

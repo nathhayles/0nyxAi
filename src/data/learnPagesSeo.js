@@ -167,4 +167,14 @@ export const learnPages = [
     description: "How to turn a voice recording, podcast clip, or any audio file into a video reel with Onyx Reelz's Audio to Video tool.",
     path: "/learn/audio-to-video",
   },
+  {
+    title: "Onyx Reelz vs Higgsfield: Which AI Video Tool Fits?",
+    description: "A factual comparison of Onyx Reelz and Higgsfield: timeline editing, pay-per-use credits vs subscriptions, models and publishing. Checked December 2026.",
+    path: "/learn/onyx-reelz-vs-higgsfield",
+  },
+  {
+    title: "How to Choose an AI Video Generator With Voiceover and Auto-Posting",
+    description: "What to check when choosing an AI video generator that also does voiceover, captions, timeline editing and posting, and where Onyx Reelz fits.",
+    path: "/learn/best-ai-video-generator-with-voiceover",
+  },
 ];

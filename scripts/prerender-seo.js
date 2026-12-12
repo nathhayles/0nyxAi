@@ -25,6 +25,7 @@ import { learnHub, learnPages } from "../src/data/learnPagesSeo.js";
 import { blogHub, blogPosts } from "../src/data/blogPostsSeo.js";
 import { staticPages } from "../src/data/staticPagesSeo.js";
 import { SECTIONS as SUPPORT_SECTIONS } from "../src/data/supportSections.js";
+import { homeFaq } from "../src/data/homeFaq.js";
 import { createBodyRenderer } from "./prerender-body.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -89,6 +90,13 @@ function buildSoftwareApplication() {
 // Built directly from Support.jsx's own SECTIONS array (imported, not
 // copied) so this can never drift out of sync with the real, user-visible
 // FAQ content the way the old hand-written support.js system prompt did.
+function buildHomeFAQPage() {
+  return {
+    "@context": "https://schema.org", "@type": "FAQPage", "@id": `${SITE_URL}/#faq`,
+    mainEntity: homeFaq.map((item) => ({ "@type": "Question", name: item.q, acceptedAnswer: { "@type": "Answer", text: item.a } })),
+  };
+}
+
 function buildFAQPage() {
   const mainEntity = SUPPORT_SECTIONS.flatMap((section) =>
     section.items.map((item) => ({
@@ -155,6 +163,7 @@ function buildHead(page, bodyHtml) {
   // Support gets its FAQPage on top of its normal WebPage node -- built from
   // the real 109-item Support.jsx SECTIONS array, not hand-written.
   if (page.path === "/support") jsonLdNodes.push(buildFAQPage());
+  if (page.path === "/") jsonLdNodes.push(buildHomeFAQPage());
 
   // Every Learn/Blog subpage (not its own hub) gets a BreadcrumbList on top
   // of its Article node.
