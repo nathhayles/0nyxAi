@@ -75,6 +75,10 @@ export const TIPS = {
   "publish.scheduleTime": "Pick a date and time to post later. Leave it blank to post now.",
   "publish.now": "Post to the platforms you picked right away.",
   "publish.schedule": "Post at the time you chose.",
+  "publish.destinations": "Where this post will go. Each brand keeps its own connected accounts, and the list below shows the ones this brand will use.",
+  "publish.changeDestination": "Pick a different connected account for this post only. The brand keeps its own account as the default.",
+  "publish.useAnother": "This brand has no account here yet. Post through another of your accounts this time, or connect one for this brand.",
+  "publish.nickname": "Give this connection a name you will recognise. Only you see it.",
 };
 
 // Resolve a tip id to its text. Function entries get the creditPrices module.
