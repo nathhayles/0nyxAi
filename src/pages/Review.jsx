@@ -4,6 +4,7 @@ import { supabase } from "../supabaseClient.js";
 import SEO from "../components/SEO";
 import { purchasesAllowed, storeSafeMessage } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
+import { fetchRenderQuote } from "../utils/renderQuote.js";
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures } from "../utils/ambassador.js";
 
@@ -90,6 +91,8 @@ export default function Review() {
   const [applyingCaptions, setApplyingCaptions] = useState(false);
   const [captionError, setCaptionError] = useState("");
   const [captionConfirming, setCaptionConfirming] = useState(false);
+  const [quoteTry, setQuoteTry] = useState(0); // bumped by "Try again" to re-run the quote
+  const [captionQuote, setCaptionQuote] = useState(null); // { credits } | { error } | null while asking
 
   const [canAutopost, setCanAutopost] = useState(false);
   const [accounts, setAccounts] = useState({});
@@ -216,7 +219,6 @@ export default function Review() {
     setCaptionsDirty(true);
   }
 
-  const captionEditEstimatedCredits = estimateCredits(scenes.reduce((sum, s) => sum + (Number(s.duration) || 3), 0));
 
   // POST /api/render does NOT take the raw reels.scenes array -- confirmed
   // by reading EditorV2's real request builder (buildV2RenderRequest): it
@@ -232,6 +234,16 @@ export default function Review() {
   // simplified version, not a byte-identical copy of whatever the desktop
   // editor's timeline would produce -- consistent with the same tradeoff
   // Dashboard's quick-render already makes today, not a new gap.
+  // The price shown on the confirm step comes from the server (same
+  // measurement as the charge), not from the scenes' own `duration`.
+  useEffect(() => {
+    if (!captionConfirming) { setCaptionQuote(null); return undefined; }
+    let live = true;
+    fetchRenderQuote(fetch, authHeaders(), scenesToRenderPayload()).then((q) => { if (live) setCaptionQuote(q); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [captionConfirming, quoteTry]);
+
   function scenesToRenderPayload() {
     return scenes
       .filter(s => s.url || s.mediaUrl)
@@ -309,10 +321,9 @@ export default function Review() {
       if (!renderRes.ok) throw new Error(renderData.error || "Re-render failed");
       // POST /render deducts credits itself (existing behavior) but doesn't
       // return the amount charged in its immediate response the way the new
-      // /trim endpoint does -- shown as the estimate here since that's the
-      // real number that was actually enforced (Math.max(1, Math.ceil(...)),
-      // identical formula, just not echoed back by that endpoint today.
-      setSessionCreditsSpent(c => c + captionEditEstimatedCredits);
+      // /trim endpoint does -- the quote the user confirmed is the same
+      // server calculation the charge used.
+      setSessionCreditsSpent(c => c + (captionQuote?.credits ?? 0));
       const result = await pollRenderJob(renderData.jobId);
       setRender(result);
       setCaptionsDirty(false);
@@ -547,11 +558,11 @@ export default function Review() {
             ) : (
               <div style={{ ...card, display: "flex", flexDirection: "column", gap: 10 }}>
                 <div style={{ fontSize: 13 }}>
-                  Correcting captions re-renders the full video — this will cost <strong>~{captionEditEstimatedCredits} credit{captionEditEstimatedCredits === 1 ? "" : "s"}</strong> and take a moment. Continue?
+                  Correcting captions re-renders the full video — {captionQuote == null ? "working out the price…" : captionQuote.error ? <>the price couldn't be worked out ({captionQuote.error}). <button type="button" style={{ ...btnSecondary, minHeight: 28, padding: "2px 10px", fontSize: 12 }} onClick={() => { setCaptionQuote(null); setQuoteTry((n) => n + 1); }} disabled={applyingCaptions}>Try again</button></> : <>this will cost <strong>{captionQuote.credits} credit{captionQuote.credits === 1 ? "" : "s"}</strong> and take a moment.</>} Continue?
                 </div>
                 <div style={{ display: "flex", gap: 10 }}>
                   <button style={{ ...btnSecondary, flex: 1 }} onClick={() => setCaptionConfirming(false)} disabled={applyingCaptions}>Cancel</button>
-                  <button style={{ ...btnPrimary, flex: 1 }} onClick={applyCaptionEdits} disabled={applyingCaptions}>
+                  <button style={{ ...btnPrimary, flex: 1 }} onClick={applyCaptionEdits} disabled={applyingCaptions || !Number.isFinite(captionQuote?.credits)}>
                     {applyingCaptions ? "Applying…" : "Confirm"}
                   </button>
                 </div>
