@@ -277,7 +277,7 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
       backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
       position: "relative", zIndex: 100,
     }}>
-      <button onClick={() => { window.location.href = '/dashboard'; }} style={{ background: "none", border: "none", color: "var(--onyx-text-dim,rgba(241,245,251,0.62))", cursor: "pointer", padding: 4, borderRadius: 6, display: "flex" }}>
+      <button data-tip="editor.back" aria-label="Back to dashboard" onClick={() => { window.location.href = '/dashboard'; }} style={{ background: "none", border: "none", color: "var(--onyx-text-dim,rgba(241,245,251,0.62))", cursor: "pointer", padding: 4, borderRadius: 6, display: "flex" }}>
         <Glyph name="arrowL" size={15}/>
       </button>
       <OnyxMark/>
@@ -298,7 +298,7 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
       <div style={{ position: "relative" }}>
         <button
           onClick={() => setDetailsOpen(p => !p)}
-          title="Description & tags"
+          data-tip="editor.details" aria-label="Description & tags"
           style={{ background: detailsOpen ? "rgba(77,208,255,0.12)" : "var(--chip-bg, rgba(255,255,255,0.06))", border: `0.5px solid ${detailsOpen ? "rgba(77,208,255,0.4)" : "var(--onyx-hairline-strong,rgba(255,255,255,0.14))"}`, borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: detailsOpen ? "#4dd0ff" : "var(--onyx-text-dim)", fontSize: 11, fontFamily: "inherit" }}
         >Details</button>
         {detailsOpen && (
@@ -327,7 +327,7 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
           "the create action" without competing with Export's primary
           weight (both used to be the same gradient, diluting the
           hierarchy -- editor-chrome-visual-polish pass 2026-08-28). */}
-      <button onClick={onAddScene} className="btn-secondary" style={{ borderColor: "var(--onyx-cyan,#4dd0ff)", color: "var(--onyx-cyan,#4dd0ff)", padding: "5px 11px", fontWeight: 600, fontSize: 11.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 5 }}>
+      <button data-tip="editor.addScene" onClick={onAddScene} className="btn-secondary" style={{ borderColor: "var(--onyx-cyan,#4dd0ff)", color: "var(--onyx-cyan,#4dd0ff)", padding: "5px 11px", fontWeight: 600, fontSize: 11.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 5 }}>
         + Add Scene
       </button>
 
@@ -341,6 +341,7 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
         onChange={(e) => handleUploadPicked(e.target.files)}
       />
       <button
+        data-tip="editor.upload"
         onClick={() => uploadInputRef.current?.click()}
         onDragOver={(e) => { e.preventDefault(); setUploadDragging(true); }}
         onDragLeave={() => setUploadDragging(false)}
@@ -355,36 +356,36 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
       <div style={{ flex: 1 }}/>
 
       {/* Theme toggle -- lowest emphasis, a preference not an action */}
-      <button onClick={onThemeToggle} className="btn-ghost" style={{ padding: "5px 10px", fontSize: 11, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 5 }}>
+      <button data-tip="editor.theme" onClick={onThemeToggle} className="btn-ghost" style={{ padding: "5px 10px", fontSize: 11, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 5 }}>
         <Glyph name={theme === "onyx" ? "sun" : "moon"} size={12} color="var(--onyx-cyan,#4dd0ff)"/>
         {theme === "onyx" ? "Opal" : "Onyx"}
       </button>
 
       {/* Save */}
-      <button onClick={onSave} className="btn-secondary" style={{ padding: "6px 13px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6 }}>
+      <button data-tip="editor.save" onClick={onSave} className="btn-secondary" style={{ padding: "6px 13px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6 }}>
         <Glyph name="save" size={13} color="var(--onyx-cyan,#4dd0ff)"/> Save
       </button>
 
       {/* Share */}
-      <button onClick={onShare} className="btn-secondary" style={{ padding: "6px 13px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6 }}>
+      <button data-tip="editor.share" onClick={onShare} className="btn-secondary" style={{ padding: "6px 13px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6 }}>
         <Glyph name="share" size={13} color="var(--onyx-cyan,#4dd0ff)"/> Share
       </button>
 
       {/* Publish */}
-      <button onClick={onPublish} className="btn-secondary" style={{ padding: "6px 13px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6 }}>
+      <button data-tip="editor.publish" onClick={onPublish} className="btn-secondary" style={{ padding: "6px 13px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6 }}>
         <Glyph name="upload" size={13} color="var(--onyx-cyan,#4dd0ff)"/> Publish
       </button>
 
       {/* Magic Resize v1 -- batch multi-format export of the already-rendered
           reel, secondary to the main Export action (which is what actually
           produces the reel content in the first place). */}
-      <button onClick={onMagicResize} className="btn-secondary" style={{ padding: "6px 13px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6 }} title="Export this reel at other aspect ratios (no new AI generation)">
+      <button data-tip="editor.magicResize" onClick={onMagicResize} className="btn-secondary" style={{ padding: "6px 13px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6 }} aria-label="Other formats">
         <Glyph name="download" size={13} color="var(--onyx-cyan,#4dd0ff)"/> Other formats
       </button>
 
       {/* Export -- the one true primary action in this toolbar: the actual
           end-goal a user is working toward. */}
-      <button onClick={onExport} className="btn-primary" style={{ padding: "6px 14px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, boxShadow: "0 1px 0 rgba(255,255,255,0.4) inset,0 4px 14px rgba(77,208,255,0.35)" }}>
+      <button data-tip="editor.export" onClick={onExport} className="btn-primary" style={{ padding: "6px 14px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, boxShadow: "0 1px 0 rgba(255,255,255,0.4) inset,0 4px 14px rgba(77,208,255,0.35)" }}>
         <Glyph name="download" size={13} color="var(--btn-primary-text,#06121b)"/> Export
       </button>
       <HelpTooltip topic="export" />
@@ -414,7 +415,7 @@ function Sidebar({ open, activeTab, setActiveTab, children }) {
       {/* Icon rail */}
       <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: RAIL_WIDTH, display: "flex", flexDirection: "column", alignItems: "stretch", paddingTop: 8, paddingLeft: 6, paddingRight: 6, gap: 2, borderRight: open ? "0.5px solid var(--onyx-hairline,rgba(255,255,255,0.07))" : "none" }}>
         {tabs.map((t, idx) => (
-          <button key={t.key} onClick={() => setActiveTab(t.key)} title={t.label}
+          <button key={t.key} onClick={() => setActiveTab(t.key)} aria-label={t.label} data-tip={`editor.tab.${t.key}`}
             className={activeTab === t.key ? "btn-ghost active" : "btn-ghost"}
             style={{ height: 34, border: "0.5px solid transparent", cursor: "pointer", display: "flex", flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 8, fontSize: 14 }}>
             <EditorIcon name={t.icon} />

@@ -907,7 +907,8 @@ export default function CreatePage() {
                 <button
                   type="button"
                   onClick={micToggle}
-                  title={micListening ? "Stop recording" : "Dictate script"}
+                  data-tip="create.dictate"
+                  aria-label={micListening ? "Stop recording" : "Dictate script"}
                   style={{
                     display: "flex", alignItems: "center", gap: 6,
                     padding: "6px 12px", borderRadius: 20,
@@ -942,6 +943,7 @@ export default function CreatePage() {
                   key={id}
                   type="button"
                   aria-pressed={writingMode === id}
+                  data-tip={`create.writing.${id}`}
                   onClick={() => setWritingChoice({ mode: id, over: defaultWritingMode(script) })}
                   style={{
                     padding: "6px 14px", borderRadius: 999, fontSize: 12, fontWeight: 600, cursor: "pointer",
@@ -960,6 +962,7 @@ export default function CreatePage() {
                   Length
                   <select
                     value={writtenScenes}
+                    data-tip="create.sceneCount"
                     onChange={(e) => setWrittenScenes(Number(e.target.value))}
                     style={{ ...selectStyle, width: "auto", marginBottom: 0, padding: "5px 8px" }}
                   >
@@ -971,6 +974,7 @@ export default function CreatePage() {
 
             <textarea
               value={script}
+              data-tip="create.script"
               onChange={(e) => setScript(e.target.value)}
               placeholder="Paste your script here, or click Dictate to speak it…"
               rows={isMobile ? 10 : 11}
@@ -1063,6 +1067,7 @@ export default function CreatePage() {
 
             <button
               onClick={handleGenerate}
+              data-tip="create.generate"
               disabled={!canGenerate}
               className="btn-teal"
               style={{ width: "100%" }}
@@ -1118,6 +1123,7 @@ export default function CreatePage() {
 
             <select
               value={mode}
+              data-tip="create.mode"
               onChange={(e) => setMode(e.target.value)}
               style={selectStyle}
             >
@@ -1137,6 +1143,7 @@ export default function CreatePage() {
 
             <select
               value={theme}
+              data-tip="create.theme"
               onChange={(e) => setTheme(e.target.value)}
               style={selectStyle}
             >
@@ -1174,6 +1181,7 @@ export default function CreatePage() {
 
             <select
               value={ratio}
+              data-tip="create.ratio"
               onChange={(e) => setRatio(e.target.value)}
               style={{ ...selectStyle, marginBottom: 0 }}
             >
@@ -1268,6 +1276,7 @@ export default function CreatePage() {
                   <input
                     type="checkbox"
                     checked={characterLock}
+                    data-tip="create.characterLock"
                     onChange={(e) => setCharacterLock(e.target.checked)}
                     style={{ width: 16, height: 16, accentColor: "#00d2ff", cursor: "pointer" }}
                   />

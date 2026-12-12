@@ -1520,10 +1520,10 @@ function SequencerPanelBase({
 
         <Div/>
 
-        <TlBtn onClick={splitAtPlayhead} title="Split at playhead" disabled={!selected}>
+        <TlBtn onClick={splitAtPlayhead} title="Split at playhead" tip="editor.split" disabled={!selected}>
           <ScissorsIcon/>
         </TlBtn>
-        <TlBtn onClick={deleteSelected} title="Delete selected (Del)" disabled={!selected}>
+        <TlBtn onClick={deleteSelected} title="Delete selected (Del)" tip="editor.delete" disabled={!selected}>
           <TrashIcon/>
         </TlBtn>
         <TlBtn onClick={toggleMuteSelected} title="Mute selected" disabled={!selected}>
@@ -1539,6 +1539,7 @@ function SequencerPanelBase({
         <TlBtn
           onClick={() => dispatch({ type: "TOGGLE_SNAP" })}
           title="Magnetic snap (S)"
+          tip="editor.snap"
           active={snapEnabled}
         >
           <MagnetIcon/>
@@ -1555,6 +1556,7 @@ function SequencerPanelBase({
         <TlBtn
           onClick={() => onLoopEnabledChange?.(!loopEnabled)}
           title={loopEnabled ? "Loop: on — click to disable" : "Loop: off — drag ruler to set region, then enable"}
+          tip="editor.loop"
           active={loopEnabled}
         >
           <LoopIcon/>
@@ -1599,7 +1601,7 @@ function SequencerPanelBase({
         {ambFeatures.fadr && musicClipUrl && !beatBpm && !bpmAnalysing && (
           <button
             onClick={detectBpm}
-            title="Detect this track's tempo to snap clips to the beat (2 credits)"
+            data-tip="editor.detectBpm"
             style={{ fontSize: 9.5, fontFamily: "monospace", color: "#a78bfa", background: "transparent", border: "0.5px solid rgba(124,58,237,0.4)", borderRadius: 4, padding: "1px 6px", cursor: "pointer" }}>
             ♩ Detect BPM · 2 credits
           </button>
@@ -1651,7 +1653,7 @@ function SequencerPanelBase({
         {onUndo && (
           <>
             <Div/>
-            <button onClick={onUndo} title="Undo (Cmd+Z)" style={{ background: "var(--chip-bg)", border: "0.5px solid rgba(255,255,255,0.14)", borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: "var(--onyx-text-dim)", fontSize: 11, fontFamily: "inherit" }}>↩</button>
+            <button onClick={onUndo} aria-label="Undo" data-tip="editor.undo" style={{ background: "var(--chip-bg)", border: "0.5px solid rgba(255,255,255,0.14)", borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: "var(--onyx-text-dim)", fontSize: 11, fontFamily: "inherit" }}>↩</button>
             <button onClick={onRedo} title="Redo (Cmd+Shift+Z)" style={{ background: "var(--chip-bg)", border: "0.5px solid rgba(255,255,255,0.14)", borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: "var(--onyx-text-dim)", fontSize: 11, fontFamily: "inherit" }}>↪</button>
           </>
         )}
@@ -1669,7 +1671,7 @@ function SequencerPanelBase({
                   }
                   setColorGradeOpen(p => !p);
                 }}
-                title="Colour grade"
+                aria-label="Colour grade" data-tip="editor.colourGrade"
                 style={{ background: colorGradeOpen ? "rgba(77,208,255,0.12)" : "var(--chip-bg)", border: `0.5px solid ${colorGradeOpen ? "rgba(77,208,255,0.4)" : "var(--onyx-hairline-strong)"}`, borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: colorGradeOpen ? "#4dd0ff" : "var(--onyx-text-dim)", fontSize: 13, fontFamily: "inherit", display: "flex", alignItems: "center" }}
               >◑</button>
               {colorGradeOpen && colorGradePos && createPortal(
@@ -1779,7 +1781,7 @@ function SequencerPanelBase({
             <Div/>
             <button
               onClick={() => onCaptionsToggle?.()}
-              title="Toggle captions preview"
+              aria-label="Toggle captions preview" data-tip="editor.captions"
               style={{ background: captionsVisible ? "rgba(77,208,255,0.12)" : "var(--chip-bg)", border: `0.5px solid ${captionsVisible ? "rgba(77,208,255,0.4)" : "var(--onyx-hairline-strong)"}`, borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: captionsVisible ? "#4dd0ff" : "var(--onyx-text-faint)", fontSize: 11, fontWeight: 700, fontFamily: "inherit" }}
             >CC</button>
             <HelpTooltip topic="captions" />
@@ -1792,7 +1794,7 @@ function SequencerPanelBase({
             <Div/>
             <button
               onClick={() => onSafeZoneToggle?.()}
-              title="Toggle platform safe-zone overlay (approximate UI reference, not pixel-perfect)"
+              aria-label="Toggle platform safe-zone overlay" data-tip="editor.safeZone"
               style={{ background: safeZoneEnabled ? "rgba(255,80,80,0.12)" : "var(--chip-bg)", border: `0.5px solid ${safeZoneEnabled ? "rgba(255,80,80,0.4)" : "var(--onyx-hairline-strong)"}`, borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: safeZoneEnabled ? "#ff6b6b" : "var(--onyx-text-faint)", fontSize: 11, fontWeight: 700, fontFamily: "inherit" }}
             >Safe Zone</button>
             {safeZoneEnabled && (
@@ -2060,9 +2062,11 @@ function SequencerPanelBase({
 export default memo(SequencerPanelBase);
 
 // ─── micro icon components ────────────────────────────────────────────────────
-function TlBtn({ onClick, title, disabled, active, children }) {
+// `tip` (an id in data/tooltips.js) replaces the native title tooltip; the title text then
+// becomes the accessible name.
+function TlBtn({ onClick, title, tip, disabled, active, children }) {
   return (
-    <button onClick={onClick} title={title} disabled={disabled} style={{
+    <button onClick={onClick} title={tip ? undefined : title} aria-label={tip ? title : undefined} data-tip={tip} disabled={disabled} style={{
       width: 26, height: 26, borderRadius: 6, border: "none",
       background: active ? "rgba(77,208,255,0.15)" : "transparent",
       color: disabled ? "var(--onyx-text-faint)" : active ? "#4dd0ff" : "var(--onyx-text-dim)",
