@@ -3,6 +3,7 @@ import { supabase } from "../supabaseClient.js";
 import { isNative, openExternal } from "../capacitor.js";
 import { purchasesAllowed, storeSafeMessage } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
+import TipWrap from "../components/TipWrap.js";
 
 // No purchase wording in the native apps (src/utils/nativeApp.js).
 const AUTOPOST_LOCKED_TEXT = purchasesAllowed() ? "Auto-posting requires an upgrade." : "Auto-posting isn't available on your plan.";
@@ -622,9 +623,11 @@ export default function Publish() {
               <label style={{ fontSize: 12, color: "#94a3b8" }}>Describe your reel...</label>
               <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
                 <input style={{ ...inputS, marginTop: 0, flex: 1 }} value={aiPrompt} onChange={e => setAiPrompt(e.target.value)} placeholder="e.g. A product reveal for a new coffee brand targeting millennials" />
-                <button data-tip="publish.aiCaption" onClick={generateCaption} disabled={generatingCaption || !aiPrompt.trim()} style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: (generatingCaption || !aiPrompt.trim()) ? "var(--chip-bg-strong)" : "var(--btn-primary-grad)", color: "var(--btn-primary-text)", fontWeight: 700, fontSize: 13, cursor: (generatingCaption || !aiPrompt.trim()) ? "not-allowed" : "pointer", whiteSpace: "nowrap", flexShrink: 0 }}>
-                  {generatingCaption ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ width: 14, height: 14, border: "2px solid rgba(255,255,255,0.3)", borderTopColor: "#fff", borderRadius: "50%", display: "inline-block", animation: "spin 0.7s linear infinite" }} />Generating...</span> : "Generate Caption & Hashtags"}
-                </button>
+                <TipWrap tip="publish.aiCaption">
+                  <button onClick={generateCaption} disabled={generatingCaption || !aiPrompt.trim()} style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: (generatingCaption || !aiPrompt.trim()) ? "var(--chip-bg-strong)" : "var(--btn-primary-grad)", color: "var(--btn-primary-text)", fontWeight: 700, fontSize: 13, cursor: (generatingCaption || !aiPrompt.trim()) ? "not-allowed" : "pointer", whiteSpace: "nowrap", flexShrink: 0 }}>
+                    {generatingCaption ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ width: 14, height: 14, border: "2px solid rgba(255,255,255,0.3)", borderTopColor: "#fff", borderRadius: "50%", display: "inline-block", animation: "spin 0.7s linear infinite" }} />Generating...</span> : "Generate Caption & Hashtags"}
+                  </button>
+                </TipWrap>
               </div>
             </div>
             <div style={{ marginBottom: 14 }}>
@@ -662,9 +665,11 @@ export default function Publish() {
               <div style={{ marginBottom: 20 }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
                   <label style={{ fontSize: 12, color: "#94a3b8" }}>Per-platform variants</label>
-                  <button data-tip="publish.variants" onClick={generateVariants} disabled={generatingVariants || !caption.trim()} style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid var(--onyx-hairline-strong)", background: "transparent", color: (generatingVariants || !caption.trim()) ? "#475569" : "#7de0ff", fontWeight: 600, fontSize: 11, cursor: (generatingVariants || !caption.trim()) ? "not-allowed" : "pointer" }}>
-                    {generatingVariants ? "Optimizing..." : (Object.keys(variants).length ? "Regenerate for each platform" : "Optimize for each platform")}
-                  </button>
+                  <TipWrap tip="publish.variants">
+                    <button onClick={generateVariants} disabled={generatingVariants || !caption.trim()} style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid var(--onyx-hairline-strong)", background: "transparent", color: (generatingVariants || !caption.trim()) ? "#475569" : "#7de0ff", fontWeight: 600, fontSize: 11, cursor: (generatingVariants || !caption.trim()) ? "not-allowed" : "pointer" }}>
+                      {generatingVariants ? "Optimizing..." : (Object.keys(variants).length ? "Regenerate for each platform" : "Optimize for each platform")}
+                    </button>
+                  </TipWrap>
                 </div>
                 <div style={{ fontSize: 11, color: "#64748b", marginBottom: 10 }}>
                   By default every platform gets the caption/hashtags above unchanged. Generate distinct, platform-tuned versions here (hook-first opener, tone, hashtag count) — each is editable before you publish.
@@ -703,22 +708,23 @@ export default function Publish() {
             )}
             <div style={{ marginBottom: 20 }}>
               <label style={{ fontSize: 12, color: "#94a3b8" }}>Schedule time (leave blank to publish now)</label>
-              <input
-                key={scheduleInputKey}
-                type="datetime-local"
-                data-tip="publish.scheduleTime"
-                style={inputS}
-                value={scheduleAt}
-                onChange={e => setScheduleAt(e.target.value)}
-                onBlur={() => {
-                  // scheduleAt only ever updates via onChange once the picker
-                  // reports a complete, valid value -- so if it's still ""
-                  // here, whatever the user typed never became valid. Force a
-                  // fresh widget so it doesn't keep showing their half-typed
-                  // segments after they've moved on.
-                  if (!scheduleAt) setScheduleInputKey(k => k + 1);
-                }}
-              />
+              <TipWrap tip="publish.scheduleTime" wrapperStyle={{ display: "block", width: "100%" }}>
+                <input
+                  key={scheduleInputKey}
+                  type="datetime-local"
+                  style={inputS}
+                  value={scheduleAt}
+                  onChange={e => setScheduleAt(e.target.value)}
+                  onBlur={() => {
+                    // scheduleAt only ever updates via onChange once the picker
+                    // reports a complete, valid value -- so if it's still ""
+                    // here, whatever the user typed never became valid. Force a
+                    // fresh widget so it doesn't keep showing their half-typed
+                    // segments after they've moved on.
+                    if (!scheduleAt) setScheduleInputKey(k => k + 1);
+                  }}
+                />
+              </TipWrap>
             </div>
             {msg.text && (
               <div style={{ padding: "10px 14px", borderRadius: 8, marginBottom: 14, fontSize: 13, fontWeight: 600, background: msg.type === "success" ? "rgba(34,197,94,0.1)" : "rgba(239,68,68,0.1)", border: `1px solid ${msg.type === "success" ? "rgba(34,197,94,0.3)" : "rgba(239,68,68,0.3)"}`, color: msg.type === "success" ? "#4ade80" : "#f87171" }}>{msg.text}</div>
@@ -727,12 +733,16 @@ export default function Publish() {
               <div style={{ fontSize: 12, color: "#94a3b8", marginBottom: 14 }}>This video will be labeled AI-generated on TikTok.</div>
             )}
             <div style={{ display: "flex", gap: 10 }}>
-              <button data-tip="publish.now" onClick={handlePublishNow} disabled={!canSubmit} style={{ padding: "12px 24px", borderRadius: 8, border: "none", background: canSubmit ? "var(--btn-primary-grad)" : "var(--chip-bg-strong)", color: canSubmit ? "var(--btn-primary-text)" : "var(--onyx-text-faint)", fontWeight: 700, fontSize: 14, cursor: canSubmit ? "pointer" : "not-allowed" }}>
-                {submitting ? "Publishing..." : "Publish Now"}
-              </button>
-              <button data-tip="publish.schedule" onClick={handleSchedule} disabled={!canSubmit} style={{ padding: "12px 24px", borderRadius: 8, border: "1px solid var(--onyx-hairline-strong)", background: "var(--onyx-surface)", color: canSubmit ? "#94a3b8" : "#475569", fontWeight: 600, fontSize: 14, cursor: canSubmit ? "pointer" : "not-allowed" }}>
-                {submitting ? "Scheduling..." : "Schedule"}
-              </button>
+              <TipWrap tip="publish.now">
+                <button onClick={handlePublishNow} disabled={!canSubmit} style={{ padding: "12px 24px", borderRadius: 8, border: "none", background: canSubmit ? "var(--btn-primary-grad)" : "var(--chip-bg-strong)", color: canSubmit ? "var(--btn-primary-text)" : "var(--onyx-text-faint)", fontWeight: 700, fontSize: 14, cursor: canSubmit ? "pointer" : "not-allowed" }}>
+                  {submitting ? "Publishing..." : "Publish Now"}
+                </button>
+              </TipWrap>
+              <TipWrap tip="publish.schedule">
+                <button onClick={handleSchedule} disabled={!canSubmit} style={{ padding: "12px 24px", borderRadius: 8, border: "1px solid var(--onyx-hairline-strong)", background: "var(--onyx-surface)", color: canSubmit ? "#94a3b8" : "#475569", fontWeight: 600, fontSize: 14, cursor: canSubmit ? "pointer" : "not-allowed" }}>
+                  {submitting ? "Scheduling..." : "Schedule"}
+                </button>
+              </TipWrap>
             </div>
           </div>
         )}

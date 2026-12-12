@@ -52,6 +52,7 @@ import { ambassadorFeatures } from "../utils/ambassador.js";
 import { exportTrimEnd } from "../utils/clipTiming.js";
 import { defaultVideoModelFor } from "../utils/defaultVideoModel.js";
 import { sceneResolution } from "../utils/videoResolution.js";
+import TipWrap from "../components/TipWrap.js";
 
 // ── Error boundary ────────────────────────────────────────────────────────────
 class Safe extends React.Component {
@@ -340,18 +341,19 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
         style={{ display: "none" }}
         onChange={(e) => handleUploadPicked(e.target.files)}
       />
-      <button
-        data-tip="editor.upload"
-        onClick={() => uploadInputRef.current?.click()}
-        onDragOver={(e) => { e.preventDefault(); setUploadDragging(true); }}
-        onDragLeave={() => setUploadDragging(false)}
-        onDrop={(e) => { e.preventDefault(); setUploadDragging(false); handleUploadPicked(e.dataTransfer.files); }}
-        disabled={uploading}
-        className="btn-secondary"
-        style={{ padding: "5px 11px", fontWeight: 600, fontSize: 11.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 5, outline: uploadDragging ? "2px solid #4dd0ff" : "none", outlineOffset: 1 }}
-      >
-        {uploading ? "Uploading…" : "Upload"}
-      </button>
+      <TipWrap tip="editor.upload">
+        <button
+          onClick={() => uploadInputRef.current?.click()}
+          onDragOver={(e) => { e.preventDefault(); setUploadDragging(true); }}
+          onDragLeave={() => setUploadDragging(false)}
+          onDrop={(e) => { e.preventDefault(); setUploadDragging(false); handleUploadPicked(e.dataTransfer.files); }}
+          disabled={uploading}
+          className="btn-secondary"
+          style={{ padding: "5px 11px", fontWeight: 600, fontSize: 11.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 5, outline: uploadDragging ? "2px solid #4dd0ff" : "none", outlineOffset: 1 }}
+        >
+          {uploading ? "Uploading…" : "Upload"}
+        </button>
+      </TipWrap>
 
       <div style={{ flex: 1 }}/>
 

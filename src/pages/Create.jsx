@@ -25,6 +25,7 @@ import { DEFAULT_VOICE } from "../utils/defaultVoice.js";
 import { MOTION_REFERENCE_ENABLED } from "../utils/motionReference.js";
 import { useVideoModels, LONG_SCENE_SECONDS } from "../utils/videoModels.js";
 import { defaultVideoModelFor } from "../utils/defaultVideoModel.js";
+import TipWrap from "../components/TipWrap.js";
 
 const AUTOSAVE_KEY = "onyx_editor_autosave_v2";
 
@@ -974,7 +975,6 @@ export default function CreatePage() {
 
             <textarea
               value={script}
-              data-tip="create.script"
               onChange={(e) => setScript(e.target.value)}
               placeholder="Paste your script here, or click Dictate to speak it…"
               rows={isMobile ? 10 : 11}
@@ -1065,15 +1065,16 @@ export default function CreatePage() {
               </div>
             ) : null}
 
-            <button
-              onClick={handleGenerate}
-              data-tip="create.generate"
-              disabled={!canGenerate}
-              className="btn-teal"
-              style={{ width: "100%" }}
-            >
-              {loading ? "Generating..." : "Generate Reel"}
-            </button>
+            <TipWrap tip="create.generate" wrapperStyle={{ display: "block", width: "100%" }}>
+              <button
+                onClick={handleGenerate}
+                disabled={!canGenerate}
+                className="btn-teal"
+                style={{ width: "100%" }}
+              >
+                {loading ? "Generating..." : "Generate Reel"}
+              </button>
+            </TipWrap>
             </div>
           </div>
 

@@ -58,7 +58,6 @@ export const TIPS = {
   "create.writing.write": "We write the scene text for you from your idea.",
   "create.writing.verbatim": "Keep your script exactly as you wrote it. We only split it into scenes.",
   "create.sceneCount": "How many scenes the written script will have.",
-  "create.script": "Paste or type your script or idea here.",
   "create.generate": "Build your reel from this script and these settings.",
   "create.mode": "Standard Storyboard builds the reel from stock footage. AI Video generates the clips with an AI model; the price is shown before you pay.",
   "create.theme": "The visual style applied to the whole reel.",

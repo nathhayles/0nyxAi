@@ -33,12 +33,11 @@ test("tipWrapping: the tip is on exactly one element, never both", () => {
 const seq = fs.readFileSync(new URL("../src/components/SequencerPanel.jsx", import.meta.url), "utf8");
 const tlBtn = seq.slice(seq.indexOf("function TlBtn("), seq.indexOf("function Div()"));
 
-test("TlBtn uses tipWrapping, keeps the title as the button's aria-label, and wraps in an inline-flex span", () => {
-  assert.match(seq, /import \{[^}]*tipWrapping[^}]*\} from "\.\.\/utils\/tipLogic\.js"/);
-  assert.match(tlBtn, /tipWrapping\(\{ tip, disabled \}\)/);
+test("TlBtn delegates to the shared TipWrap, keeping the title as the button's aria-label", () => {
+  assert.match(seq, /import TipWrap from "\.\/TipWrap\.js"/);
+  assert.match(tlBtn, /<TipWrap tip=\{tip\}>/);
   assert.match(tlBtn, /aria-label=\{tip \? title : undefined\}/);
-  assert.match(tlBtn, /<span data-tip=\{w\.wrapperTip\}[^>]*display: "inline-flex"/);
-  assert.match(tlBtn, /pointerEvents: w\.buttonPointerEvents/);
+  assert.doesNotMatch(tlBtn, /tipWrapping\(/, "no second copy of the wrapping logic in TlBtn");
 });
 
 test("Redo is tipped like Undo: aria-label plus data-tip, and its copy exists and mentions the shortcut", () => {

@@ -25,7 +25,7 @@ import { voiceIsInVideo } from "../utils/lipSyncState.js";
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures, AMBASSADOR_RATIOS } from "../utils/ambassador.js";
 import { trimStartBy, trimEndBy } from "../utils/clipTiming.js";
-import { tipWrapping } from "../utils/tipLogic.js";
+import TipWrap from "./TipWrap.js";
 
 // ─── constants ────────────────────────────────────────────────────────────────
 const TRACK_H       = 48;   // px per track row
@@ -2066,24 +2066,22 @@ export default memo(SequencerPanelBase);
 // `tip` (an id in data/tooltips.js) replaces the native title tooltip; the title text then
 // becomes the accessible name.
 function TlBtn({ onClick, title, tip, disabled, active, children }) {
-  // A disabled button can swallow pointer events, so a tip on it would never show:
-  // the tip then sits on a wrapping span and the button ignores the pointer (see tipWrapping).
-  const w = tipWrapping({ tip, disabled });
-  const button = (
-    <button onClick={onClick} title={tip ? undefined : title} aria-label={tip ? title : undefined} data-tip={w.buttonTip} disabled={disabled} style={{
-      width: 26, height: 26, borderRadius: 6, border: "none",
-      background: active ? "rgba(77,208,255,0.15)" : "transparent",
-      color: disabled ? "var(--onyx-text-faint)" : active ? "#4dd0ff" : "var(--onyx-text-dim)",
-      cursor: disabled ? "default" : "pointer",
-      display: "flex", alignItems: "center", justifyContent: "center",
-      transition: "background 0.1s, color 0.1s",
-      flexShrink: 0,
-      pointerEvents: w.buttonPointerEvents,
-    }}>
-      {children}
-    </button>
+  // The tip goes through TipWrap so it still shows while the button is disabled.
+  return (
+    <TipWrap tip={tip}>
+      <button onClick={onClick} title={tip ? undefined : title} aria-label={tip ? title : undefined} disabled={disabled} style={{
+        width: 26, height: 26, borderRadius: 6, border: "none",
+        background: active ? "rgba(77,208,255,0.15)" : "transparent",
+        color: disabled ? "var(--onyx-text-faint)" : active ? "#4dd0ff" : "var(--onyx-text-dim)",
+        cursor: disabled ? "default" : "pointer",
+        display: "flex", alignItems: "center", justifyContent: "center",
+        transition: "background 0.1s, color 0.1s",
+        flexShrink: 0,
+      }}>
+        {children}
+      </button>
+    </TipWrap>
   );
-  return w.wrap ? <span data-tip={w.wrapperTip} style={{ display: "inline-flex", flexShrink: 0 }}>{button}</span> : button;
 }
 
 function Div() {
