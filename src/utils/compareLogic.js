@@ -80,8 +80,13 @@ export async function runOneModel(modelId, { prompt, fetchFn, getHeaders, onUpda
     });
     const submitData = await submitRes.json().catch(() => ({}));
     if (!submitData?.jobId) {
-      // Nothing was started, so nothing is kept: the server only keeps a charge for a job it created.
-      throw new Error(submitData?.error || (submitRes.status === 402 ? "Not enough credits" : "Could not start") );
+      // The server refused before creating a job (402, 4xx): nothing was charged. Anything else with no
+      // job id (network error, 5xx, an odd 200) is unknown, so it is left to be reported as uncertain.
+      const message = submitData?.error || (submitRes.status === 402 ? "Not enough credits" : "Could not start");
+      if (submitRes.status >= 400 && submitRes.status < 500) {
+        return set({ status: "failed", videoUrl: null, thumbnailUrl: null, error: message, notCharged: true });
+      }
+      throw new Error(message);
     }
     set({ status: "polling", videoUrl: null, thumbnailUrl: null, error: null, jobId: submitData.jobId });
     const deadline = now() + deadlineMs;
@@ -166,15 +171,17 @@ export async function runQuoteRequest({ gate, fetchFn, headers, prompt, selected
 
 // What the user ends up paying: only models that produced a clip (a failed job is refunded by the server).
 // ids are the models the run STARTED (never the live selection). A timed-out job is "pending"
-// (credits held); a failure without a refund notice is "uncertain". Neither is called refunded.
+// (credits held); a refusal with no job (4xx) is "notStarted"; any other failure without a refund notice
+// is "uncertain". None of these is called refunded.
 export function settledSummary(results, quote, runIds) {
   const ids = Array.isArray(runIds) ? [...runIds] : Object.keys(results);
   const kept = ids.filter((id) => results[id]?.status === "completed");
   const refunded = ids.filter((id) => results[id]?.status === "failed" && results[id]?.refunded);
   const pending = ids.filter((id) => results[id]?.status === "timeout");
-  const uncertain = ids.filter((id) => results[id]?.status === "failed" && !results[id]?.refunded);
+  const notStarted = ids.filter((id) => results[id]?.status === "failed" && results[id]?.notCharged && !results[id]?.refunded);
+  const uncertain = ids.filter((id) => results[id]?.status === "failed" && !results[id]?.refunded && !results[id]?.notCharged);
   const keptCredits = quote ? kept.reduce((s, id) => s + (quote.perModel[id] ?? 0), 0) : null;
-  return { ids, total: ids.length, kept, refunded, pending, uncertain, keptCredits };
+  return { ids, total: ids.length, kept, refunded, pending, notStarted, uncertain, keptCredits };
 }
 
 // The sentences shown after a run.
@@ -183,6 +190,7 @@ export function summaryLines(summary, label = (id) => id) {
   if (summary.keptCredits != null) lines.push(`Credits kept: ${summary.keptCredits}.`);
   if (summary.refunded.length) lines.push(`Refunded: ${summary.refunded.map(label).join(", ")}.`);
   if (summary.pending.length) lines.push(`${summary.pending.length} still running (credits are held until it finishes or is refunded).`);
+  if (summary.notStarted.length) lines.push(`${summary.notStarted.length} could not start (nothing was charged).`);
   if (summary.uncertain.length) lines.push(`${summary.uncertain.length} failed without a refund notice, check your credit history.`);
   return lines;
 }

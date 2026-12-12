@@ -431,3 +431,66 @@ test("compareLogic: the 'What the user ends up paying' comment sits directly abo
   assert.ok(i > -1);
   assert.match(src.slice(i, i + 400), /^\/\/ What the user ends up paying[^\n]*\n(\/\/[^\n]*\n)*export function settledSummary/);
 });
+
+// ── round 3: confirm box is gone after a run; "could not start" is told apart from "uncertain"; stay-on-page text ──
+test("ComparePage: after a completed run the quote is cleared (non-aborted path only), so a second charge needs a NEW price", () => {
+  const fn = page.slice(page.indexOf("async function handleConfirm"), page.indexOf("async function handleUseClip"));
+  const abortedAt = fn.indexOf("if (signal.aborted) return;");
+  const summaryAt = fn.indexOf("setSummary(settledSummary(final, confirmed, ids));");
+  const clearAt = fn.indexOf("setQuote(null);", summaryAt);
+  assert.ok(abortedAt > -1 && summaryAt > abortedAt, "summary only after the aborted check");
+  assert.ok(clearAt > summaryAt && clearAt < fn.indexOf("} finally {"), "setQuote(null) directly after setSummary, before finally");
+  // and with no quote, handleConfirm cannot charge again
+  assert.equal(quoteMatches(null, "a fox", ["a", "b"]), false);
+});
+
+test("runOneModel: no job id + HTTP 402 or another 4xx is failed with notCharged, never uncertain", async () => {
+  for (const status of [400, 402, 403, 409, 429]) {
+    const f = async () => json(status, { error: "Refused" });
+    const r = await runOneModel("m", opts(f));
+    assert.equal(r.status, "failed", String(status));
+    assert.equal(r.notCharged, true, String(status));
+    assert.equal(r.refunded, undefined);
+    assert.equal(r.error, "Refused");
+  }
+  const s = settledSummary({ m: await runOneModel("m", opts(async () => json(402, { error: "x" }))) }, null, ["m"]);
+  assert.deepEqual(s.notStarted, ["m"]);
+  assert.deepEqual(s.uncertain, []);
+});
+
+test("runOneModel: no job id with a network error, a 5xx, or a 200 without a job id stays uncertain (never notCharged)", async () => {
+  const cases = [
+    async () => { throw new Error("offline"); },
+    async () => json(500, { error: "boom" }),
+    async () => json(503, {}),
+    async () => json(200, {}),
+  ];
+  for (const f of cases) {
+    const r = await runOneModel("m", opts(f));
+    assert.equal(r.status, "failed");
+    assert.notEqual(r.notCharged, true);
+    const s = settledSummary({ m: r }, null, ["m"]);
+    assert.deepEqual(s.uncertain, ["m"]);
+    assert.deepEqual(s.notStarted, []);
+  }
+});
+
+test("a failure that HAS a job id is never notCharged, even with a 4xx on the submit", async () => {
+  const f = async (url) => (url === "/api/kling/generate" ? { ok: false, status: 409, json: async () => ({ jobId: "j1", error: "x" }) } : json(200, { status: "completed" }));
+  const r = await runOneModel("m", opts(f));
+  assert.notEqual(r.notCharged, true);
+});
+
+test("summaryLines: 'N could not start (nothing was charged).' is shown, and is not mixed up with the uncertain or refunded wording", () => {
+  const label = (x) => x;
+  const mix = settledSummary({ a: res("a", "failed", { notCharged: true, jobId: undefined }), b: res("b", "failed", { notCharged: true }), c: res("c", "failed"), d: res("d", "completed") }, null, ["a", "b", "c", "d"]);
+  const text = summaryLines(mix, label).join(" ");
+  assert.match(text, /2 could not start \(nothing was charged\)\./);
+  assert.match(text, /1 failed without a refund notice, check your credit history\./);
+  assert.doesNotMatch(summaryLines(settledSummary({ a: res("a", "failed", { notCharged: true }) }, null, ["a"]), label).join(" "), /refund notice|Refunded/);
+});
+
+test("ComparePage: the running text asks the user to stay and says what leaving does", () => {
+  assert.match(page, /Please stay on this page until it finishes\. Jobs already started keep running and are charged, but this page stops tracking them if you leave\./);
+  assert.doesNotMatch(page, /You can leave this page open/);
+});

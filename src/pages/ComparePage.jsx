@@ -177,7 +177,7 @@ export default function ComparePage() {
         </div>
       )}
 
-      {running && <div role="status" style={{ fontSize: 13, color: "var(--onyx-text-faint)", marginBottom: 12 }}>Generating… this can take a few minutes. You can leave this page open.</div>}
+      {running && <div role="status" style={{ fontSize: 13, color: "var(--onyx-text-faint)", marginBottom: 12 }}>Generating… this can take a few minutes. Please stay on this page until it finishes. Jobs already started keep running and are charged, but this page stops tracking them if you leave.</div>}
       {summary && (
         <div role="status" style={{ fontSize: 13, marginBottom: 16 }}>
           {summaryLines(summary, label).join(" ")}
