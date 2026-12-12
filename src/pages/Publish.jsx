@@ -3,6 +3,7 @@ import { supabase } from "../supabaseClient.js";
 import { isNative, openExternal } from "../capacitor.js";
 import { purchasesAllowed, storeSafeMessage } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
+import TipWrap from "../components/TipWrap.js";
 
 // No purchase wording in the native apps (src/utils/nativeApp.js).
 const AUTOPOST_LOCKED_TEXT = purchasesAllowed() ? "Auto-posting requires an upgrade." : "Auto-posting isn't available on your plan.";
@@ -421,7 +422,7 @@ export default function Publish() {
             <div style={{ fontSize: 11, fontWeight: 700, color: "#475569", textTransform: "uppercase", letterSpacing: "1px", marginBottom: 12 }}>Publishing as Brand</div>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
               {brands.map(b => (
-                <button key={b.id} onClick={() => setSelectedBrandId(b.id)} style={{ padding: "7px 16px", borderRadius: 20, fontSize: 13, fontWeight: 600, cursor: "pointer", border: selectedBrandId === b.id ? "1px solid #4dd0ff" : "1px solid var(--onyx-hairline-strong)", background: selectedBrandId === b.id ? "rgba(77,208,255,0.15)" : "var(--onyx-surface)", color: selectedBrandId === b.id ? "#7de0ff" : "#64748b" }}>
+                <button key={b.id} data-tip="publish.brand" onClick={() => setSelectedBrandId(b.id)} style={{ padding: "7px 16px", borderRadius: 20, fontSize: 13, fontWeight: 600, cursor: "pointer", border: selectedBrandId === b.id ? "1px solid #4dd0ff" : "1px solid var(--onyx-hairline-strong)", background: selectedBrandId === b.id ? "rgba(77,208,255,0.15)" : "var(--onyx-surface)", color: selectedBrandId === b.id ? "#7de0ff" : "#64748b" }}>
                   {b.brand_label || "Unnamed"}{b.is_default && <span style={{ marginLeft: 5, fontSize: 9, opacity: 0.6 }}>DEFAULT</span>}
                 </button>
               ))}
@@ -434,7 +435,7 @@ export default function Publish() {
           {PLATFORMS.map(p => {
             const selected = selectedPlatforms.includes(p.id);
             return (
-              <button key={p.id} onClick={() => togglePlatform(p.id)} style={{ padding: "8px 18px", borderRadius: 20, border: selected ? `2px solid ${p.color}` : "1px solid var(--onyx-hairline-strong)", background: selected ? `${p.color}22` : "var(--onyx-surface)", color: selected ? p.color : "#64748b", fontWeight: 600, fontSize: 13, cursor: "pointer" }}>
+              <button key={p.id} data-tip="publish.platform" onClick={() => togglePlatform(p.id)} style={{ padding: "8px 18px", borderRadius: 20, border: selected ? `2px solid ${p.color}` : "1px solid var(--onyx-hairline-strong)", background: selected ? `${p.color}22` : "var(--onyx-surface)", color: selected ? p.color : "#64748b", fontWeight: 600, fontSize: 13, cursor: "pointer" }}>
                 {p.icon} {p.label}{accounts[p.id] && <span style={{ marginLeft: 6, fontSize: 10, color: "#4ade80" }}>●</span>}
               </button>
             );
@@ -457,7 +458,7 @@ export default function Publish() {
                     }
                   </div>
                   {!connected && (canAutopost || purchasesAllowed()) && (
-                    <button onClick={() => connectPlatform(pid)} style={{ padding: "7px 16px", borderRadius: 8, border: "none", background: canAutopost ? (platform?.color || "var(--btn-primary-grad)") : "#4dd0ff", color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>
+                    <button data-tip="publish.connect" onClick={() => connectPlatform(pid)} style={{ padding: "7px 16px", borderRadius: 8, border: "none", background: canAutopost ? (platform?.color || "var(--btn-primary-grad)") : "#4dd0ff", color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>
                       {canAutopost ? `Connect ${platform?.label}` : "Upgrade to Connect"}
                     </button>
                   )}
@@ -622,18 +623,20 @@ export default function Publish() {
               <label style={{ fontSize: 12, color: "#94a3b8" }}>Describe your reel...</label>
               <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
                 <input style={{ ...inputS, marginTop: 0, flex: 1 }} value={aiPrompt} onChange={e => setAiPrompt(e.target.value)} placeholder="e.g. A product reveal for a new coffee brand targeting millennials" />
-                <button onClick={generateCaption} disabled={generatingCaption || !aiPrompt.trim()} style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: (generatingCaption || !aiPrompt.trim()) ? "var(--chip-bg-strong)" : "var(--btn-primary-grad)", color: "var(--btn-primary-text)", fontWeight: 700, fontSize: 13, cursor: (generatingCaption || !aiPrompt.trim()) ? "not-allowed" : "pointer", whiteSpace: "nowrap", flexShrink: 0 }}>
-                  {generatingCaption ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ width: 14, height: 14, border: "2px solid rgba(255,255,255,0.3)", borderTopColor: "#fff", borderRadius: "50%", display: "inline-block", animation: "spin 0.7s linear infinite" }} />Generating...</span> : "Generate Caption & Hashtags"}
-                </button>
+                <TipWrap tip="publish.aiCaption">
+                  <button onClick={generateCaption} disabled={generatingCaption || !aiPrompt.trim()} style={{ padding: "10px 16px", borderRadius: 8, border: "none", background: (generatingCaption || !aiPrompt.trim()) ? "var(--chip-bg-strong)" : "var(--btn-primary-grad)", color: "var(--btn-primary-text)", fontWeight: 700, fontSize: 13, cursor: (generatingCaption || !aiPrompt.trim()) ? "not-allowed" : "pointer", whiteSpace: "nowrap", flexShrink: 0 }}>
+                    {generatingCaption ? <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ width: 14, height: 14, border: "2px solid rgba(255,255,255,0.3)", borderTopColor: "#fff", borderRadius: "50%", display: "inline-block", animation: "spin 0.7s linear infinite" }} />Generating...</span> : "Generate Caption & Hashtags"}
+                  </button>
+                </TipWrap>
               </div>
             </div>
             <div style={{ marginBottom: 14 }}>
               <label style={{ fontSize: 12, color: "#94a3b8" }}>Caption</label>
-              <textarea style={{ ...inputS, minHeight: 80, resize: "vertical" }} value={caption} onChange={e => setCaption(e.target.value)} placeholder="Write a caption..." />
+              <textarea data-tip="publish.caption" style={{ ...inputS, minHeight: 80, resize: "vertical" }} value={caption} onChange={e => setCaption(e.target.value)} placeholder="Write a caption..." />
             </div>
             <div style={{ marginBottom: 14 }}>
               <label style={{ fontSize: 12, color: "#94a3b8" }}>Hashtags</label>
-              <input style={inputS} value={hashtags} onChange={e => setHashtags(e.target.value)} placeholder="#reels #viral #ai" />
+              <input data-tip="publish.hashtags" style={inputS} value={hashtags} onChange={e => setHashtags(e.target.value)} placeholder="#reels #viral #ai" />
               {(() => {
                 const count = hashtags.trim() ? hashtags.trim().split(/\s+/).length : 0;
                 const relevant = selectedPlatforms.filter(p => hashtagRules[p]);
@@ -662,9 +665,11 @@ export default function Publish() {
               <div style={{ marginBottom: 20 }}>
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
                   <label style={{ fontSize: 12, color: "#94a3b8" }}>Per-platform variants</label>
-                  <button onClick={generateVariants} disabled={generatingVariants || !caption.trim()} style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid var(--onyx-hairline-strong)", background: "transparent", color: (generatingVariants || !caption.trim()) ? "#475569" : "#7de0ff", fontWeight: 600, fontSize: 11, cursor: (generatingVariants || !caption.trim()) ? "not-allowed" : "pointer" }}>
-                    {generatingVariants ? "Optimizing..." : (Object.keys(variants).length ? "Regenerate for each platform" : "Optimize for each platform")}
-                  </button>
+                  <TipWrap tip="publish.variants">
+                    <button onClick={generateVariants} disabled={generatingVariants || !caption.trim()} style={{ padding: "6px 12px", borderRadius: 6, border: "1px solid var(--onyx-hairline-strong)", background: "transparent", color: (generatingVariants || !caption.trim()) ? "#475569" : "#7de0ff", fontWeight: 600, fontSize: 11, cursor: (generatingVariants || !caption.trim()) ? "not-allowed" : "pointer" }}>
+                      {generatingVariants ? "Optimizing..." : (Object.keys(variants).length ? "Regenerate for each platform" : "Optimize for each platform")}
+                    </button>
+                  </TipWrap>
                 </div>
                 <div style={{ fontSize: 11, color: "#64748b", marginBottom: 10 }}>
                   By default every platform gets the caption/hashtags above unchanged. Generate distinct, platform-tuned versions here (hook-first opener, tone, hashtag count) — each is editable before you publish.
@@ -706,6 +711,7 @@ export default function Publish() {
               <input
                 key={scheduleInputKey}
                 type="datetime-local"
+                data-tip="publish.scheduleTime"
                 style={inputS}
                 value={scheduleAt}
                 onChange={e => setScheduleAt(e.target.value)}
@@ -726,12 +732,16 @@ export default function Publish() {
               <div style={{ fontSize: 12, color: "#94a3b8", marginBottom: 14 }}>This video will be labeled AI-generated on TikTok.</div>
             )}
             <div style={{ display: "flex", gap: 10 }}>
-              <button onClick={handlePublishNow} disabled={!canSubmit} style={{ padding: "12px 24px", borderRadius: 8, border: "none", background: canSubmit ? "var(--btn-primary-grad)" : "var(--chip-bg-strong)", color: canSubmit ? "var(--btn-primary-text)" : "var(--onyx-text-faint)", fontWeight: 700, fontSize: 14, cursor: canSubmit ? "pointer" : "not-allowed" }}>
-                {submitting ? "Publishing..." : "Publish Now"}
-              </button>
-              <button onClick={handleSchedule} disabled={!canSubmit} style={{ padding: "12px 24px", borderRadius: 8, border: "1px solid var(--onyx-hairline-strong)", background: "var(--onyx-surface)", color: canSubmit ? "#94a3b8" : "#475569", fontWeight: 600, fontSize: 14, cursor: canSubmit ? "pointer" : "not-allowed" }}>
-                {submitting ? "Scheduling..." : "Schedule"}
-              </button>
+              <TipWrap tip="publish.now">
+                <button onClick={handlePublishNow} disabled={!canSubmit} style={{ padding: "12px 24px", borderRadius: 8, border: "none", background: canSubmit ? "var(--btn-primary-grad)" : "var(--chip-bg-strong)", color: canSubmit ? "var(--btn-primary-text)" : "var(--onyx-text-faint)", fontWeight: 700, fontSize: 14, cursor: canSubmit ? "pointer" : "not-allowed" }}>
+                  {submitting ? "Publishing..." : "Publish Now"}
+                </button>
+              </TipWrap>
+              <TipWrap tip="publish.schedule">
+                <button onClick={handleSchedule} disabled={!canSubmit} style={{ padding: "12px 24px", borderRadius: 8, border: "1px solid var(--onyx-hairline-strong)", background: "var(--onyx-surface)", color: canSubmit ? "#94a3b8" : "#475569", fontWeight: 600, fontSize: 14, cursor: canSubmit ? "pointer" : "not-allowed" }}>
+                  {submitting ? "Scheduling..." : "Schedule"}
+                </button>
+              </TipWrap>
             </div>
           </div>
         )}

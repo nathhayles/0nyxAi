@@ -7,6 +7,7 @@ import AmbassadorFeatureGate from "./components/AmbassadorFeatureGate.jsx";
 
 import LandingPage from "./pages/LandingPage";
 import ProtectedRoute from "./components/ProtectedRoute";
+import TipLayer from "./components/TipLayer.jsx";
 
 import { getAuthHeaders } from "./utils/auth";
 import { listenForDeepLinks, isNative } from "./capacitor.js";
@@ -326,6 +327,7 @@ export default function App() {
       {!hideNavbar && location.pathname !== "/" && <Navbar session={session} />}
       {!isEditor && location.pathname !== "/" && <MobileBanner />}
 
+      <TipLayer />
       <Suspense fallback={null}>
       <main>
       <Routes>
