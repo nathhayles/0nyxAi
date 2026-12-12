@@ -708,23 +708,22 @@ export default function Publish() {
             )}
             <div style={{ marginBottom: 20 }}>
               <label style={{ fontSize: 12, color: "#94a3b8" }}>Schedule time (leave blank to publish now)</label>
-              <TipWrap tip="publish.scheduleTime" wrapperStyle={{ display: "block", width: "100%" }}>
-                <input
-                  key={scheduleInputKey}
-                  type="datetime-local"
-                  style={inputS}
-                  value={scheduleAt}
-                  onChange={e => setScheduleAt(e.target.value)}
-                  onBlur={() => {
-                    // scheduleAt only ever updates via onChange once the picker
-                    // reports a complete, valid value -- so if it's still ""
-                    // here, whatever the user typed never became valid. Force a
-                    // fresh widget so it doesn't keep showing their half-typed
-                    // segments after they've moved on.
-                    if (!scheduleAt) setScheduleInputKey(k => k + 1);
-                  }}
-                />
-              </TipWrap>
+              <input
+                key={scheduleInputKey}
+                type="datetime-local"
+                data-tip="publish.scheduleTime"
+                style={inputS}
+                value={scheduleAt}
+                onChange={e => setScheduleAt(e.target.value)}
+                onBlur={() => {
+                  // scheduleAt only ever updates via onChange once the picker
+                  // reports a complete, valid value -- so if it's still ""
+                  // here, whatever the user typed never became valid. Force a
+                  // fresh widget so it doesn't keep showing their half-typed
+                  // segments after they've moved on.
+                  if (!scheduleAt) setScheduleInputKey(k => k + 1);
+                }}
+              />
             </div>
             {msg.text && (
               <div style={{ padding: "10px 14px", borderRadius: 8, marginBottom: 14, fontSize: 13, fontWeight: 600, background: msg.type === "success" ? "rgba(34,197,94,0.1)" : "rgba(239,68,68,0.1)", border: `1px solid ${msg.type === "success" ? "rgba(34,197,94,0.3)" : "rgba(239,68,68,0.3)"}`, color: msg.type === "success" ? "#4ade80" : "#f87171" }}>{msg.text}</div>

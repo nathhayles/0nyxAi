@@ -109,13 +109,51 @@ test("guard: the controls that can be disabled use TipWrap", () => {
   const expect = [
     ["pages/Create.jsx", ["create.generate"]],
     ["pages/EditorV2.jsx", ["editor.upload"]],
-    ["pages/Publish.jsx", ["publish.aiCaption", "publish.variants", "publish.scheduleTime", "publish.now", "publish.schedule"]],
+    ["pages/Publish.jsx", ["publish.aiCaption", "publish.variants", "publish.now", "publish.schedule"]],
   ];
   for (const [file, ids] of expect) {
     const src = read(file);
     for (const id of ids) assert.match(src, new RegExp(`<TipWrap tip="${id.replace(".", "\\.")}"`), `${file}: ${id}`);
   }
   assert.match(read("components/SequencerPanel.jsx"), /<TipWrap tip=\{tip\}>/);
+});
+
+// A TipWrap only makes sense around something that can be disabled. Wrapping a control that never
+// is (like the schedule time input, whose remount-on-blur trick is delicate) adds a layer for nothing.
+function openingEnd(src, s) {
+  let depth = 0, q = null, e = s;
+  for (; e < src.length; e++) {
+    const c = src[e];
+    if (q) { if (c === q && src[e - 1] !== "\\") q = null; continue; }
+    if (depth > 0 && c === "/" && src[e + 1] === "/") { e = src.indexOf("\n", e); continue; }
+    if (depth > 0 && c === "/" && src[e + 1] === "*") { e = src.indexOf("*/", e + 2) + 1; continue; }
+    if (depth > 0 && (c === '"' || c === "'" || c === "`")) { q = c; continue; }
+    if (c === "{") depth++; else if (c === "}") depth--;
+    else if (c === '"' && depth === 0) e = src.indexOf('"', e + 1);
+    else if (c === ">" && depth === 0) break;
+  }
+  return e;
+}
+test("guard: every TipWrap wraps a control that has a disabled attribute", () => {
+  const offenders = [];
+  for (const f of files) {
+    const src = fs.readFileSync(f, "utf8");
+    for (const m of src.matchAll(/<TipWrap\b/g)) {
+      let c = openingEnd(src, m.index) + 1;
+      while (src[c] !== "<") c++;
+      const child = src.slice(c, openingEnd(src, c) + 1);
+      if (!/\bdisabled\b/.test(child)) offenders.push(`${path.relative(".", f)}:${src.slice(0, m.index).split("\n").length}`);
+    }
+  }
+  assert.deepEqual(offenders, []);
+});
+
+test("the schedule time input keeps its tip directly on the element and is never wrapped", () => {
+  const publish = fs.readFileSync(path.join(SRC, "pages/Publish.jsx"), "utf8");
+  assert.doesNotMatch(publish, /<TipWrap tip="publish\.scheduleTime"/);
+  const i = publish.indexOf('data-tip="publish.scheduleTime"');
+  assert.ok(i > 0, "the tip is still on the input");
+  assert.match(publish.slice(Math.max(0, i - 200), i), /<input\s[^]*$/, "directly on the <input>");
 });
 
 test("the Create script box has no tip (its placeholder already explains it) and no orphaned copy", () => {
