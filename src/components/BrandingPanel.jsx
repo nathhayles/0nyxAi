@@ -90,7 +90,7 @@ const DEFAULT_BRAND = {
   default_music_url: "", default_music_name: "",
   default_avatar_id: "", avatar_position: "bottom-right", avatar_quality: "standard",
   caption_font: "sans-serif", caption_size: 20, caption_color: "#ffffff",
-  caption_bg_color: "rgba(0,0,0,0.6)", caption_highlight_color: "#ffe566", caption_position: "bottom",
+  caption_bg_color: "rgba(0,0,0,0.6)", caption_highlight_color: "#ffe566", caption_position: "",
   logo_palette: [],
 };
 
@@ -121,7 +121,7 @@ function rowToState(b) {
     caption_color:          b.caption_color || "#ffffff",
     caption_bg_color:       b.caption_bg_color || "rgba(0,0,0,0.6)",
     caption_highlight_color: b.caption_highlight_color || "#ffe566",
-    caption_position:       b.caption_position || "bottom",
+    caption_position:       b.caption_position || "",
     logo_palette:           Array.isArray(b.logo_palette) ? b.logo_palette : [],
   };
 }
@@ -787,10 +787,15 @@ export default function BrandingPanel({ onApply }) {
                             color: brand.caption_position === p ? "var(--btn-primary-text)" : "var(--onyx-text-dim)" }}>{p}</button>
                       ))}
                     </div>
+                    {!brand.caption_position && (
+                      <div style={{ fontSize: 11, color: "var(--onyx-text-faint)", marginTop: 6 }}>
+                        Not set: middle on 9:16, bottom on other ratios. On 9:16, Top and Bottom keep clear of the Reels buttons.
+                      </div>
+                    )}
                   </div>
                   {/* Caption preview */}
                   <div style={{ height: 80, borderRadius: 8, overflow: "hidden", background: brand.bg_color || "#111", position: "relative",
-                    display: "flex", alignItems: brand.caption_position === "top" ? "flex-start" : brand.caption_position === "middle" ? "center" : "flex-end",
+                    display: "flex", alignItems: brand.caption_position === "top" ? "flex-start" : (brand.caption_position === "bottom" ? "flex-end" : "center"),
                     justifyContent: "center", padding: 8, border: "0.5px solid var(--onyx-hairline)" }}>
                     <div style={{ position: "absolute", inset: 0, background: brand.overlay_color }} />
                     <span style={{ position: "relative", fontFamily: brand.caption_font,
