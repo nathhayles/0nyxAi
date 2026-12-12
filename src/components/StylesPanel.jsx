@@ -347,7 +347,7 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
     color: _s.caption_color || _b.caption_color || "#ffffff",
     bgColor: _s.caption_bg_color || _b.caption_bg_color || "rgba(0,0,0,0.8)",
     highlightColor: _s.caption_highlight_color || _b.caption_highlight_color || "#ffe566",
-    position: _s.caption_position || _b.caption_position || "bottom",
+    position: _s.caption_position || _b.caption_position || "",
     fontSize: Number(_s.caption_size || _b.caption_size || 18),
     font: _s.caption_font || _b.caption_font || "sans-serif",
     transparentBg: (_s.caption_bg_color || _b.caption_bg_color || "") === "transparent",
@@ -444,7 +444,8 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
         ...s,
         caption_color: customCaption.color,
         caption_bg_color: customCaption.transparentBg ? "transparent" : customCaption.bgColor,
-        caption_position: customCaption.position,
+        // Only stamp a position the user actually picked; unset keeps the ratio default (middle on 9:16).
+        ...(customCaption.position ? { caption_position: customCaption.position } : {}),
         caption_size: customCaption.fontSize,
         caption_font: customCaption.font,
         caption_highlight_color: customCaption.highlightColor,

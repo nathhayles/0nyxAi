@@ -38,7 +38,7 @@ import Toast from "../components/Toast.jsx";
 import { useToast } from "../state/useToast.jsx";
 import { bucketFilesByAssetType } from "../utils/mediaType.js";
 import SafeZoneOverlay from "../components/SafeZoneOverlay.jsx";
-import { PLATFORM_SAFE_ZONES } from "../data/platformSafeZones.js";
+import { resolveCaptionPosition, captionPreviewPosition, captionPreviewMaxWidth, captionPreviewBoxSizing } from "../utils/captionPlacement.js";
 import DesktopOnlyGate from "../components/DesktopOnlyGate.jsx";
 import { stripNarrationTags } from "../utils/narrationTags.js";
 import { TALKING_PRESENTER, PRESENTER_CAPABILITIES, presenterSceneBody } from "../utils/talkingPresenter.js";
@@ -1258,21 +1258,11 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
             const userBg    = captionScene.caption_bg_color || brand?.caption_bg_color || null;
             const cFont  = captionScene.caption_font || brand?.caption_font || "sans-serif";
             const cSize  = Number(captionScene.caption_size || brand?.caption_size || (ratio === "9:16" ? 18 : 15));
-            const cPos   = captionScene.caption_position || brand?.caption_position || "bottom";
-            // Inset by the active safe-zone's top/bottom margin so captions
-            // land inside the guide box instead of at the literal frame edge
-            // -- same 9:16-only gating as the overlay itself (see the
-            // SafeZoneOverlay render site above), since that's the only
-            // orientation the safe-zone data is actually meaningful for.
-            // Confirmed live 2026-08-29: a "bottom" caption sat flush against
-            // the physical bottom edge, squarely inside e.g. Instagram Reels'
-            // published 21.9% bottom unsafe band.
-            const safeZone = (safeZonePlatform && ratio === "9:16") ? PLATFORM_SAFE_ZONES[safeZonePlatform] : null;
-            const posStyle = cPos === "top"
-              ? { top: safeZone ? `${safeZone.top}%` : 0 }
-              : (cPos === "middle" || cPos === "center")
-              ? { top: "50%", transform: "translateY(-50%)" }
-              : { bottom: safeZone ? `${safeZone.bottom}%` : 0 };
+            // Default (nothing set): middle on 9:16, bottom elsewhere. On 9:16 the caption always sits
+            // inside the Reels safe margins (11.5% top / 21.9% bottom), with the Safe Zone overlay on or
+            // off, exactly like the export (utils/captionPlacement.js mirrors the backend).
+            const cPos   = resolveCaptionPosition(captionScene.caption_position || brand?.caption_position, ratio);
+            const posStyle = captionPreviewPosition(cPos, ratio);
 
             // Visual defaults approximating each burnCaptions() branch in render.js —
             // not pixel-perfect, just enough that each style reads as distinct in the editor.
@@ -1324,7 +1314,8 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
 
             const textStyle = {
               display: "inline-block",
-              maxWidth: "92%",
+              maxWidth: captionPreviewMaxWidth(ratio),
+              boxSizing: captionPreviewBoxSizing(ratio),
               textAlign: "center",
               fontWeight: sd.weight,
               fontSize: cSize * (sd.fontScale || 1) * captionScale,
@@ -1745,7 +1736,8 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
       caption_bg_color:  scene.caption_bg_color || brand?.caption_bg_color || "rgba(0,0,0,0.82)",
       caption_font:      scene.caption_font || brand?.caption_font || "sans-serif",
       caption_size:      scene.caption_size || brand?.caption_size || 16,
-      caption_position:  scene.caption_position || brand?.caption_position || "bottom",
+      // No "bottom" fallback: with none set the backend applies the ratio default (middle on 9:16).
+      caption_position:  scene.caption_position || brand?.caption_position || undefined,
       transitionToNext:  scene.transitionToNext || "cut",
       transitionDuration: scene.transitionDuration || null,
       transitionDirection: scene.transitionDirection || null,
