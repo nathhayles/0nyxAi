@@ -61,8 +61,11 @@ export async function fetchCompareQuote(fetchFn, headers, prompt, modelIds) {
 
 // One model: submit, then poll until completed / failed / deadline. Never throws;
 // the outcome is reported through onUpdate(modelId, result) and the return value.
-export async function runOneModel(modelId, { prompt, fetchFn, getHeaders, onUpdate, sleep, pollMs = POLL_INTERVAL_MS, deadlineMs = POLL_DEADLINE_MS, now = Date.now }) {
+export async function runOneModel(modelId, { prompt, fetchFn, getHeaders, onUpdate, sleep, signal, pollMs = POLL_INTERVAL_MS, deadlineMs = POLL_DEADLINE_MS, now = Date.now }) {
   const set = (r) => { onUpdate?.(modelId, r); return r; };
+  // The page was left: stop quietly. Nothing is reported to a screen that is gone.
+  const aborted = () => ({ status: "aborted", videoUrl: null, thumbnailUrl: null, error: null });
+  if (signal?.aborted) return aborted();
   set({ status: "submitting", videoUrl: null, thumbnailUrl: null, error: null });
   try {
     const h = { ...(await getHeaders()), "Content-Type": "application/json" };
@@ -84,16 +87,21 @@ export async function runOneModel(modelId, { prompt, fetchFn, getHeaders, onUpda
     const deadline = now() + deadlineMs;
     while (now() < deadline) {
       await sleep(pollMs);
+      if (signal?.aborted) return aborted();
       let poll;
       try {
         const ph = await getHeaders();
-        poll = await (await fetchFn(`/api/kling/status/${submitData.jobId}`, { headers: ph })).json();
-      } catch { continue; }
-      if (poll.status === "completed") {
-        if (!poll.videoUrl) throw new Error("Completed but no video URL returned");
+        poll = await (await fetchFn(`/api/kling/status/${submitData.jobId}`, { headers: ph, signal })).json();
+      } catch { if (signal?.aborted) return aborted(); continue; }
+      if (signal?.aborted) return aborted();
+      // A null, string or array body is a transient problem, not an answer: keep polling.
+      if (!poll || typeof poll !== "object" || Array.isArray(poll)) continue;
+      if (poll?.status === "completed") {
+        // Not refunded and not delivered: say so honestly instead of implying either.
+        if (!poll.videoUrl) return set({ status: "failed", videoUrl: null, thumbnailUrl: null, error: "Completed but no video URL returned", jobId: submitData.jobId });
         return set({ status: "completed", videoUrl: poll.videoUrl, thumbnailUrl: poll.thumbnailUrl || null, error: null, jobId: submitData.jobId });
       }
-      if (poll.status === "failed") {
+      if (poll?.status === "failed") {
         return set({ status: "failed", videoUrl: null, thumbnailUrl: null, error: poll.error || "Generation failed", jobId: submitData.jobId, refunded: true });
       }
     }
@@ -109,7 +117,6 @@ export async function runCompare(modelIds, opts) {
   return Object.fromEntries(entries);
 }
 
-// What the user ends up paying: only models that produced a clip (a failed job is refunded by the server).
 // ── a price must describe exactly what is on screen ──────────────────────────
 // Same ids, ignoring order; a repeated id is a different selection.
 function sameIds(a, b) {
@@ -157,12 +164,33 @@ export async function runQuoteRequest({ gate, fetchFn, headers, prompt, selected
   return { applied: true, quote };
 }
 
-export function settledSummary(results, quote) {
-  const ids = Object.keys(results);
+// What the user ends up paying: only models that produced a clip (a failed job is refunded by the server).
+// ids are the models the run STARTED (never the live selection). A timed-out job is "pending"
+// (credits held); a failure without a refund notice is "uncertain". Neither is called refunded.
+export function settledSummary(results, quote, runIds) {
+  const ids = Array.isArray(runIds) ? [...runIds] : Object.keys(results);
   const kept = ids.filter((id) => results[id]?.status === "completed");
   const refunded = ids.filter((id) => results[id]?.status === "failed" && results[id]?.refunded);
+  const pending = ids.filter((id) => results[id]?.status === "timeout");
+  const uncertain = ids.filter((id) => results[id]?.status === "failed" && !results[id]?.refunded);
   const keptCredits = quote ? kept.reduce((s, id) => s + (quote.perModel[id] ?? 0), 0) : null;
-  return { kept, refunded, keptCredits };
+  return { ids, total: ids.length, kept, refunded, pending, uncertain, keptCredits };
+}
+
+// The sentences shown after a run.
+export function summaryLines(summary, label = (id) => id) {
+  const lines = [`${summary.kept.length} of ${summary.total} clips ready.`];
+  if (summary.keptCredits != null) lines.push(`Credits kept: ${summary.keptCredits}.`);
+  if (summary.refunded.length) lines.push(`Refunded: ${summary.refunded.map(label).join(", ")}.`);
+  if (summary.pending.length) lines.push(`${summary.pending.length} still running (credits are held until it finishes or is refunded).`);
+  if (summary.uncertain.length) lines.push(`${summary.uncertain.length} failed without a refund notice, check your credit history.`);
+  return lines;
+}
+
+// One run at a time: tryStart() is true once, synchronously, until end(). A double-click cannot start two.
+export function createRunGuard() {
+  let active = false;
+  return { tryStart: () => { if (active) return false; active = true; return true; }, end: () => { active = false; } };
 }
 
 // "Use this clip": a one-scene reel in the same scene shape /api/video-to-reel makes.

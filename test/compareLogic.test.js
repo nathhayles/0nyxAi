@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   MAX_COMPARE_MODELS, toggleSelection, initialSelection, compareModelsFrom, fetchCompareQuote,
   runCompare, runOneModel, settledSummary, buildReelFromClip,
-  quoteMatches, createQuoteGate, runQuoteRequest,
+  quoteMatches, createQuoteGate, runQuoteRequest, createRunGuard, summaryLines,
 } from "../src/utils/compareLogic.js";
 import fs from "node:fs";
 
@@ -261,7 +261,7 @@ test("ComparePage: the quote request goes through the gate, and a change to the 
 test("ComparePage: the confirm box and handleConfirm only proceed for a quote that matches the current prompt and models", () => {
   assert.match(page, /const quoteOk = quoteMatches\(quote, prompt, selected\)/);
   assert.match(page, /\{quoteOk && \(/);
-  const confirm = page.slice(page.indexOf("async function handleConfirm"), page.indexOf("async function useClip"));
+  const confirm = page.slice(page.indexOf("async function handleConfirm"), page.indexOf("async function handleUseClip"));
   assert.match(confirm, /if \(!quoteMatches\(quote, prompt, selected\)\)/);
   assert.match(confirm, /setQuote\(null\)/);
   assert.match(page, /get the price again/i);
@@ -276,4 +276,158 @@ test("ComparePage: the prompt and the model checkboxes are locked while a price 
 test("ComparePage: asking for a new price clears the old 'get the price again' notice", () => {
   const handle = page.slice(page.indexOf("async function handleQuote"), page.indexOf("async function handleConfirm"));
   assert.match(handle, /setClipError\(""\)/);
+});
+
+// ── batch: double-click guard, run-owned summary, honest money wording, safe polling, unmount ──
+const res = (id, status, extra = {}) => ({ status, videoUrl: null, thumbnailUrl: null, error: null, jobId: `job-${id}`, ...extra });
+
+test("createRunGuard: a second start while one run is active is refused, and it can start again after end()", () => {
+  const g = createRunGuard();
+  assert.equal(g.tryStart(), true);
+  assert.equal(g.tryStart(), false);       // a double-click in the same tick
+  assert.equal(g.tryStart(), false);
+  g.end();
+  assert.equal(g.tryStart(), true);
+});
+
+test("a double-click starts exactly one run (guard + runCompare): each model is submitted once", async () => {
+  const { fetchFn, calls } = fakeServer({ a: { poll: { status: "completed", videoUrl: "a.mp4" } }, b: { poll: { status: "completed", videoUrl: "b.mp4" } } });
+  const g = createRunGuard();
+  const click = async () => { if (!g.tryStart()) return null; try { return await runCompare(["a", "b"], opts(fetchFn)); } finally { g.end(); } };
+  const [r1, r2] = await Promise.all([click(), click()]);
+  assert.ok((r1 === null) !== (r2 === null));
+  assert.equal(calls.filter((u) => u === "/api/kling/generate").length, 2);
+});
+
+test("settledSummary: the count comes from the ids the run started, not from anything on screen", () => {
+  const results = { a: res("a", "completed"), b: res("b", "failed", { refunded: true }) };
+  const s = settledSummary(results, { perModel: { a: 10, b: 12, c: 99 }, total: 121 }, ["a", "b"]);
+  assert.equal(s.total, 2);
+  assert.deepEqual(s.ids, ["a", "b"]);
+  assert.deepEqual(s.kept, ["a"]);
+  assert.equal(s.keptCredits, 10);
+  // with no explicit ids it falls back to what the run returned
+  assert.equal(settledSummary(results, null).total, 2);
+});
+
+test("settledSummary: a timeout is pending; a failure WITHOUT refunded is uncertain; refunded stays refunded", () => {
+  const results = {
+    a: res("a", "completed"),
+    b: res("b", "timeout"),
+    c: res("c", "failed"),                       // no refunded flag
+    d: res("d", "failed", { refunded: true }),
+  };
+  const s = settledSummary(results, null, ["a", "b", "c", "d"]);
+  assert.deepEqual(s.pending, ["b"]);
+  assert.deepEqual(s.uncertain, ["c"]);
+  assert.deepEqual(s.refunded, ["d"]);
+  assert.deepEqual(s.kept, ["a"]);
+  assert.equal(s.total, 4);
+});
+
+test("summaryLines: says 'still running (credits are held...)' and 'failed without a refund notice, check your credit history', and never calls those refunded", () => {
+  const label = (id) => id.toUpperCase();
+  const s = settledSummary({ a: res("a", "completed"), b: res("b", "timeout"), c: res("c", "failed"), d: res("d", "timeout") }, { perModel: { a: 10, b: 1, c: 1, d: 1 }, total: 13 }, ["a", "b", "c", "d"]);
+  const text = summaryLines(s, label).join(" ");
+  assert.match(text, /1 of 4 clips ready/);
+  assert.match(text, /2 still running \(credits are held until it finishes or is refunded\)/);
+  assert.match(text, /1 failed without a refund notice, check your credit history/);
+  assert.doesNotMatch(text, /refunded:/i);      // nothing here was refunded
+  const r = summaryLines(settledSummary({ a: res("a", "failed", { refunded: true }) }, null, ["a"]), label).join(" ");
+  assert.match(r, /Refunded: A/);
+  assert.doesNotMatch(r, /still running|without a refund notice/);
+});
+
+test("runOneModel: a null, string or array poll body is a transient problem and polling continues", async () => {
+  for (const bad of [null, "oops", [], 7]) {
+    let polls = 0;
+    const f = async (url) => {
+      if (url === "/api/kling/generate") return json(200, { jobId: "j" });
+      polls += 1;
+      return json(200, polls === 1 ? bad : { status: "completed", videoUrl: "v.mp4" });
+    };
+    const r = await runOneModel("m", opts(f));
+    assert.equal(r.status, "completed", `bad body ${JSON.stringify(bad)}`);
+    assert.equal(polls, 2);
+  }
+});
+
+test("runOneModel: 'completed' with no video URL is a failed result WITHOUT a refunded flag, keeping the job id", async () => {
+  const f = async (url) => (url === "/api/kling/generate" ? json(200, { jobId: "j9" }) : json(200, { status: "completed" }));
+  const r = await runOneModel("m", opts(f));
+  assert.equal(r.status, "failed");
+  assert.equal(r.refunded, undefined);
+  assert.equal(r.jobId, "j9");
+  assert.match(r.error, /no video URL/);
+  assert.deepEqual(settledSummary({ m: r }, null, ["m"]).uncertain, ["m"]);
+});
+
+test("runOneModel: an already-aborted signal never submits (nothing is charged)", async () => {
+  const ac = new AbortController(); ac.abort();
+  const { fetchFn, calls } = fakeServer({ a: { poll: { status: "completed", videoUrl: "a.mp4" } } });
+  const r = await runOneModel("a", opts(fetchFn, { signal: ac.signal }));
+  assert.equal(calls.length, 0);
+  assert.equal(r.status, "aborted");
+});
+
+test("runOneModel: aborting mid-run stops polling at once and reports nothing further", async () => {
+  const ac = new AbortController();
+  let polls = 0; const updates = [];
+  const f = async (url) => {
+    if (url === "/api/kling/generate") return json(200, { jobId: "j" });
+    polls += 1;
+    if (polls === 2) ac.abort();                 // the page unmounts during the second poll
+    return json(200, { status: "pending" });
+  };
+  const r = await runOneModel("m", opts(f, { signal: ac.signal, deadlineMs: 1e12, onUpdate: (id, x) => updates.push(x.status) }));
+  assert.equal(r.status, "aborted");
+  assert.equal(polls, 2);                        // no third call
+  assert.ok(!updates.includes("aborted"), "an unmounted page is not told anything");
+});
+
+test("runCompare passes the signal to every model: abort stops them all", async () => {
+  const ac = new AbortController();
+  let polls = 0;
+  const f = async (url) => { if (url === "/api/kling/generate") return json(200, { jobId: "j" }); polls += 1; if (polls === 3) ac.abort(); return json(200, { status: "pending" }); };
+  const out = await runCompare(["a", "b"], opts(f, { signal: ac.signal, deadlineMs: 1e12 }));
+  assert.equal(out.a.status, "aborted"); assert.equal(out.b.status, "aborted");
+  assert.ok(polls <= 4);
+});
+
+test("ComparePage: Confirm and Cancel are disabled while running, and handleConfirm takes the run guard before its first await", () => {
+  assert.match(page, /onClick=\{handleConfirm\}\s+disabled=\{running\}/);
+  assert.match(page, /onClick=\{\(\) => setQuote\(null\)\}\s+disabled=\{running\}/);
+  const fn = page.slice(page.indexOf("async function handleConfirm"), page.indexOf("async function handleUseClip"));
+  const guardAt = fn.indexOf("tryStart()");
+  assert.ok(guardAt > -1 && guardAt < fn.indexOf("await "), "guard taken before the first await");
+  assert.match(fn, /finally \{[^}]*runGuard\.current\.end\(\)/);
+});
+
+test("ComparePage: the summary uses the run's own ids and total, never the live selection", () => {
+  const view = page.slice(page.indexOf("{summary && ("));
+  assert.doesNotMatch(view.slice(0, view.indexOf("clipError")), /selected\.length/);
+  assert.match(page, /summaryLines\(summary, label\)/);
+  assert.match(page, /runIds/);
+  assert.match(page, /settledSummary\(final, confirmed, ids\)/);
+});
+
+test("ComparePage: useClip is renamed handleUseClip", () => {
+  assert.doesNotMatch(page, /\buseClip\b/);
+  assert.match(page, /async function handleUseClip\(/);
+  assert.match(page, /onClick=\{\(\) => handleUseClip\(m, r\)\}/);
+});
+
+test("ComparePage: leaving the page aborts polling and nothing is set afterwards", () => {
+  assert.match(page, /new AbortController\(\)/);
+  assert.match(page, /return \(\) => abortRef\.current\.abort\(\)/);
+  assert.match(page, /const signal = abortRef\.current\.signal/);
+  assert.match(page, /getHeaders: getAuthHeaders, sleep, signal,/);
+  assert.match(page, /if \(signal\.aborted\) return;/);
+});
+
+test("compareLogic: the 'What the user ends up paying' comment sits directly above settledSummary", () => {
+  const src = fs.readFileSync(new URL("../src/utils/compareLogic.js", import.meta.url), "utf8");
+  const i = src.indexOf("// What the user ends up paying");
+  assert.ok(i > -1);
+  assert.match(src.slice(i, i + 400), /^\/\/ What the user ends up paying[^\n]*\n(\/\/[^\n]*\n)*export function settledSummary/);
 });

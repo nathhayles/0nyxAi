@@ -5,7 +5,7 @@ import ReportOutputButton from "../components/ReportOutputButton.jsx";
 import { useVideoModels } from "../utils/videoModels.js";
 import {
   MAX_COMPARE_MODELS, COMPARE_DURATION, COMPARE_ASPECT_RATIO, IDLE_RESULT,
-  compareModelsFrom, initialSelection, toggleSelection, quoteMatches, createQuoteGate, runQuoteRequest, runCompare, settledSummary, buildReelFromClip,
+  compareModelsFrom, initialSelection, toggleSelection, quoteMatches, createQuoteGate, runQuoteRequest, createRunGuard, runCompare, settledSummary, summaryLines, buildReelFromClip,
 } from "../utils/compareLogic.js";
 
 // Model comparison. Pick 2-3 models, see the server's exact price, confirm, then
@@ -28,6 +28,16 @@ export default function ComparePage() {
   const [summary, setSummary] = useState(null);
   const [usingClip, setUsingClip] = useState(null);
   const [clipError, setClipError] = useState("");
+  const [runIds, setRunIds] = useState([]);          // the models the last run STARTED (not the live selection)
+
+  // One run at a time (set synchronously, before any await), and polling stops when the page is left.
+  const runGuard = useRef(null);
+  if (!runGuard.current) runGuard.current = createRunGuard();
+  const abortRef = useRef(null);
+  useEffect(() => {
+    abortRef.current = new AbortController();
+    return () => abortRef.current.abort();
+  }, []);
 
   // A price is only ever shown for the exact prompt and models it was worked out for.
   // Any change to either drops the price and makes a request still in flight stale (gate),
@@ -58,26 +68,34 @@ export default function ComparePage() {
   }
 
   async function handleConfirm() {
-    if (running) return;
-    if (!quoteMatches(quote, prompt, selected)) {
-      // The price on screen is not for what is selected now: never charge on it.
+    if (!runGuard.current.tryStart()) return;       // a second click while a run is active does nothing
+    const signal = abortRef.current.signal;
+    try {
+      if (running) return;
+      if (!quoteMatches(quote, prompt, selected)) {
+        // The price on screen is not for what is selected now: never charge on it.
+        setQuote(null);
+        setClipError("The prompt or the models changed since the price was shown. Please get the price again.");
+        return;
+      }
+      const confirmed = quote;
+      const ids = [...selected];
+      setRunning(true); setSummary(null); setClipError(""); setRunIds(ids);
+      setResults(Object.fromEntries(ids.map((id) => [id, IDLE_RESULT])));
+      const final = await runCompare(ids, {
+        prompt: prompt.trim(), fetchFn: fetch, getHeaders: getAuthHeaders, sleep, signal,
+        onUpdate: (id, r) => { if (!signal.aborted) setResults((prev) => ({ ...prev, [id]: r })); },
+      });
+      if (signal.aborted) return;
+      setSummary(settledSummary(final, confirmed, ids));
       setQuote(null);
-      setClipError("The prompt or the models changed since the price was shown. Please get the price again.");
-      return;
+    } finally {
+      if (!signal.aborted) setRunning(false);
+      runGuard.current.end();
     }
-    const confirmed = quote;
-    setRunning(true); setSummary(null); setClipError("");
-    setResults(Object.fromEntries(selected.map((id) => [id, IDLE_RESULT])));
-    const final = await runCompare(selected, {
-      prompt: prompt.trim(), fetchFn: fetch, getHeaders: getAuthHeaders, sleep,
-      onUpdate: (id, r) => setResults((prev) => ({ ...prev, [id]: r })),
-    });
-    setSummary(settledSummary(final, confirmed));
-    setQuote(null);
-    setRunning(false);
   }
 
-  async function useClip(m, r) {
+  async function handleUseClip(m, r) {
     setUsingClip(m.id); setClipError("");
     try {
       const h = { ...(await getAuthHeaders()), "Content-Type": "application/json" };
@@ -92,7 +110,7 @@ export default function ComparePage() {
   }
 
   const label = (id) => models.find((m) => m.id === id)?.label || id;
-  const shown = running || Object.keys(results).length ? selected.filter((id) => results[id]) : [];
+  const shown = runIds.filter((id) => results[id]);
 
   return (
     <div style={{ maxWidth: 1100, margin: "0 auto", padding: "32px 24px", color: "var(--onyx-text)" }}>
@@ -149,10 +167,10 @@ export default function ComparePage() {
             Each model is charged on its own. If one fails, its credits come back automatically and the others are not affected.
           </div>
           <div style={{ display: "flex", gap: 10 }}>
-            <button onClick={handleConfirm} style={{ padding: "10px 20px", borderRadius: 10, border: "none", fontWeight: 700, cursor: "pointer", background: "linear-gradient(90deg,#4dd0ff,#b48dff)", color: "#06121b" }}>
+            <button onClick={handleConfirm} disabled={running} style={{ padding: "10px 20px", borderRadius: 10, border: "none", fontWeight: 700, cursor: "pointer", background: "linear-gradient(90deg,#4dd0ff,#b48dff)", color: "#06121b" }}>
               Confirm and generate
             </button>
-            <button onClick={() => setQuote(null)} style={{ padding: "10px 20px", borderRadius: 10, border: "1px solid var(--onyx-hairline-strong)", background: "transparent", color: "var(--onyx-text)", cursor: "pointer" }}>
+            <button onClick={() => setQuote(null)} disabled={running} style={{ padding: "10px 20px", borderRadius: 10, border: "1px solid var(--onyx-hairline-strong)", background: "transparent", color: "var(--onyx-text)", cursor: "pointer" }}>
               Cancel
             </button>
           </div>
@@ -162,9 +180,7 @@ export default function ComparePage() {
       {running && <div role="status" style={{ fontSize: 13, color: "var(--onyx-text-faint)", marginBottom: 12 }}>Generating… this can take a few minutes. You can leave this page open.</div>}
       {summary && (
         <div role="status" style={{ fontSize: 13, marginBottom: 16 }}>
-          {summary.kept.length} of {selected.length} clips ready.
-          {summary.keptCredits != null ? ` Credits kept: ${summary.keptCredits}.` : ""}
-          {summary.refunded.length ? ` Refunded: ${summary.refunded.map(label).join(", ")}.` : ""}
+          {summaryLines(summary, label).join(" ")}
         </div>
       )}
       {clipError && <div role="alert" style={{ fontSize: 13, color: "#f87171", marginBottom: 12 }}>{clipError}</div>}
@@ -190,7 +206,7 @@ export default function ComparePage() {
                 <span>{m.label}</span>
                 {r.status === "completed" && r.videoUrl && (
                   <span style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                    <button onClick={() => useClip(m, r)} disabled={usingClip !== null} style={{ fontSize: 12, padding: "4px 10px", borderRadius: 8, border: "1px solid var(--onyx-hairline-strong)", background: "transparent", color: "var(--onyx-text)", cursor: usingClip ? "wait" : "pointer" }}>
+                    <button onClick={() => handleUseClip(m, r)} disabled={usingClip !== null} style={{ fontSize: 12, padding: "4px 10px", borderRadius: 8, border: "1px solid var(--onyx-hairline-strong)", background: "transparent", color: "var(--onyx-text)", cursor: usingClip ? "wait" : "pointer" }}>
                       {usingClip === id ? "Opening…" : "Use this clip"}
                     </button>
                     <ReportOutputButton itemId={`compare:${r.jobId || id}`} kind="compare_video" url={r.videoUrl} className="" />
