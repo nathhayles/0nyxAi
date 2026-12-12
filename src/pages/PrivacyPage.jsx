@@ -10,7 +10,7 @@ export default function PrivacyPage() {
         path="/privacy"
       />
       <h1 style={{ fontSize: 32, fontWeight: 700, marginBottom: 8 }}>Privacy Policy</h1>
-      <p style={{ color: "var(--onyx-text-faint)", marginBottom: 8 }}>Last updated: May 2026</p>
+      <p style={{ color: "var(--onyx-text-faint)", marginBottom: 8 }}>Last updated: December 2026</p>
       <p style={{ color: "var(--onyx-text-dim)", fontSize: 14, lineHeight: 1.6, marginBottom: 40 }}>
         Onyx Reelz<br />
         128 City Road<br />
@@ -26,7 +26,7 @@ export default function PrivacyPage() {
       <ul style={{ paddingLeft: 24, marginTop: 8 }}>
         <li><strong>Account information:</strong> email address, password (encrypted), and profile details you provide at registration.</li>
         <li><strong>Content you create:</strong> video projects, scripts, narrations, and media files uploaded to the platform.</li>
-        <li><strong>Social media tokens:</strong> OAuth access tokens for connected platforms (Instagram, TikTok, LinkedIn) used solely to publish content on your behalf.</li>
+        <li><strong>Social media tokens:</strong> OAuth access tokens for connected platforms (Instagram, TikTok, LinkedIn, YouTube) used solely to publish content on your behalf.</li>
         <li><strong>Usage data:</strong> pages visited, features used, and actions taken within the platform to improve our service.</li>
         <li><strong>Payment information:</strong> processed securely by Stripe. We do not store card details.</li>
       </ul>
@@ -57,18 +57,31 @@ export default function PrivacyPage() {
       </ul>
 
       <h2 style={{ fontSize: 20, fontWeight: 700, marginTop: 32, marginBottom: 12 }}>4. Social Media Integrations</h2>
-      <p>When you connect a social media account (Instagram, LinkedIn), we store an access token that allows us to publish content on your behalf. We only publish content when you explicitly initiate a publish action. We do not read your social media feed, contacts, or private messages. You can disconnect any social account at any time from your Account settings, which revokes our access.</p>
+      <p>When you connect a social media account (Instagram, LinkedIn, YouTube), we store an access token that allows us to publish content on your behalf. We only publish content when you explicitly initiate a publish action. We do not read your social media feed, contacts, or private messages. You can disconnect any social account at any time from your Account settings, which revokes our access.</p>
 
       <h2 style={{ fontSize: 20, fontWeight: 700, marginTop: 32, marginBottom: 12 }}>4a. TikTok</h2>
       <p>When you connect TikTok, we request only the <code>video.publish</code> permission. The only information we read from your TikTok account at connection time is your <code>open_id</code> — a unique account identifier. We do not read your profile information, follower data, or video list.</p>
       <p>We write to your TikTok account only when you explicitly publish a video through Onyx Reelz, including the caption text, hashtags, and your chosen privacy, duet, comment and stitch settings for that post.</p>
       <p>Your TikTok access token is stored securely and used only to publish content on your behalf when you choose to post. When you disconnect TikTok, we revoke your access token directly with TikTok's servers and delete our stored copy immediately — your token can no longer be used by us or anyone after disconnecting.</p>
 
+      {/* DRAFT wording for Nathan's approval. Not legal advice. Facts checked against routes/youtube.js and lib/accountDeletion.js. */}
+      <h2 style={{ fontSize: 20, fontWeight: 700, marginTop: 32, marginBottom: 12 }}>4b. YouTube</h2>
+      <p>Onyx Reelz uses YouTube API Services to publish videos to your YouTube channel when you ask us to. By using YouTube publishing in Onyx Reelz you are also bound by the <a href="https://www.youtube.com/t/terms" style={{ color: "#4dd0ff" }} target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a>. Google's handling of your data is described in the <a href="http://www.google.com/policies/privacy" style={{ color: "#4dd0ff" }} target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>.</p>
+      <p><strong>What we access.</strong> When you connect YouTube, we ask Google for one permission only: to upload videos to your channel (the <code>youtube.upload</code> scope). We do not read your YouTube account or channel data. We upload a video only when you publish it or when a post you scheduled comes due.</p>
+      <p>If you connected YouTube before December 2026, your Google permission may also include read-only access, which an earlier version of Onyx Reelz asked for. We no longer ask for it. To remove it, disconnect YouTube in Onyx Reelz and, if you wish, connect again, or revoke access at Google as described below.</p>
+      <p><strong>What we store.</strong> The access token and refresh token (and the token's expiry time) that Google gives us, which we need to publish to your channel, and a note that YouTube is connected. When a video is published we keep a record of it: the reel, the YouTube video ID and link, the time and the result. For a scheduled post we also keep its title, caption, video link and scheduled time until it has run. We send YouTube the video, title, description and tags you chose.</p>
+      <p><strong>How we use it.</strong> Only to provide the publishing feature you see in Onyx Reelz. We do not use YouTube data for advertising and we do not sell it.</p>
+      <p><strong>Disconnecting.</strong> In Onyx Reelz, go to <a href="/account" style={{ color: "#4dd0ff" }}>Account settings</a> and click Disconnect next to YouTube. We ask Google to revoke our access and we delete the stored access token, refresh token and expiry from our database. You can also revoke access at any time on Google's own page: <a href="https://security.google.com/settings/security/permissions" style={{ color: "#4dd0ff" }} target="_blank" rel="noopener noreferrer">https://security.google.com/settings/security/permissions</a>.</p>
+      <p><strong>Deleting your account.</strong> When your account is deleted, we first ask Google to revoke our access to your YouTube account, and your stored YouTube tokens and publish records are then deleted along with the rest of your account data, as described in section 6. Videos already published to YouTube stay on YouTube, because they are on your channel; you can remove them there.</p>
+      <p><strong>Questions.</strong> Email <a href="mailto:privacy@onyx-reelz.com" style={{ color: "#4dd0ff" }}>privacy@onyx-reelz.com</a>.</p>
+      <p><strong>Limited Use.</strong> Onyx Reelz's use and transfer to any other app of information received from Google APIs will adhere to <a href="https://developers.google.com/terms/api-services-user-data-policy" style={{ color: "#4dd0ff" }} target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+
       <h2 style={{ fontSize: 20, fontWeight: 700, marginTop: 32, marginBottom: 12 }}>5. Data Sharing</h2>
       <p>We do not sell your personal data. We share data only with:</p>
       <ul style={{ paddingLeft: 24, marginTop: 8 }}>
         <li><strong>Service providers:</strong> Supabase (database), Stripe (payments), HeyGen (avatar generation), ElevenLabs (voice synthesis), OpenAI, Anthropic, Luma AI, and Pexels — only as necessary to provide the service.</li>
         <li><strong>Social platforms:</strong> content and metadata you choose to publish.</li>
+        <li><strong>Google / YouTube:</strong> when you publish to YouTube, the video, title, description and tags you chose are sent to YouTube through YouTube API Services. See section 4b.</li>
         <li><strong>Legal requirements:</strong> if required by law or to protect our rights.</li>
       </ul>
 
