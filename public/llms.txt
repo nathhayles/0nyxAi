@@ -18,17 +18,28 @@ Free to use, no card required. Credits (never expire) pay for AI generation, pre
 - [AI video pricing](https://onyx-reelz.com/learn/ai-video-pricing)
 - [Kling prompting guide](https://onyx-reelz.com/learn/kling-prompting)
 - [Seedance prompting guide](https://onyx-reelz.com/learn/seedance-prompting)
+- [Seedance 2.5 prompting guide](https://onyx-reelz.com/learn/seedance-2-5-prompting)
 - [Wan prompting guide](https://onyx-reelz.com/learn/wan-prompting)
 - [Veo prompting guide](https://onyx-reelz.com/learn/veo-prompting)
 - [Camera glossary](https://onyx-reelz.com/learn/camera-glossary)
 - [Character consistency](https://onyx-reelz.com/learn/character-consistency)
 - [Editor tools tour](https://onyx-reelz.com/learn/editor-tools)
+- [Reshoot: edit an existing clip with AI](https://onyx-reelz.com/learn/reshoot-editing)
+- [Magic Resize: one reel, every aspect ratio](https://onyx-reelz.com/learn/magic-resize)
+- [Audio to video](https://onyx-reelz.com/learn/audio-to-video)
+- [Music video](https://onyx-reelz.com/learn/music-video)
 - [EU AI Act disclosure](https://onyx-reelz.com/learn/eu-ai-act-disclosure)
 - [Marketing & branding](https://onyx-reelz.com/learn/marketing-branding)
 - [Influencer content](https://onyx-reelz.com/learn/influencer-content)
 - [Music promotion](https://onyx-reelz.com/learn/music-promotion)
 - [Children's content](https://onyx-reelz.com/learn/childrens-content)
 - [Historical & cinematic](https://onyx-reelz.com/learn/historical-cinematic)
+
+## Blog
+
+- [Blog](https://onyx-reelz.com/blog)
+- [AI video for marketing without breaking the budget](https://onyx-reelz.com/blog/ai-video-marketing-budget)
+- [Reshoot and the new style system](https://onyx-reelz.com/blog/reshoot-and-style-system-launch)
 
 ## Legal
 
