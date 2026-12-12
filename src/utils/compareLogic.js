@@ -52,7 +52,8 @@ export async function fetchCompareQuote(fetchFn, headers, prompt, modelIds) {
       perModel[id] = Number.isFinite(t) ? t : null;
     });
     if (Object.values(perModel).some((v) => v === null)) return { error: "Could not work out the price" };
-    return { perModel, total: Object.values(perModel).reduce((a, b) => a + b, 0) };
+    // The snapshot records what this price was worked out for, so the page can tell when it is stale.
+    return { perModel, total: Object.values(perModel).reduce((a, b) => a + b, 0), snapshot: { prompt: String(prompt).trim(), selected: [...modelIds] } };
   } catch {
     return { error: "Could not work out the price" };
   }
@@ -109,6 +110,53 @@ export async function runCompare(modelIds, opts) {
 }
 
 // What the user ends up paying: only models that produced a clip (a failed job is refunded by the server).
+// ── a price must describe exactly what is on screen ──────────────────────────
+// Same ids, ignoring order; a repeated id is a different selection.
+function sameIds(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+  const x = [...a].sort(), y = [...b].sort();
+  return x.every((v, i) => v === y[i]);
+}
+
+// true only for a finished quote that was worked out for THIS prompt and THIS set of models,
+// has a finite non-negative price for every selected model and nothing else, and whose total
+// is exactly their sum. Anything else (loading, error, stale, incomplete) is false.
+export function quoteMatches(quote, prompt, selected) {
+  if (!quote || typeof quote !== "object" || !quote.perModel || typeof quote.perModel !== "object" || !quote.snapshot) return false;
+  if (typeof prompt !== "string" || quote.snapshot.prompt !== prompt.trim()) return false;
+  if (!sameIds(quote.snapshot.selected, selected)) return false;
+  const priced = Object.keys(quote.perModel);
+  if (priced.length !== selected.length || !sameIds(priced, selected)) return false;
+  let sum = 0;
+  for (const id of selected) {
+    const v = quote.perModel[id];
+    if (typeof v !== "number" || !Number.isFinite(v) || v < 0) return false;
+    sum += v;
+  }
+  return Number.isFinite(quote.total) && quote.total === sum;
+}
+
+// Each price request takes a ticket; changing the prompt or the models (invalidate) or starting a
+// newer request makes every older ticket stale, so a late answer is dropped.
+export function createQuoteGate() {
+  let current = 0;
+  return { begin: () => ++current, invalidate: () => { current += 1; }, isCurrent: (ticket) => ticket === current };
+}
+
+// Fetch a price and say whether it may still be shown. It is applied only if the request is the
+// latest one AND the prompt and models on screen right now (getCurrent) are the ones it was
+// worked out for. Errors are held to the same rule, so a stale failure is not shown either.
+export async function runQuoteRequest({ gate, fetchFn, headers, prompt, selected, getCurrent }) {
+  const ticket = gate.begin();
+  const askedPrompt = String(prompt).trim();
+  const askedIds = [...selected];
+  const quote = await fetchCompareQuote(fetchFn, headers, askedPrompt, askedIds);
+  if (!gate.isCurrent(ticket)) return { applied: false, quote: null };
+  const now = getCurrent();
+  if (String(now.prompt).trim() !== askedPrompt || !sameIds(now.selected, askedIds)) return { applied: false, quote: null };
+  return { applied: true, quote };
+}
+
 export function settledSummary(results, quote) {
   const ids = Object.keys(results);
   const kept = ids.filter((id) => results[id]?.status === "completed");

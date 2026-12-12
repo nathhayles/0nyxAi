@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getAuthHeaders } from "../utils/auth.js";
 import ReportOutputButton from "../components/ReportOutputButton.jsx";
 import { useVideoModels } from "../utils/videoModels.js";
 import {
   MAX_COMPARE_MODELS, COMPARE_DURATION, COMPARE_ASPECT_RATIO, IDLE_RESULT,
-  compareModelsFrom, initialSelection, toggleSelection, fetchCompareQuote, runCompare, settledSummary, buildReelFromClip,
+  compareModelsFrom, initialSelection, toggleSelection, quoteMatches, createQuoteGate, runQuoteRequest, runCompare, settledSummary, buildReelFromClip,
 } from "../utils/compareLogic.js";
 
 // Model comparison. Pick 2-3 models, see the server's exact price, confirm, then
@@ -29,20 +29,42 @@ export default function ComparePage() {
   const [usingClip, setUsingClip] = useState(null);
   const [clipError, setClipError] = useState("");
 
-  // Any change to the prompt or the choice invalidates a price already shown.
-  useEffect(() => { setQuote(null); }, [prompt, selected]);
+  // A price is only ever shown for the exact prompt and models it was worked out for.
+  // Any change to either drops the price and makes a request still in flight stale (gate),
+  // and the inputs are locked while a price is loading, so a late answer can't overwrite it.
+  const gateRef = useRef(null);
+  if (!gateRef.current) gateRef.current = createQuoteGate();
+  const latest = useRef({ prompt, selected });
+  latest.current = { prompt, selected };
+  useEffect(() => {
+    gateRef.current.invalidate();
+    setQuote(null);
+  }, [prompt, selected]);
 
-  const canQuote = prompt.trim() && selected.length >= 2 && !running && !(quote && quote.loading);
+  const locked = running || !!quote?.loading;
+  const quoteOk = quoteMatches(quote, prompt, selected);
+  const canQuote = prompt.trim() && selected.length >= 2 && !locked;
   const atCap = selected.length >= MAX_COMPARE_MODELS;
 
   async function handleQuote() {
     if (!canQuote) return;
+    setClipError("");
     setQuote({ loading: true });
-    setQuote(await fetchCompareQuote(fetch, await getAuthHeaders(), prompt.trim(), selected));
+    const { applied, quote: result } = await runQuoteRequest({
+      gate: gateRef.current, fetchFn: fetch, headers: await getAuthHeaders(),
+      prompt: prompt.trim(), selected, getCurrent: () => latest.current,
+    });
+    if (applied) setQuote(result);
   }
 
   async function handleConfirm() {
-    if (!quote?.perModel || running) return;
+    if (running) return;
+    if (!quoteMatches(quote, prompt, selected)) {
+      // The price on screen is not for what is selected now: never charge on it.
+      setQuote(null);
+      setClipError("The prompt or the models changed since the price was shown. Please get the price again.");
+      return;
+    }
     const confirmed = quote;
     setRunning(true); setSummary(null); setClipError("");
     setResults(Object.fromEntries(selected.map((id) => [id, IDLE_RESULT])));
@@ -84,7 +106,7 @@ export default function ComparePage() {
         onChange={(e) => setPrompt(e.target.value)}
         placeholder="Describe the shot you want every model to generate…"
         rows={3}
-        disabled={running}
+        disabled={locked}
         aria-label="Prompt"
         style={{ width: "100%", padding: 12, borderRadius: 12, border: "1px solid var(--onyx-hairline-strong)", background: "var(--onyx-bg-2)", color: "var(--onyx-text)", boxSizing: "border-box", marginBottom: 16, fontFamily: "inherit", fontSize: 14 }}
       />
@@ -97,15 +119,15 @@ export default function ComparePage() {
           const checked = selected.includes(m.id);
           const blocked = !checked && atCap;
           return (
-            <label key={m.id} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, cursor: blocked || running ? "not-allowed" : "pointer", opacity: blocked ? 0.5 : 1 }}>
-              <input type="checkbox" checked={checked} onChange={() => setSelected((s) => toggleSelection(s, m.id))} disabled={running || blocked} />
+            <label key={m.id} style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, cursor: blocked || locked ? "not-allowed" : "pointer", opacity: blocked ? 0.5 : 1 }}>
+              <input type="checkbox" checked={checked} onChange={() => setSelected((s) => toggleSelection(s, m.id))} disabled={locked || blocked} />
               {m.label}{m.premium ? " (premium)" : ""}
             </label>
           );
         })}
       </div>
 
-      {!quote?.perModel && (
+      {!quoteOk && (
         <button
           onClick={handleQuote}
           disabled={!canQuote}
@@ -117,7 +139,7 @@ export default function ComparePage() {
       )}
       {quote?.error && <div role="alert" style={{ fontSize: 13, color: "#f87171", marginBottom: 12 }}>{quote.error}</div>}
 
-      {quote?.perModel && (
+      {quoteOk && (
         <div role="group" aria-label="Price confirmation" style={{ border: "1px solid var(--onyx-hairline-strong)", borderRadius: 12, padding: 16, marginBottom: 20, background: "var(--onyx-bg-2)", maxWidth: 520 }}>
           <div style={{ fontWeight: 700, marginBottom: 8 }}>This will use {quote.total} credits</div>
           <ul style={{ margin: "0 0 10px", padding: 0, listStyle: "none", fontSize: 13 }}>
