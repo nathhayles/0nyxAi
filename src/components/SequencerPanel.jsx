@@ -1170,6 +1170,7 @@ function SequencerPanelBase({
   loopIn, loopOut, onLoopChange,
   ratio, onRatioChange,
   onUndo, onRedo,
+  onSnapToBeat, canSnapToBeat,
   onUpdateActiveScene,
   captionsVisible, onCaptionsToggle,
   safeZoneEnabled, onSafeZoneToggle, safeZonePlatform, onSafeZonePlatformChange,
@@ -1551,6 +1552,15 @@ function SequencerPanelBase({
         >
           <span style={{ fontSize: 11 }}>🔗</span>
         </TlBtn>
+        {onSnapToBeat && (
+          <TlBtn
+            onClick={onSnapToBeat}
+            title={canSnapToBeat ? "Snap cuts to the beat of the music" : "Snap cuts to beat: needs music and at least two scenes"}
+            disabled={!canSnapToBeat}
+          >
+            <span style={{ fontSize: 11 }}>🎵</span>
+          </TlBtn>
+        )}
 
         <Div/>
 

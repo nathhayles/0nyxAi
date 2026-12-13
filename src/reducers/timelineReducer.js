@@ -4,6 +4,7 @@
 // Single source of truth for all sequencer track / clip / join state.
 // Used by EditorV2.jsx (parallel build) — does NOT touch Editor.jsx.
 
+import { anchorVoiceoverClips } from "../utils/sceneAutoFit.js";
 import { splitClip, sourceSeconds } from "../utils/clipTiming.js";
 
 export const TRACK_TYPES = {
@@ -524,6 +525,29 @@ export function timelineReducer(state, action) {
     }
 
     // ── trim / fade / volume ───────────────────────────────────────────────
+
+    // Snap cuts to beat: the scenes' new starts and lengths, all at once (so one undo step). Same rewrite as
+    // a trim (trimEnd = trimStart + length, sourceDuration = length * speed); each scene keeps its in-point.
+    // Voiceovers re-anchor to their scene's new start; music, SFX and overlays stay where they are.
+    case "SNAP_CUTS_TO_BEAT": {
+      const changes = Array.isArray(action.changes) ? action.changes : [];
+      if (!changes.length) return state;
+      const by = new Map(changes.map((c) => [c.clipId, c]));
+      let tracks = state.tracks.map((t) => {
+        if (t.key !== "video") return t;
+        return {
+          ...t,
+          clips: t.clips.map((c) => {
+            const ch = by.get(c.id);
+            if (!ch) return c;
+            const speed = Number(c.speed) > 0 ? Number(c.speed) : 1;
+            return { ...c, startTime: ch.startTime, duration: ch.length, trimEnd: (Number(c.trimStart) || 0) + ch.length, sourceDuration: ch.length * speed };
+          }),
+        };
+      });
+      tracks = anchorVoiceoverClips(tracks);
+      return { ...state, tracks };
+    }
 
     case "TRIM_CLIP": {
       // action: { clipId, trimStart, trimEnd }
