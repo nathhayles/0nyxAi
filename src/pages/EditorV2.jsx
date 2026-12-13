@@ -45,6 +45,7 @@ import DesktopOnlyGate from "../components/DesktopOnlyGate.jsx";
 import BeatSnapSheet from "../components/BeatSnapSheet.jsx";
 import { createHistory, newGestureId } from "../utils/historyStack.js";
 import { mergeVoiceoverSettings } from "../utils/timelineReload.js";
+import { voicePiecesForVideoClip, karaokeFileTime } from "../utils/voiceoverExport.js";
 import { stripNarrationTags } from "../utils/narrationTags.js";
 import { TALKING_PRESENTER, PRESENTER_CAPABILITIES, presenterSceneBody } from "../utils/talkingPresenter.js";
 import { voiceoverReplacedChanges, resyncedChanges, voiceInVideoSceneIds } from "../utils/lipSyncState.js";
@@ -1362,14 +1363,16 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
                     const activeClip = videoTrack?.clips?.find(c =>
                       playhead >= c.startTime && playhead < c.startTime + (c.trimEnd - c.trimStart)
                     );
-                    const offset = playhead - (activeClip?.startTime ?? 0);
+                    // seconds into the voice's audio FILE at the playhead (follows where the voice was moved and how it was trimmed);
+                    // null = no voice playing here, so nothing is lit
+                    const offset = karaokeFileTime({ playhead, activeClip, voClips: tracks?.find(t => t.key === "voiceover")?.clips || [] });
                     const highlightColor = captionScene.caption_highlight_color || brand?.caption_highlight_color || '#ffe566';
 
                     // Last word whose start time has passed — fills gaps, no unlit frames
-                    const activeIdx = timings.reduce((best, w, i) =>
+                    const activeIdx = offset == null ? -1 : timings.reduce((best, w, i) =>
                       offset >= w.start ? i : best, -1);
                     const lastWord = timings[timings.length - 1];
-                    const pastEnd = offset > (lastWord?.end ?? Infinity);
+                    const pastEnd = offset != null && offset > (lastWord?.end ?? Infinity);
 
                     return timings.map((w, i) => {
                       const isActive = !pastEnd && i === activeIdx;
@@ -1642,6 +1645,10 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
     const voClip = (voiceTrack?.clips || []).find(c =>
       c.sceneId === clip.sceneId || Math.abs(c.startTime - clip.startTime) < 0.1
     );
+    const voicePieces = voicePiecesForVideoClip({ videoClip: clip, videoClips: videoTrack?.clips || [], voClips: voiceTrack?.clips, lipSynced: !!scene.lipSynced, sceneHasVoice: !!(scene.voiceoverUrl || voClip?.src) });
+    // pieces = [] means THIS clip has no voice (the other half of a split, a voice trimmed short, a deleted voice clip): send no
+    // voice URL either, so the export neither plays nor bills the whole file for it
+    const noVoice = Array.isArray(voicePieces) && voicePieces.length === 0;
     const url = clip.url || clip.mediaUrl || clip.src || scene.mediaUrl || scene.url || "";
     const cStart = clip.startTime || 0;
     const clipDuration = (clip.trimEnd || clip.duration || 5) - (clip.trimStart || 0);
@@ -1685,7 +1692,7 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
       // as before.
       trimEnd:           exportTrimEnd(clip),
       speed:             clip.speed || 1,
-      voiceoverUrl:      voClip?.src || scene.voiceoverUrl || null,
+      voiceoverUrl:      noVoice ? null : (voClip?.src || scene.voiceoverUrl || null),
       lipSynced:         !!scene.lipSynced,
       // Set by regenerateScene/Create.jsx from the kling job status response
       // when this scene's i2v request used the neutral placeholder start
@@ -1695,8 +1702,11 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
       // the fade never fired despite the flag being right there in memory.
       needsBleedFade:    !!(clip.needsBleedFade || scene.needsBleedFade),
       voiceoverVolume:   voiceoverVolume ?? 100,
-      voiceoverVolumePoints: voClip?.volumePoints || null,
-      voiceoverDuration: voClip ? (voClip.trimEnd - voClip.trimStart) : null,
+      voiceoverVolumePoints: noVoice ? null : (voClip?.volumePoints || null),
+      voiceoverDuration: !noVoice && voClip ? (voClip.trimEnd - voClip.trimStart) : null,
+      // The voice as the editor shows it (trim + where it was placed; a split video clip's halves each get only their own part;
+      // a lip-synced scene sends none). Absent = the backend plays the whole file from the scene start, as it always did.
+      voiceoverPieces:   voicePieces,
       sfxUrl:            sfxClip?.src || scene.sfxUrl || null,
       sfxVolume:         sfxClip?.volume ?? sfxVolume ?? 80,
       sfxItems:          sfxItems.length ? sfxItems : (scene.sfxUrl ? [{ url: scene.sfxUrl, volume: scene.sfxVolume ?? sfxVolume ?? 80, startTime: 0 }] : []),
@@ -4449,6 +4459,17 @@ export default function EditorV2() {
 
   // `gesture`: one id for a whole canvas drag/resize (made in PreviewCanvas when the drag starts), so the drag is
   // one undo step instead of one per mouse-move.
+  // A lip-synced scene's voice is baked into its video, so the editor does not let it be moved, trimmed or split (the reducer
+  // checks clip.lipSynced) and the export ignores trim/offset for it. The flag is stamped when the timeline is built from the
+  // scenes; this keeps it right when a scene becomes (or stops being) lip-synced during the session. Not an undo step.
+  useEffect(() => {
+    const vo = timelineState.tracks.find(t => t.key === "voiceover")?.clips || [];
+    for (const c of vo) {
+      const want = !!scenes.find(sc => String(sc.id) === String(c.sceneId))?.lipSynced;
+      if (!!c.lipSynced !== want) dispatch({ type: "UPDATE_CLIP", clipId: c.id, changes: { lipSynced: want } });
+    }
+  }, [scenes, timelineState.tracks, dispatch]);
+
   const updateFxClip = useCallback((clipId, changes, gesture) => {
     dispatchWithHistory({ type: "UPDATE_CLIP", clipId, changes, gesture });
   }, [dispatchWithHistory]);
