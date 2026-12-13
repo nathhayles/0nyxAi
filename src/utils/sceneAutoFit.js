@@ -42,7 +42,12 @@ export function anchorVoiceoverClips(tracks) {
       ...t,
       clips: (t.clips || []).map((c) => {
         const start = c?.sceneId != null ? startBySceneId.get(String(c.sceneId)) : undefined;
-        return start === undefined ? c : { ...c, startTime: round3(start + VOICEOVER_OFFSET) };
+        // placedOffset: where the user had moved this clip, as an offset from its scene's start (see
+        // utils/timelineReload.js). Used once here and dropped, so it can never go stale on the clip.
+        const { placedOffset, ...rest } = c || {};
+        if (start === undefined) return c && "placedOffset" in c ? rest : c;
+        const offset = Number.isFinite(placedOffset) ? placedOffset : VOICEOVER_OFFSET;
+        return { ...rest, startTime: Math.max(0, round3(start + offset)) };
       }),
     };
   });
