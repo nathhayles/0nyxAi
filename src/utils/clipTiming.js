@@ -46,6 +46,63 @@ export function exportTrimEnd(clip) {
   return clip.trimStart + sourceSeconds(clip) || null;
 }
 
+// ── Volume envelopes ─────────────────────────────────────────────────────────
+// A clip's volume points { t, v } have t in TIMELINE seconds measured from the clip's visible start (0 = the left
+// edge as drawn), v 0-100. The editor draws them that way and the export applies them that way, so cutting a clip
+// must re-cut its points, or the envelope slides against the picture.
+const ENV_EPS = 1e-9;
+const byTime = (a, b) => a.t - b.t;
+
+// Level at local time t: flat before the first point and after the last, straight lines between.
+export function evalVolumeEnvelope(points, t) {
+  if (!points || points.length < 2) return points?.[0]?.v ?? 100;
+  const pts = [...points].sort(byTime);
+  if (t <= pts[0].t) return pts[0].v;
+  if (t >= pts[pts.length - 1].t) return pts[pts.length - 1].v;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i], b = pts[i + 1];
+    if (t >= a.t && t <= b.t) {
+      const frac = b.t === a.t ? 0 : (t - a.t) / (b.t - a.t);
+      return a.v + (b.v - a.v) * frac;
+    }
+  }
+  return 100;
+}
+
+// Seconds since the clip starts on the timeline: what the envelope is read at. NOT the position in the source
+// file (that adds trimStart); the preview used to add it, so a trimmed clip's envelope ran ahead of the editor's
+// drawing and of the export.
+export const envelopeLocalTime = (clip, playhead) => Math.max(0, playhead - (Number(clip?.startTime) || 0));
+
+// Cut an envelope at local time T -> [left points, right points]. Each side gets a point on the cut at the level
+// the envelope had there, so both halves sound exactly like the original over their part. The right half starts
+// at its own 0. No points -> [null, null].
+export function splitVolumePoints(points, T) {
+  if (!Array.isArray(points) || points.length === 0) return [null, null];
+  const pts = [...points].sort(byTime).map((p) => ({ t: p.t, v: p.v }));
+  if (pts.length === 1) return [pts, pts.map((p) => ({ ...p }))]; // a single point is a flat level
+  const vAt = evalVolumeEnvelope(pts, T);
+  const left = pts.filter((p) => p.t < T - ENV_EPS);
+  left.push({ t: T, v: vAt });
+  const right = [{ t: 0, v: vAt }, ...pts.filter((p) => p.t > T + ENV_EPS).map((p) => ({ t: p.t - T, v: p.v }))];
+  return [left, right];
+}
+
+// The envelope after the clip's START moved by d timeline seconds (d > 0 trims in, d < 0 reveals earlier footage).
+// Trimmed in: it begins d seconds into the old envelope. Trimmed out: nothing was set there, so the first level
+// holds and everything else shifts right. Points are in timeline seconds, like d (utils/clipTiming trimStartBy).
+export function trimVolumePointsStart(points, d) {
+  if (!Array.isArray(points) || points.length === 0 || !d) return points;
+  const pts = [...points].sort(byTime).map((p) => ({ t: p.t, v: p.v }));
+  if (d > 0) {
+    const v0 = evalVolumeEnvelope(pts, d);
+    return [{ t: 0, v: v0 }, ...pts.filter((p) => p.t > d + ENV_EPS).map((p) => ({ t: p.t - d, v: p.v }))];
+  }
+  const out = pts.map((p) => ({ t: p.t - d, v: p.v }));
+  if (out[0].t > ENV_EPS) out.unshift({ t: 0, v: out[0].v });
+  return out;
+}
+
 // Split at an absolute timeline time -> [left, right], or null when the cut
 // would leave a piece of MIN_CLIP or less (same guard SPLIT_CLIP always had).
 // Both halves keep the clip's speed; the right half starts in the source
@@ -62,6 +119,12 @@ export function splitClip(clip, atTime, rightId, minPiece = MIN_CLIP) {
     ...clip, id: rightId, startTime: atTime, duration: rightDur,
     trimStart: rightStart, trimEnd: rightStart + rightDur, sourceDuration: rightDur * speed,
   };
+  // each half gets the part of the volume envelope that belongs to it
+  if (Array.isArray(clip.volumePoints) && clip.volumePoints.length) {
+    const [lp, rp] = splitVolumePoints(clip.volumePoints, leftDur);
+    left.volumePoints = lp;
+    right.volumePoints = rp;
+  }
   return [left, right];
 }
 

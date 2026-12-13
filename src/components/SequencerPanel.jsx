@@ -24,7 +24,11 @@ import { STYLE_PRESETS } from "../config/stylePresets.js";
 import { voiceIsInVideo } from "../utils/lipSyncState.js";
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures, AMBASSADOR_RATIOS } from "../utils/ambassador.js";
-import { trimStartBy, trimEndBy } from "../utils/clipTiming.js";
+import { trimStartBy, trimEndBy, trimVolumePointsStart } from "../utils/clipTiming.js";
+import { newGestureId, createGestureTracker } from "../utils/historyStack.js";
+
+// The clip-volume slider: one drag = one undo step.
+const volumeSliderGesture = createGestureTracker();
 import TipWrap from "./TipWrap.js";
 
 // ─── constants ────────────────────────────────────────────────────────────────
@@ -539,8 +543,8 @@ function VolumeEnvelope({ clip, w, dispatch, trackKey, trackVolume }) {
       : [{ x: 0, y: baselineY }, { x: w, y: baselineY }];
   const polylineStr = lineXY.map(p => `${p.x},${p.y}`).join(" ");
 
-  function commit(nextPoints) {
-    dispatch({ type: "SET_VOLUME_POINTS", clipId: clip.id, points: nextPoints });
+  function commit(nextPoints, gesture) {
+    dispatch({ type: "SET_VOLUME_POINTS", clipId: clip.id, points: nextPoints, gesture });
   }
 
   // Double-click the line itself (not a handle) → insert a point at the
@@ -572,6 +576,7 @@ function VolumeEnvelope({ clip, w, dispatch, trackKey, trackVolume }) {
     const svgEl = e.currentTarget.closest('[data-clip-envelope]');
     const minT = idx > 0 ? sorted[idx - 1].t + 0.01 : 0;
     const maxT = idx < sorted.length - 1 ? sorted[idx + 1].t - 0.01 : clipDuration;
+    const gesture = newGestureId(); // dragging a point is one undo step
     setDragging(true);
 
     function onMove(ev) {
@@ -582,7 +587,7 @@ function VolumeEnvelope({ clip, w, dispatch, trackKey, trackVolume }) {
       const t = clamp((x / w) * clipDuration, minT, Math.max(minT, maxT));
       const v = yToValue(y);
       const next = sorted.map((p, i) => (i === idx ? { t, v } : p));
-      commit(next);
+      commit(next, gesture);
     }
     function onUp() {
       setDragging(false);
@@ -820,6 +825,7 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
     e.preventDefault();
     const startX    = e.clientX;
     const startTime = clip.startTime;
+    const gesture   = newGestureId(); // the whole drag is one undo step
 
     function onMove(ev) {
       const dx       = ev.clientX - startX;
@@ -835,7 +841,7 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
         if (distL <= distR && snapL !== null) newStart = snapL;
         else if (snapR !== null)              newStart = Math.max(0, snapR - dur);
       }
-      dispatch({ type: "MOVE_CLIP", clipId: clip.id, startTime: newStart });
+      dispatch({ type: "MOVE_CLIP", clipId: clip.id, startTime: newStart, gesture });
     }
     function onUp() {
       window.removeEventListener("mousemove", onMove);
@@ -850,6 +856,7 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
     e.preventDefault();
     const startX     = e.clientX;
     const origStart  = clip.startTime;
+    const gesture    = newGestureId(); // the whole trim is one undo step
 
     function onMove(ev) {
       const dx   = ev.clientX - startX;
@@ -857,8 +864,11 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
       // utils/clipTiming.js: moves the source start by dSec * speed (it used
       // to move it by dSec, wrong for any clip not at 1x).
       const { trimStart, trimEnd, shift } = trimStartBy(clip, dSec);
-      dispatch({ type: "TRIM_CLIP", clipId: clip.id, trimStart, trimEnd });
-      dispatch({ type: "MOVE_CLIP", clipId: clip.id, startTime: Math.max(0, origStart + shift) });
+      // the volume envelope is re-cut from the clip as it was when the drag began, so dragging in and back out
+      // loses nothing
+      const volumePoints = clip.volumePoints ? trimVolumePointsStart(clip.volumePoints, shift) : undefined;
+      dispatch({ type: "TRIM_CLIP", clipId: clip.id, trimStart, trimEnd, volumePoints, gesture });
+      dispatch({ type: "MOVE_CLIP", clipId: clip.id, startTime: Math.max(0, origStart + shift), gesture });
     }
     function onUp() {
       window.removeEventListener("mousemove", onMove);
@@ -872,12 +882,13 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
   const onTrimEnd = useCallback((e, clip) => {
     e.preventDefault();
     const startX    = e.clientX;
+    const gesture   = newGestureId(); // the whole trim is one undo step
 
     function onMove(ev) {
       const dx       = ev.clientX - startX;
       const dSec     = dx / zoom;
       const { trimStart, trimEnd } = trimEndBy(clip, dSec);
-      dispatch({ type: "TRIM_CLIP", clipId: clip.id, trimStart, trimEnd });
+      dispatch({ type: "TRIM_CLIP", clipId: clip.id, trimStart, trimEnd, gesture });
     }
     function onUp() {
       window.removeEventListener("mousemove", onMove);
@@ -1841,9 +1852,9 @@ function SequencerPanelBase({
             <span style={{ fontSize: 9.5, color: isOpal ? "rgba(6,18,27,0.6)" : "var(--onyx-text-faint)" }}>
               {selectedClip.label || "Clip"} · {(selectedClip.trimEnd - selectedClip.trimStart).toFixed(1)}s
             </span>
-            <input type="range" min={0} max={100} step={1}
+            <input type="range" min={0} max={100} step={1} {...volumeSliderGesture.bind}
               value={selectedClip.volume ?? 100}
-              onChange={e => dispatch({ type: "VOLUME_CLIP", clipId: selected, volume: Number(e.target.value) })}
+              onChange={e => dispatch({ type: "VOLUME_CLIP", clipId: selected, volume: Number(e.target.value), gesture: volumeSliderGesture.id() })}
               style={{ width: 56, accentColor: "var(--onyx-cyan)", cursor: "pointer" }}
               title="Clip volume"/>
             <span style={{ fontSize: 9, color: isOpal ? "rgba(6,18,27,0.6)" : "var(--onyx-text-faint)", fontFamily: "monospace", minWidth: 22 }}>
