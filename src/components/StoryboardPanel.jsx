@@ -10,6 +10,8 @@ import { sceneMediaIsAiGenerated } from "../utils/reportOutput.js";
 import { useVideoModels, LONG_SCENE_SECONDS } from "../utils/videoModels.js";
 import { DEFAULT_VIDEO_MODEL } from "../utils/defaultVideoModel.js";
 import { sceneResolution } from "../utils/videoResolution.js";
+import HookPicker from "./HookPicker.jsx";
+import { narrationOpeningRequest, applyNarrationHook } from "../utils/copyWriter.js";
 
 function normalizeNarrationText(value) {
   return String(value || "").replace(/\s+/g, " ").trim();
@@ -270,6 +272,9 @@ export default function StoryboardPanel({
       }
     })();
   }, []);
+
+  // Scene 1's "3 hooks" picker: the id of the scene it is open for (null = closed).
+  const [hookSceneId, setHookSceneId] = useState(null);
 
   const updateField = (sceneId, field, value) => {
     const next = scenes.map((sc) => {
@@ -1011,7 +1016,32 @@ export default function StoryboardPanel({
               onClick={(e) => e.stopPropagation()}
             >
               Narration <HelpTooltip topic="narration" />
+              {index === 0 && String(sc.narration || "").trim() ? (
+                <button
+                  type="button"
+                  onClick={() => setHookSceneId(sc.id)}
+                  style={{ marginLeft: "auto", fontSize: 11, fontWeight: 700, padding: "3px 9px", borderRadius: 999, cursor: "pointer", border: "1px solid var(--onyx-hairline-strong)", background: "var(--onyx-surface)", color: "var(--onyx-text)" }}
+                  title="Write three alternative openings for this scene"
+                >
+                  ✨ 3 hooks
+                </button>
+              ) : null}
             </div>
+            {String(hookSceneId) === String(sc.id) ? (() => {
+              // Only the opening sentence is rewritten; the rest of the narration is left exactly as it is.
+              const req = narrationOpeningRequest(scenes, index);
+              return (
+                <HookPicker
+                  open
+                  onClose={() => setHookSceneId(null)}
+                  script={req.script}
+                  context={req.context}
+                  mode="opening"
+                  replacing={req.script}
+                  onPick={(text) => updateField(sc.id, "narration", applyNarrationHook(sc.narration || "", text))}
+                />
+              );
+            })() : null}
             {parseLeadingSpeakerTag(sc.narration).length > 0 && (
               <div
                 style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 4 }}
