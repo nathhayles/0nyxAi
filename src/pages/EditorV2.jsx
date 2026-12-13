@@ -38,6 +38,7 @@ import Toast from "../components/Toast.jsx";
 import { useToast } from "../state/useToast.jsx";
 import { bucketFilesByAssetType } from "../utils/mediaType.js";
 import SafeZoneOverlay from "../components/SafeZoneOverlay.jsx";
+import { musicRequestFields } from "../utils/musicPlacement.js";
 import { resolveCaptionPosition, captionPreviewPosition, captionPreviewMaxWidth, captionPreviewBoxSizing } from "../utils/captionPlacement.js";
 import DesktopOnlyGate from "../components/DesktopOnlyGate.jsx";
 import { stripNarrationTags } from "../utils/narrationTags.js";
@@ -1856,6 +1857,8 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
     musicVolume:     musicVolume ?? 60,
     musicVolumePoints: musicClip?.volumePoints || null,
     musicDuration:   musicClip ? (musicClip.trimEnd - musicClip.trimStart) : null,
+    // Where the clip sits (timeline start, start inside the file) so the export matches the preview.
+    ...musicRequestFields(musicClip),
     voiceoverVolume: voiceoverVolume ?? 100,
     sfxVolume:       sfxVolume ?? 80,
     renderMode:      "download",
