@@ -209,6 +209,9 @@ export function importFromScenes(scenes = [], globalMusicUrl = "", globalMusicNa
         volume:    100,
         label:     `VO S${i + 1}`,
         sceneId:   sc.id,
+        // a lip-synced scene's voice is baked into its video: the editor does not let it be moved, trimmed or split
+        // (the export ignores trim/offset for it)
+        ...(sc.lipSynced ? { lipSynced: true } : {}),
       }));
     }
 
@@ -325,6 +328,23 @@ function snapVoToScene(tracks, voClipId) {
 
 // ─── reducer ─────────────────────────────────────────────────────────────────
 
+// ── Voiceover rules (the editor and the export must agree: see utils/voiceoverExport.js) ──
+const voiceClip = (state, clipId) => state.tracks.find(t => t.key === "voiceover")?.clips.find(c => c.id === clipId) || null;
+// a lip-synced scene's voice is baked into its video: it cannot be moved, trimmed or split
+const isLockedVoice = (state, clipId) => !!voiceClip(state, clipId)?.lipSynced;
+const sceneVideoClips = (state, sceneId) =>
+  (state.tracks.find(t => t.key === "video")?.clips || []).filter(c => sceneId != null && String(c.sceneId) === String(sceneId))
+    .sort((a, b) => a.startTime - b.startTime);
+const clipLen = (c) => (Number(c.trimEnd) || 0) - (Number(c.trimStart) || 0);
+// a voice never starts before its scene, and always starts inside it
+function clampVoiceStart(state, vo, startTime) {
+  const g = sceneVideoClips(state, vo.sceneId);
+  if (!g.length) return Math.max(0, startTime);
+  const lo = g[0].startTime;
+  const last = g[g.length - 1];
+  const hi = Math.max(lo, last.startTime + clipLen(last) - 0.1);
+  return Math.min(hi, Math.max(lo, startTime));
+}
 export function timelineReducer(state, action) {
   switch (action.type) {
 
@@ -448,6 +468,7 @@ export function timelineReducer(state, action) {
     case "SPLIT_CLIP": {
       // action: { clipId, atTime } — split clip at absolute timeline time
       const { clipId, atTime } = action;
+      if (isLockedVoice(state, clipId)) return state;
       const tracks = state.tracks.map(t => {
         const idx = t.clips.findIndex(c => c.id === clipId);
         if (idx < 0) return t;
@@ -468,9 +489,12 @@ export function timelineReducer(state, action) {
 
       if (!trackKey) {
         // same track move
+        if (isLockedVoice(state, clipId)) return state;
+        const vo = voiceClip(state, clipId);
+        const at = vo ? clampVoiceStart(state, vo, startTime) : Math.max(0, startTime);
         const tracks = state.tracks.map(t => ({
           ...t,
-          clips: t.clips.map(c => c.id === clipId ? { ...c, startTime: Math.max(0, startTime) } : c),
+          clips: t.clips.map(c => c.id === clipId ? { ...c, startTime: at } : c),
         }));
         return { ...state, tracks };
       }
@@ -540,6 +564,7 @@ export function timelineReducer(state, action) {
       // action: { clipId, trimStart, trimEnd }
       // sourceDuration follows the trims: the export and every later speed
       // change read it (see utils/clipTiming.js).
+      if (isLockedVoice(state, action.clipId)) return state;
       const tracks = state.tracks.map(t => ({
         ...t,
         clips: t.clips.map(c => {
