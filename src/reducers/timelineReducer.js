@@ -279,20 +279,7 @@ export function snapTargets(state, excludeClipId = null) {
 /** Piecewise-linear interpolation of a volume envelope at time t (seconds,
  *  local to the clip). Holds flat before the first / after the last point.
  *  Returns 100 (no attenuation) when points is null/empty/length 1. */
-export function evalVolumeEnvelope(points, t) {
-  if (!points || points.length < 2) return points?.[0]?.v ?? 100;
-  const pts = [...points].sort((a, b) => a.t - b.t);
-  if (t <= pts[0].t) return pts[0].v;
-  if (t >= pts[pts.length - 1].t) return pts[pts.length - 1].v;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i], b = pts[i + 1];
-    if (t >= a.t && t <= b.t) {
-      const frac = b.t === a.t ? 0 : (t - a.t) / (b.t - a.t);
-      return a.v + (b.v - a.v) * frac;
-    }
-  }
-  return 100;
-}
+export { evalVolumeEnvelope } from "../utils/clipTiming.js"; // one implementation, shared with the clip-cutting helpers
 
 /** Overlap duration (seconds) between two ranges; <= 0 means no overlap. */
 export function rangesOverlapDuration(aStart, aEnd, bStart, bEnd) {
@@ -559,7 +546,9 @@ export function timelineReducer(state, action) {
           if (c.id !== action.clipId) return c;
           const speed = Number(c.speed) > 0 ? Number(c.speed) : 1;
           return { ...c, trimStart: action.trimStart, trimEnd: action.trimEnd,
-            sourceDuration: (action.trimEnd - action.trimStart) * speed };
+            sourceDuration: (action.trimEnd - action.trimStart) * speed,
+            // a left trim re-cuts the volume points (utils/clipTiming trimVolumePointsStart); none given = unchanged
+            ...(action.volumePoints !== undefined ? { volumePoints: action.volumePoints } : {}) };
         }),
       }));
       return { ...state, tracks };

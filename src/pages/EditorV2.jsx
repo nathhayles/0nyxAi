@@ -39,9 +39,12 @@ import { useToast } from "../state/useToast.jsx";
 import { bucketFilesByAssetType } from "../utils/mediaType.js";
 import SafeZoneOverlay from "../components/SafeZoneOverlay.jsx";
 import { musicRequestFields } from "../utils/musicPlacement.js";
+import { envelopeLocalTime } from "../utils/clipTiming.js";
 import { resolveCaptionPosition, captionPreviewPosition, captionPreviewMaxWidth, captionPreviewBoxSizing, captionBoxPreviewStyles } from "../utils/captionPlacement.js";
 import DesktopOnlyGate from "../components/DesktopOnlyGate.jsx";
 import BeatSnapSheet from "../components/BeatSnapSheet.jsx";
+import { createHistory, newGestureId } from "../utils/historyStack.js";
+import { mergeVoiceoverSettings } from "../utils/timelineReload.js";
 import { stripNarrationTags } from "../utils/narrationTags.js";
 import { TALKING_PRESENTER, PRESENTER_CAPABILITIES, presenterSceneBody } from "../utils/talkingPresenter.js";
 import { voiceoverReplacedChanges, resyncedChanges, voiceInVideoSceneIds } from "../utils/lipSyncState.js";
@@ -794,7 +797,7 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
 
   function handleFxMouseMove(e) {
     if (!fxDragRef.current || !frameRef.current) return;
-    const { type, clipId, startX, startY, startXPct, startYPct, startSizePct } = fxDragRef.current;
+    const { type, clipId, startX, startY, startXPct, startYPct, startSizePct, gesture } = fxDragRef.current;
     const rect = frameRef.current.getBoundingClientRect();
     const dx = ((e.clientX - startX) / rect.width)  * 100;
     const dy = ((e.clientY - startY) / rect.height) * 100;
@@ -802,24 +805,24 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
       onFxUpdate?.(clipId, {
         xPct: Math.max(3, Math.min(97, startXPct + dx)),
         yPct: Math.max(3, Math.min(97, startYPct + dy)),
-      });
+      }, gesture);
     } else {
       const delta = (Math.abs(dx) > Math.abs(dy) ? dx : dy);
       const newSizePct = Math.max(3, Math.min(80, startSizePct + delta));
       fxDragRef.current.currentSizePct = newSizePct;
-      onFxUpdate?.(clipId, { sizePct: newSizePct });
+      onFxUpdate?.(clipId, { sizePct: newSizePct }, gesture);
     }
   }
 
   function handleFxMouseUp() {
     if (fxDragRef.current) {
-      const { type, clipId, startXPct, startYPct, startSizePct, currentSizePct } = fxDragRef.current;
+      const { type, clipId, startXPct, startYPct, startSizePct, currentSizePct, gesture } = fxDragRef.current;
       if (type === "resize") {
         onFxUpdate?.(clipId, {
           sizePct: currentSizePct ?? startSizePct,
           xPct: startXPct,
           yPct: startYPct,
-        });
+        }, gesture);
       }
       onFxDragEnd?.();
     }
@@ -837,7 +840,7 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
 
   function handleBrollMouseMove(e) {
     if (!brollDragRef.current || !frameRef.current) return;
-    const { type, clipId, startX, startY, startXPct, startYPct, startSizePct } = brollDragRef.current;
+    const { type, clipId, startX, startY, startXPct, startYPct, startSizePct, gesture } = brollDragRef.current;
     const rect = frameRef.current.getBoundingClientRect();
     const dx = ((e.clientX - startX) / rect.width)  * 100;
     const dy = ((e.clientY - startY) / rect.height) * 100;
@@ -845,24 +848,24 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
       onBrollUpdate?.(clipId, {
         xPct: Math.max(3, Math.min(97, startXPct + dx)),
         yPct: Math.max(3, Math.min(97, startYPct + dy)),
-      });
+      }, gesture);
     } else {
       const delta = (Math.abs(dx) > Math.abs(dy) ? dx : dy);
       const newSizePct = Math.max(10, Math.min(100, startSizePct + delta));
       brollDragRef.current.currentSizePct = newSizePct;
-      onBrollUpdate?.(clipId, { sizePct: newSizePct });
+      onBrollUpdate?.(clipId, { sizePct: newSizePct }, gesture);
     }
   }
 
   function handleBrollMouseUp() {
     if (brollDragRef.current) {
-      const { type, clipId, startXPct, startYPct, startSizePct, currentSizePct } = brollDragRef.current;
+      const { type, clipId, startXPct, startYPct, startSizePct, currentSizePct, gesture } = brollDragRef.current;
       if (type === "resize") {
         onBrollUpdate?.(clipId, {
           sizePct: currentSizePct ?? startSizePct,
           xPct: startXPct,
           yPct: startYPct,
-        });
+        }, gesture);
       }
       onBrollDragEnd?.();
     }
@@ -1122,7 +1125,7 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
                         <div key={k}
                           onMouseDown={e => {
                             e.stopPropagation();
-                            brollDragRef.current = { type:"resize", clipId:brollActive.id, startX:e.clientX, startY:e.clientY, startXPct:bXPct, startYPct:bYPct, startSizePct:bSizePct };
+                            brollDragRef.current = { type:"resize", clipId:brollActive.id, startX:e.clientX, startY:e.clientY, startXPct:bXPct, startYPct:bYPct, startSizePct:bSizePct, gesture:newGestureId() };
                           }}
                           style={{
                             position:"absolute", width:10, height:10,
@@ -1213,7 +1216,7 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
                         if (!brollActive) return;
                         e.stopPropagation();
                         onSelectClip?.(brollActive.id);
-                        brollDragRef.current = { type:"move", clipId:brollActive.id, startX:e.clientX, startY:e.clientY, startXPct:bXPct, startYPct:bYPct, startSizePct:bSizePct };
+                        brollDragRef.current = { type:"move", clipId:brollActive.id, startX:e.clientX, startY:e.clientY, startXPct:bXPct, startYPct:bYPct, startSizePct:bSizePct, gesture:newGestureId() };
                       }}
                     >
                       <img
@@ -1454,7 +1457,7 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
                     <div key={k}
                       onMouseDown={e => {
                         e.stopPropagation();
-                        fxDragRef.current = { type:"resize", clipId:clip.id, startX:e.clientX, startY:e.clientY, startXPct:xPct, startYPct:yPct, startSizePct:sizePct };
+                        fxDragRef.current = { type:"resize", clipId:clip.id, startX:e.clientX, startY:e.clientY, startXPct:xPct, startYPct:yPct, startSizePct:sizePct, gesture:newGestureId() };
                       }}
                       style={{
                         position:"absolute", width:10, height:10,
@@ -1472,7 +1475,7 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
                   onMouseDown={e => {
                     e.stopPropagation();
                     onSelectClip?.(clip.id);
-                    fxDragRef.current = { type:"move", clipId:clip.id, startX:e.clientX, startY:e.clientY, startXPct:xPct, startYPct:yPct, startSizePct:sizePct };
+                    fxDragRef.current = { type:"move", clipId:clip.id, startX:e.clientX, startY:e.clientY, startXPct:xPct, startYPct:yPct, startSizePct:sizePct, gesture:newGestureId() };
                   }}
                   style={{
                     position:"absolute",
@@ -1941,46 +1944,37 @@ export default function EditorV2() {
   // this component but by the time any of these callbacks actually run
   // (always post-mount, from a user action), it's already initialized --
   // same closure pattern moveScene/deleteScene/etc. already rely on.
-  const historyRef = useRef({ past: [], future: [] });
-  const pushHistorySnapshot = useCallback(() => {
-    historyRef.current.past.push({
-      timelineState: JSON.parse(JSON.stringify(timelineState)),
-      scenes: JSON.parse(JSON.stringify(scenesRef.current)),
-    });
-    if (historyRef.current.past.length > 50) historyRef.current.past.shift();
-    historyRef.current.future = [];
-  }, [timelineState]);
+  // One undo step per GESTURE (utils/historyStack.js): a drag, trim, volume-point drag or slider fires an event
+  // on every mouse-move, and each carries the same `gesture` id, so only the first records a step (and only the
+  // first makes the deep copy). Events with no id are one step each, as before.
+  const historyRef = useRef(null);
+  if (!historyRef.current) historyRef.current = createHistory({ limit: 50 });
+  const takeSnapshot = useCallback(() => ({
+    timelineState: JSON.parse(JSON.stringify(timelineState)),
+    scenes: JSON.parse(JSON.stringify(scenesRef.current)),
+  }), [timelineState]);
+  const pushHistorySnapshot = useCallback((gesture) => {
+    historyRef.current.record(takeSnapshot, gesture);
+  }, [takeSnapshot]);
   const dispatchWithHistory = useCallback((action) => {
     const noRecord = ["SEEK", "TRACK_VOLUME", "LOAD_STATE", "SELECT"];
-    if (!noRecord.includes(action.type)) pushHistorySnapshot();
+    if (!noRecord.includes(action.type)) pushHistorySnapshot(action.gesture);
     dispatch(action);
   }, [dispatch, pushHistorySnapshot]);
 
   const undoTimeline = useCallback(() => {
-    const { past, future } = historyRef.current;
-    if (!past.length) return;
-    const prev = past[past.length - 1];
-    historyRef.current.past = past.slice(0, -1);
-    historyRef.current.future = [
-      { timelineState: JSON.parse(JSON.stringify(timelineState)), scenes: JSON.parse(JSON.stringify(scenesRef.current)) },
-      ...future,
-    ];
+    const prev = historyRef.current.undo(takeSnapshot());
+    if (!prev) return;
     dispatch({ type: "LOAD_STATE", state: prev.timelineState });
     setScenes(prev.scenes);
-  }, [dispatch, timelineState]);
+  }, [dispatch, takeSnapshot]);
 
   const redoTimeline = useCallback(() => {
-    const { past, future } = historyRef.current;
-    if (!future.length) return;
-    const next = future[0];
-    historyRef.current.future = future.slice(1);
-    historyRef.current.past = [
-      ...past,
-      { timelineState: JSON.parse(JSON.stringify(timelineState)), scenes: JSON.parse(JSON.stringify(scenesRef.current)) },
-    ];
+    const next = historyRef.current.redo(takeSnapshot());
+    if (!next) return;
     dispatch({ type: "LOAD_STATE", state: next.timelineState });
     setScenes(next.scenes);
-  }, [dispatch, timelineState]);
+  }, [dispatch, takeSnapshot]);
 
   // DEBUG: expose timeline state for console inspection
   useEffect(() => { window.__timelineState = timelineState; }, [timelineState]);
@@ -2566,7 +2560,7 @@ export default function EditorV2() {
               // ever changes to preserve/merge the saved voiceover track instead, legacy
               // sceneId-less orphans can reappear; re-add an explicit dedup pass then.
               if (st.key === "voiceover")
-                return base.tracks.find(bt => bt.key === st.key) ?? st;
+                return mergeVoiceoverSettings(base.tracks.find(bt => bt.key === st.key) ?? st, st);
               if (st.key === "sfx" && sfxNeedsRebuild)
                 return base.tracks.find(bt => bt.key === "sfx") ?? st;
               return st;
@@ -3810,17 +3804,19 @@ export default function EditorV2() {
           // music envelope's keyframes up and down produced zero audible
           // change in the live preview, and preview volume didn't match what
           // the real export actually produces.
-          const clipLocalTimeForVolume = newPH - clip.startTime + clip.trimStart;
+          // Two different clocks: the envelope is read from the clip's visible start (as the editor draws it and the
+          // export applies it), while the audio FILE is seeked to trimStart further in. The preview used to read
+          // the envelope at the file position too, so any trimmed clip's envelope ran ahead of the drawing.
+          const sourceTime = newPH - clip.startTime + clip.trimStart;
           const ceilingMultiplier = AUDIO_CEILING_MULTIPLIERS[key] ?? 1;
           const envelopeV = clip.volumePoints?.length
-            ? evalVolumeEnvelope(clip.volumePoints, clipLocalTimeForVolume)
+            ? evalVolumeEnvelope(clip.volumePoints, envelopeLocalTime(clip, newPH))
             : 100;
           el.volume = track.muted ? 0 : Math.min(1, Math.max(0,
             volRef.current * ((track.volume ?? 100) / 100) * ceilingMultiplier * (envelopeV / 100)
           ));
           if (inRange) {
-            const localTime = clipLocalTimeForVolume;
-            if (Math.abs(el.currentTime - localTime) > 0.25) el.currentTime = localTime;
+            if (Math.abs(el.currentTime - sourceTime) > 0.25) el.currentTime = sourceTime;
             if (el.paused && !el.dataset.playFailed) {
               el.play().catch(err => {
                 el.dataset.playFailed = "1";
@@ -4450,12 +4446,14 @@ export default function EditorV2() {
     return () => window.removeEventListener("onyx-add-scene", handler);
   }, [addScene]);
 
-  const updateFxClip = useCallback((clipId, changes) => {
-    dispatchWithHistory({ type: "UPDATE_CLIP", clipId, changes });
+  // `gesture`: one id for a whole canvas drag/resize (made in PreviewCanvas when the drag starts), so the drag is
+  // one undo step instead of one per mouse-move.
+  const updateFxClip = useCallback((clipId, changes, gesture) => {
+    dispatchWithHistory({ type: "UPDATE_CLIP", clipId, changes, gesture });
   }, [dispatchWithHistory]);
 
-  const updateBrollClip = useCallback((clipId, changes) => {
-    dispatchWithHistory({ type: "UPDATE_CLIP", clipId, changes });
+  const updateBrollClip = useCallback((clipId, changes, gesture) => {
+    dispatchWithHistory({ type: "UPDATE_CLIP", clipId, changes, gesture });
   }, [dispatchWithHistory]);
 
   // Unified selection — same SELECT action the timeline's clip clicks
