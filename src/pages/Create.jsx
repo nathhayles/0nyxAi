@@ -26,6 +26,8 @@ import { MOTION_REFERENCE_ENABLED } from "../utils/motionReference.js";
 import { useVideoModels, LONG_SCENE_SECONDS } from "../utils/videoModels.js";
 import { defaultVideoModelFor } from "../utils/defaultVideoModel.js";
 import TipWrap from "../components/TipWrap.js";
+import HookPicker from "../components/HookPicker.jsx";
+import { splitOpening, applyOpening } from "../utils/copyWriter.js";
 
 const AUTOSAVE_KEY = "onyx_editor_autosave_v2";
 
@@ -154,6 +156,7 @@ export default function CreatePage() {
   const [session, setSession] = useState(null);
   const [sessionLoading, setSessionLoading] = useState(true);
   const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" && window.innerWidth < 768);
+  const [hooksOpen, setHooksOpen] = useState(false);
 
   // Credits from shared context
   const { balance: credits, refreshCredits } = useCredits();
@@ -991,6 +994,26 @@ export default function CreatePage() {
                 marginBottom: 12,
                 boxSizing: "border-box",
               }}
+            />
+            {/* "3 hooks": three alternative opening lines. Picking one replaces only the first line/sentence. */}
+            <div style={{ display: "flex", justifyContent: isMobile ? "stretch" : "flex-start", marginBottom: 12 }}>
+              <button
+                type="button"
+                onClick={() => setHooksOpen(true)}
+                disabled={script.trim().length < 15}
+                style={{ minHeight: 48, width: isMobile ? "100%" : "auto", padding: "0 18px", borderRadius: 12, fontSize: 15, fontWeight: 700, cursor: script.trim().length < 15 ? "not-allowed" : "pointer", opacity: script.trim().length < 15 ? 0.5 : 1, border: "1px solid var(--onyx-hairline-strong)", background: "var(--onyx-surface)", color: "var(--onyx-text)" }}
+              >
+                ✨ 3 hooks for my opening line
+              </button>
+            </div>
+            <HookPicker
+              open={hooksOpen}
+              onClose={() => setHooksOpen(false)}
+              script={splitOpening(script).opening}
+              context={script.slice(splitOpening(script).end).trim()}
+              mode="opening"
+              replacing={splitOpening(script).opening}
+              onPick={(text) => setScript(applyOpening(script, text))}
             />
           </div>
 

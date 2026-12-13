@@ -5,6 +5,8 @@ import { purchasesAllowed, storeSafeMessage } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
 import TipWrap from "../components/TipWrap.js";
 import PublishDestinations from "../components/PublishDestinations.jsx";
+import CaptionSuggest from "../components/CaptionSuggest.jsx";
+import { isCopyPlatform } from "../utils/copyWriter.js";
 import {
   pickInitialBrandId, reelBrandHint, connectedMap, overrideFields, tiktokQuery, chooseDestination,
   platformsWithoutDestination, describePublishError, PLATFORM_LABELS,
@@ -667,6 +669,12 @@ export default function Publish() {
                 </TipWrap>
               </div>
             </div>
+            <CaptionSuggest
+              platform={isCopyPlatform(selectedPlatforms[0]) ? selectedPlatforms[0] : undefined}
+              platformLabel={PLATFORMS.find(pl => pl.id === selectedPlatforms[0])?.label}
+              project={selectedProject}
+              onUse={(text, tags) => { setCaption(text); setHashtags(tags); }}
+            />
             <div style={{ marginBottom: 14 }}>
               <label style={{ fontSize: 12, color: "#94a3b8" }}>Caption</label>
               <textarea data-tip="publish.caption" style={{ ...inputS, minHeight: 80, resize: "vertical" }} value={caption} onChange={e => setCaption(e.target.value)} placeholder="Write a caption..." />
