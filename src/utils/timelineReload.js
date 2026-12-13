@@ -14,7 +14,7 @@
 //    `placedOffset`; anchorVoiceoverClips (utils/sceneAutoFit.js) turns it into a start time from the scene's current
 //    start and drops the marker. An offset (not a time) so moving or re-fitting the scene still carries the voiceover.
 import { VOICEOVER_OFFSET } from "./sceneAutoFit.js";
-const SETTINGS = ["volume", "volumePoints", "fadeIn", "fadeOut", "muted"];
+const SETTINGS = ["volume", "volumePoints", "fadeIn", "fadeOut", "muted", "splitFrom"]; // splitFrom: set when the clip was split (utils/clipTiming.js splitClip)
 
 // A SPLIT voiceover is several saved clips of one scene and one audio file, each with its own part of the file. The
 // rebuilt track has one clip per scene, so the extra pieces are re-created from it. It is a split when the saved pieces of
@@ -96,7 +96,8 @@ export function mergeVoiceoverSettings(rebuiltTrack, savedTrack, savedVideoTrack
       return out.length ? out : [c];
     }
     const match = pool.get(k)?.shift();
-    return [match ? (apply(c, match) || c) : c];
+    // a clip marked at split time has a REAL trim even when it looks untrimmed (a lone left half): always apply it
+    return [match ? (apply(c, match, undefined, match.splitFrom != null) || c) : c];
   });
   return { ...rebuiltTrack, clips };
 }
