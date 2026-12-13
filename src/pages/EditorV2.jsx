@@ -39,7 +39,7 @@ import { useToast } from "../state/useToast.jsx";
 import { bucketFilesByAssetType } from "../utils/mediaType.js";
 import SafeZoneOverlay from "../components/SafeZoneOverlay.jsx";
 import { musicRequestFields } from "../utils/musicPlacement.js";
-import { envelopeLocalTime } from "../utils/clipTiming.js";
+import { envelopeLocalTime, sourceAudioVolumeAt } from "../utils/clipTiming.js";
 import { resolveCaptionPosition, captionPreviewPosition, captionPreviewMaxWidth, captionPreviewBoxSizing, captionBoxPreviewStyles } from "../utils/captionPlacement.js";
 import DesktopOnlyGate from "../components/DesktopOnlyGate.jsx";
 import BeatSnapSheet from "../components/BeatSnapSheet.jsx";
@@ -2560,7 +2560,7 @@ export default function EditorV2() {
               // ever changes to preserve/merge the saved voiceover track instead, legacy
               // sceneId-less orphans can reappear; re-add an explicit dedup pass then.
               if (st.key === "voiceover")
-                return mergeVoiceoverSettings(base.tracks.find(bt => bt.key === st.key) ?? st, st);
+                return mergeVoiceoverSettings(base.tracks.find(bt => bt.key === st.key) ?? st, st, savedVideoTrack);
               if (st.key === "sfx" && sfxNeedsRebuild)
                 return base.tracks.find(bt => bt.key === "sfx") ?? st;
               return st;
@@ -3129,7 +3129,7 @@ export default function EditorV2() {
         const { cur: curUpload } = getUploadSlots();
         if (curUpload.wrapper) curUpload.wrapper.style.visibility = 'visible';
         syncOverlay(curUpload.img, curUpload.video, arollSrc, arollLocalTime,
-          !!arollScene?.sourceAudioMuted, (arollScene?.sourceAudioVolume ?? 100) / 100, arollScene?.fitMode);
+          !!arollScene?.sourceAudioMuted, sourceAudioVolumeAt(arollScene, videoClipScrub, ph), arollScene?.fitMode);
       } else {
         // No A-roll clip active at all (B-roll can outlive A-roll's own
         // clip — see clip_broll_1 on reel 9c3ed13d spanning 2.1875-21.1875
@@ -3159,7 +3159,7 @@ export default function EditorV2() {
       if (slotB) slotB.style.visibility = 'hidden';
       const arollScene = scenes.find(s => s.id === clip?.sceneId);
       const muted = !!arollScene?.sourceAudioMuted;
-      const volume = (arollScene?.sourceAudioVolume ?? 100) / 100;
+      const volume = sourceAudioVolumeAt(arollScene, clip, ph);
       const fitMode = arollScene?.fitMode;
 
       const { cur: curUp, nxt: nxtUp } = getUploadSlots();
@@ -3432,7 +3432,7 @@ export default function EditorV2() {
           // share code with syncOverlay, so needed its own one-line fix.
           vidEl.style.objectFit = arollScene?.fitMode === "fill" ? "cover" : "contain";
           vidEl.muted = !!arollScene?.sourceAudioMuted;
-          vidEl.volume = Math.max(0, Math.min(1, (arollScene?.sourceAudioVolume ?? 100) / 100));
+          vidEl.volume = sourceAudioVolumeAt(arollScene, videoClip, newPH);
           if (vidEl.getAttribute('data-src') !== arollSrc) {
             vidEl.src = arollSrc;
             vidEl.setAttribute('data-src', arollSrc);
@@ -3547,7 +3547,7 @@ export default function EditorV2() {
             const { cur: curUpT, nxt: nxtUpT } = getUploadSlotsTick();
             const clipScene = scenes.find(s => s.id === clip.sceneId);
             const upMuted = !!clipScene?.sourceAudioMuted;
-            const upVolume = Math.max(0, Math.min(1, (clipScene?.sourceAudioVolume ?? 100) / 100));
+            const upVolume = sourceAudioVolumeAt(clipScene, clip, newPH);
 
             if (previewSrcRef.current !== clipSrc && !transitioningRef.current) {
               const outgoingSrc = previewSrcRef.current;
@@ -3611,6 +3611,7 @@ export default function EditorV2() {
               const localTime = (newPH - clip.startTime) * clipSpeed + clip.trimStart;
               if (Math.abs(curUpT.video.currentTime - localTime) > 0.3) curUpT.video.currentTime = localTime;
               curUpT.video.playbackRate = clipSpeed;
+              curUpT.video.volume = sourceAudioVolumeAt(clipScene, clip, newPH); // every tick: the volume envelope moves while playing
               if (curUpT.video.paused) curUpT.video.play().catch(err => console.error("[preview] play() failed for A-roll upload:", err));
             }
             skipArollSync = true;

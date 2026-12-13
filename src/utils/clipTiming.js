@@ -146,3 +146,18 @@ export function trimStartBy(clip, dx) {
 export function trimEndBy(clip, dx) {
   return { trimStart: clip.trimStart, trimEnd: Math.max(clip.trimStart + MIN_CLIP, clip.trimEnd + dx) };
 }
+
+// The level (0-1) a scene video's own sound plays at in the editor preview: the scene's source-audio volume times
+// the clip's volume envelope at the playhead. The export applies the envelope (render.js videoToVideo ->
+// volumeFilterChain); the preview set the scene volume only, so a dip drawn on a video clip changed the export but
+// not what you heard. Mute is separate (el.muted). One helper, used wherever a scene video's volume is set.
+export function sourceAudioVolumeAt(scene, clip, playhead) {
+  const raw = Number(scene?.sourceAudioVolume);
+  const base = Number.isFinite(raw) ? Math.min(100, Math.max(0, raw)) : 100;
+  let env = 100;
+  if (clip?.volumePoints?.length) {
+    const e = evalVolumeEnvelope(clip.volumePoints, envelopeLocalTime(clip, playhead));
+    env = Number.isFinite(e) ? Math.min(100, Math.max(0, e)) : 100;
+  }
+  return (base / 100) * (env / 100);
+}

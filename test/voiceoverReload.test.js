@@ -18,11 +18,11 @@ describe("voiceover settings survive a reload", () => {
     assert.equal(c1.fadeIn, 1); assert.equal(c1.fadeOut, 2); assert.equal(c1.muted, true);
     assert.equal(out.clips[1].volume, 100);
   });
-  test("position and length still come from the scene (a moved voiceover is re-anchored, as before)", () => {
+  test("the rebuilt clip's id and position stay (position is restored later, by the anchor, from placedOffset; trim is in voiceoverPlacementReload.test.js)", () => {
     const rebuilt = track([vo("n", "s1", "a.mp3", { startTime: 0.15, trimEnd: 3 })]);
-    const saved = track([vo("o", "s1", "a.mp3", { startTime: 4, trimStart: 1, trimEnd: 2, volume: 50 })]);
+    const saved = track([vo("o", "s1", "a.mp3", { startTime: 4, volume: 50 })]);
     const c = mergeVoiceoverSettings(rebuilt, saved).clips[0];
-    assert.equal(c.startTime, 0.15); assert.equal(c.trimStart, 0); assert.equal(c.trimEnd, 3);
+    assert.equal(c.id, "n"); assert.equal(c.startTime, 0.15);
     assert.equal(c.volume, 50);
   });
   test("a regenerated voiceover (a different file) starts fresh: old points would not fit the new length", () => {
@@ -58,6 +58,6 @@ describe("voiceover settings survive a reload", () => {
   });
   test("the editor's reload uses it for the voiceover track", async () => {
     const src = await readFile(new URL("../src/pages/EditorV2.jsx", import.meta.url), "utf8");
-    assert.match(src, /mergeVoiceoverSettings\(base\.tracks\.find\(bt => bt\.key === st\.key\) \?\? st, st\)/);
+    assert.match(src, /mergeVoiceoverSettings\(base\.tracks\.find\(bt => bt\.key === st\.key\) \?\? st, st, savedVideoTrack\)/);
   });
 });
