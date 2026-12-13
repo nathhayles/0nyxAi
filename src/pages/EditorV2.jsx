@@ -41,6 +41,7 @@ import SafeZoneOverlay from "../components/SafeZoneOverlay.jsx";
 import { musicRequestFields } from "../utils/musicPlacement.js";
 import { resolveCaptionPosition, captionPreviewPosition, captionPreviewMaxWidth, captionPreviewBoxSizing } from "../utils/captionPlacement.js";
 import DesktopOnlyGate from "../components/DesktopOnlyGate.jsx";
+import BeatSnapSheet from "../components/BeatSnapSheet.jsx";
 import { stripNarrationTags } from "../utils/narrationTags.js";
 import { TALKING_PRESENTER, PRESENTER_CAPABILITIES, presenterSceneBody } from "../utils/talkingPresenter.js";
 import { voiceoverReplacedChanges, resyncedChanges, voiceInVideoSceneIds } from "../utils/lipSyncState.js";
@@ -1997,6 +1998,7 @@ export default function EditorV2() {
     }
   }, []);
   const toast = useToast();
+  const [beatSheetOpen, setBeatSheetOpen] = useState(false); // "Snap cuts to beat"
   const [activeScene,      setActiveScene]      = useState(null);
   const [title,            setTitle]            = useState("Untitled Reel");
   // GEO-Ready Output Package Step 1.
@@ -5545,6 +5547,8 @@ export default function EditorV2() {
               onLoopChange={(a, b) => { setLoopIn(a); setLoopOut(b); }}
               ratio={ratio} onRatioChange={setRatio}
               onUndo={undoTimeline} onRedo={redoTimeline}
+              onSnapToBeat={() => setBeatSheetOpen(true)}
+              canSnapToBeat={!!timelineState.tracks.find(t => t.key === "music")?.clips?.[0]?.src && (timelineState.tracks.find(t => t.key === "video")?.clips?.length || 0) >= 2}
               onUpdateActiveScene={(changes) => updateScene(activeScene, changes)}
               captionsVisible={captionsVisible}
               onCaptionsToggle={() => setCaptionsVisible(p => !p)}
@@ -5577,6 +5581,14 @@ export default function EditorV2() {
 
       {ytModalOpen && <YouTubePublishModal onClose={() => setYtModalOpen(false)} scenes={scenes} title={title}/>}
       {exportUpgrade && <ExportUpgradeModal requiredCredits={exportUpgrade.requiredCredits} onClose={() => setExportUpgrade(null)} />}
+      <BeatSnapSheet
+        open={beatSheetOpen}
+        onClose={() => setBeatSheetOpen(false)}
+        timelineState={timelineState}
+        scenes={scenes}
+        onApply={(changes) => { dispatchWithHistory({ type: "SNAP_CUTS_TO_BEAT", changes }); toast.show(`Moved ${changes.length} scene${changes.length === 1 ? "" : "s"} to the beat. Undo is in the sheet, or press Cmd/Ctrl+Z.`, "success"); }}
+        onUndo={undoTimeline}
+      />
       {magicResizeOpen && (
         <MagicResizeModal
           currentRatio={ratio}
