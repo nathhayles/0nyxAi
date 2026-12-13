@@ -39,7 +39,7 @@ import { useToast } from "../state/useToast.jsx";
 import { bucketFilesByAssetType } from "../utils/mediaType.js";
 import SafeZoneOverlay from "../components/SafeZoneOverlay.jsx";
 import { musicRequestFields } from "../utils/musicPlacement.js";
-import { resolveCaptionPosition, captionPreviewPosition, captionPreviewMaxWidth, captionPreviewBoxSizing } from "../utils/captionPlacement.js";
+import { resolveCaptionPosition, captionPreviewPosition, captionPreviewMaxWidth, captionPreviewBoxSizing, captionBoxPreviewStyles } from "../utils/captionPlacement.js";
 import DesktopOnlyGate from "../components/DesktopOnlyGate.jsx";
 import BeatSnapSheet from "../components/BeatSnapSheet.jsx";
 import { stripNarrationTags } from "../utils/narrationTags.js";
@@ -1340,6 +1340,8 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
               backgroundClip: sd.gradient ? "text" : undefined,
             };
 
+            // 9:16 solid / glass / bubble: one snug, centred background per line (the export draws it the same way)
+            const lineBoxes = captionBoxPreviewStyles({ ratio, style, bg: cBg, blur: !!sd.blur });
             return (
               <div style={{
                 position: "absolute", ...posStyle,
@@ -1348,7 +1350,8 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
                 display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
                 pointerEvents: "none", zIndex: 10,
               }}>
-                <div style={textStyle}>
+                <div style={lineBoxes ? { ...textStyle, ...lineBoxes.outer } : textStyle}>
+                  <span style={lineBoxes ? lineBoxes.inner : undefined}>
                   {(() => {
                     const timings = captionScene.word_timestamps;
                     if (!timings?.length || style !== 'karaoke') return captionText;
@@ -1378,6 +1381,7 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
                       );
                     });
                   })()}
+                  </span>
                 </div>
                 {style === "typewriter" && (
                   <div style={{
