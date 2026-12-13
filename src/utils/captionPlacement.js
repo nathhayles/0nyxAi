@@ -33,3 +33,32 @@ export const captionPreviewMaxWidth = (ratio) => (ratio === "9:16" ? `${100 - 2 
 // The caption has its own padding/border. On 9:16 the 75% limit must include them (border-box), or the
 // box ends up wider than 75% and its right edge can reach the button column. Elsewhere: the CSS default, as before.
 export const captionPreviewBoxSizing = (ratio) => (ratio === "9:16" ? "border-box" : "content-box");
+
+// ── Per-line caption backgrounds (9:16) ──────────────────────────────────────
+// The export gives the solid, glass and bubble looks one snug, centred background PER LINE (backend
+// lib/captionLines.js): the font's own line box plus a small even padding at the sides, lines touching with no gap
+// and no overlap. The preview does the same, so the two match.
+export const CAPTION_BOX_PAD_EM = 0.32; // same as the backend's BOX_PAD_EM
+
+const BOX_STYLES = new Set(["normal", "solid", "bold", "crisp", "dark", "glass", "bubble"]);
+export const captionPerLineBox = (ratio, style, hasBg) => ratio === "9:16" && !!hasBg && BOX_STYLES.has(style);
+
+// -> { outer, inner } style overrides for the caption's text box and the text inside it, or null when this look keeps
+// its old single-box styling. `outer` replaces the box's own background/padding/border (the box itself becomes
+// transparent); `inner` is the per-line background: an inline element whose background is repeated on every wrapped
+// line (box-decoration-break: clone), with side padding only, and line-height normal so the lines touch.
+export function captionBoxPreviewStyles({ ratio, style, bg, blur }) {
+  if (!captionPerLineBox(ratio, style, bg && bg !== "transparent")) return null;
+  return {
+    outer: { background: "transparent", padding: 0, border: "none", borderRadius: 0, backdropFilter: "none", WebkitBackdropFilter: "none", textAlign: "center", lineHeight: "normal" },
+    inner: {
+      background: bg,
+      padding: `0 ${CAPTION_BOX_PAD_EM}em`,
+      boxDecorationBreak: "clone",
+      WebkitBoxDecorationBreak: "clone",
+      borderRadius: 0,
+      border: "none",
+      ...(blur ? { backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)" } : {}),
+    },
+  };
+}
