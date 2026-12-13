@@ -119,6 +119,14 @@ export function splitClip(clip, atTime, rightId, minPiece = MIN_CLIP) {
     ...clip, id: rightId, startTime: atTime, duration: rightDur,
     trimStart: rightStart, trimEnd: rightStart + rightDur, sourceDuration: rightDur * speed,
   };
+  // A split voiceover's pieces are marked (saved with the timeline like any clip field): the left half looks exactly
+  // like an untrimmed clip (duration = its own length), so after the other half is deleted the reload could not tell
+  // its trim was real (utils/timelineReload.js). The id of the first clip that was split names the group.
+  if (clip.trackKey === "voiceover") {
+    const group = clip.splitFrom ?? clip.id;
+    left.splitFrom = group;
+    right.splitFrom = group;
+  }
   // each half gets the part of the volume envelope that belongs to it
   if (Array.isArray(clip.volumePoints) && clip.volumePoints.length) {
     const [lp, rp] = splitVolumePoints(clip.volumePoints, leftDur);
