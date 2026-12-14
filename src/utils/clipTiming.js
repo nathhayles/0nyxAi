@@ -169,3 +169,20 @@ export function sourceAudioVolumeAt(scene, clip, playhead) {
   }
   return (base / 100) * (env / 100);
 }
+
+// What the panel dispatches for one mouse move of a left-trim drag, computed
+// from the clip as it was when the drag began (so dragging in and back out
+// loses nothing). A video block is only trimmed: the video track keeps blocks
+// end to end (utils/videoPack.js), so the block stays put and later blocks
+// pull up. A separate MOVE to "original start + shift" would be a drag past
+// the next block and REORDER it, so none is sent. Clips on other tracks are
+// not packed, so they still move with their head.
+export function trimStartActions(clip, dSec, gesture) {
+  const { trimStart, trimEnd, shift } = trimStartBy(clip, dSec);
+  const volumePoints = clip.volumePoints ? trimVolumePointsStart(clip.volumePoints, shift) : undefined;
+  const actions = [{ type: "TRIM_CLIP", clipId: clip.id, trimStart, trimEnd, volumePoints, gesture }];
+  if (clip.trackKey !== "video") {
+    actions.push({ type: "MOVE_CLIP", clipId: clip.id, startTime: Math.max(0, (Number(clip.startTime) || 0) + shift), gesture });
+  }
+  return actions;
+}

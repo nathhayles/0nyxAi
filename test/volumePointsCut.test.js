@@ -1,7 +1,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { splitClip, splitVolumePoints, trimVolumePointsStart, envelopeLocalTime } from "../src/utils/clipTiming.js";
+import { splitClip, splitVolumePoints, trimVolumePointsStart, envelopeLocalTime, trimStartActions } from "../src/utils/clipTiming.js";
 import { evalVolumeEnvelope, timelineReducer, makeInitialState, makeClip } from "../src/reducers/timelineReducer.js";
 
 const close = (a, b, eps = 1e-6) => Math.abs(a - b) < eps;
@@ -87,9 +87,14 @@ describe("trimming the start re-cuts volume points", () => {
     }
   });
   test("the handler passes the re-cut points with the trim, computed from the clip as it was when the drag began", async () => {
+    // the handler's dispatches now come from trimStartActions (utils/clipTiming.js)
     const src = await readFile(new URL("../src/components/SequencerPanel.jsx", import.meta.url), "utf8");
-    assert.match(src, /trimVolumePointsStart\(clip\.volumePoints, shift\)/);
-    assert.match(src, /type: "TRIM_CLIP"[^\n]*volumePoints/);
+    assert.match(src, /trimStartActions\(clip, dSec, gesture\)/);
+    const clip = { id: "m", trackKey: "music", startTime: 0, trimStart: 0, trimEnd: 10, volumePoints: P };
+    const [trim] = trimStartActions(clip, 2, "g");
+    assert.equal(trim.type, "TRIM_CLIP");
+    assert.deepEqual(trim.volumePoints, trimVolumePointsStart(P, 2));
+    assert.equal(trimStartActions({ ...clip, volumePoints: null }, 2, "g")[0].volumePoints, undefined);
   });
   test("TRIM_CLIP stores the points it is given, and leaves them alone when none are given", () => {
     const s = makeInitialState();

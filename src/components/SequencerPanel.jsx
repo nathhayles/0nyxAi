@@ -24,8 +24,9 @@ import { STYLE_PRESETS } from "../config/stylePresets.js";
 import { voiceIsInVideo } from "../utils/lipSyncState.js";
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures, AMBASSADOR_RATIOS } from "../utils/ambassador.js";
-import { trimStartBy, trimEndBy, trimVolumePointsStart } from "../utils/clipTiming.js";
+import { trimStartActions, trimEndBy } from "../utils/clipTiming.js";
 import { newGestureId, createGestureTracker } from "../utils/historyStack.js";
+import { rulerDrag, secondsAtX } from "../utils/rulerGesture.js";
 
 // The clip-volume slider: one drag = one undo step.
 const volumeSliderGesture = createGestureTracker();
@@ -250,7 +251,7 @@ function RulerBase({ zoom, scrollLeft, totalSec, onScrub, livePlayheadRef, isPla
     const sc   = ref.current?.closest('[data-sequencer-scroll]');
     const rect = (sc ?? ref.current)?.getBoundingClientRect();
     const sl   = sc ? sc.scrollLeft : 0;
-    return Math.max(0, Math.min(totalSec, (clientX - (rect?.left ?? 0) + sl) / zoom));
+    return secondsAtX({ clientX, left: rect?.left ?? 0, scrollLeft: sl, zoom, totalSec });
   }
 
   function handleMouseDown(e) {
@@ -324,18 +325,13 @@ function RulerBase({ zoom, scrollLeft, totalSec, onScrub, livePlayheadRef, isPla
     // loop-region rubber-band updated during the drag itself; the preview
     // never moved until mouseup, and even then only if you HADN'T moved).
     const startSec = clickSec;
-    let moved = false;
+    const shiftKey = e.shiftKey; // only Shift+drag sets a loop region (utils/rulerGesture.js)
     const scrubber = createRafScrubber(onScrub);
     onScrub(startSec);
     function onMove(ev) {
-      if (Math.abs(ev.clientX - startX) > 4) moved = true;
-      const endSec = getCanvasSec(ev.clientX);
-      scrubber.onMove(endSec);
-      if (moved) {
-        const a = Math.min(startSec, endSec);
-        const b = Math.max(startSec, endSec);
-        onLoopChange(a, b > a ? b : a + 0.5);
-      }
+      const { scrubTo, loop } = rulerDrag({ startSec, endSec: getCanvasSec(ev.clientX), movedPx: ev.clientX - startX, shiftKey });
+      scrubber.onMove(scrubTo);
+      if (loop) onLoopChange(loop[0], loop[1] > loop[0] ? loop[1] : loop[0] + 0.5);
     }
     function onUp() {
       window.removeEventListener("mousemove", onMove);
@@ -855,20 +851,12 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
   const onTrimStart = useCallback((e, clip) => {
     e.preventDefault();
     const startX     = e.clientX;
-    const origStart  = clip.startTime;
     const gesture    = newGestureId(); // the whole trim is one undo step
 
     function onMove(ev) {
-      const dx   = ev.clientX - startX;
-      const dSec = dx / zoom;
-      // utils/clipTiming.js: moves the source start by dSec * speed (it used
-      // to move it by dSec, wrong for any clip not at 1x).
-      const { trimStart, trimEnd, shift } = trimStartBy(clip, dSec);
-      // the volume envelope is re-cut from the clip as it was when the drag began, so dragging in and back out
-      // loses nothing
-      const volumePoints = clip.volumePoints ? trimVolumePointsStart(clip.volumePoints, shift) : undefined;
-      dispatch({ type: "TRIM_CLIP", clipId: clip.id, trimStart, trimEnd, volumePoints, gesture });
-      dispatch({ type: "MOVE_CLIP", clipId: clip.id, startTime: Math.max(0, origStart + shift), gesture });
+      const dSec = (ev.clientX - startX) / zoom;
+      // utils/clipTiming.js trimStartActions: the trim (and, off the video track, the move with the head)
+      for (const action of trimStartActions(clip, dSec, gesture)) dispatch(action);
     }
     function onUp() {
       window.removeEventListener("mousemove", onMove);
@@ -1172,7 +1160,7 @@ function SequencerPanelBase({
   timelineState, dispatch,
   isPlaying, livePlayheadRef, onPlayPause,
   scenes, activeScene, setActiveScene,
-  updateScene,
+  updateScene, onTightenGaps,
   globalMusicUrl, globalMusicName,
   musicVolume, voiceoverVolume,
   totalDuration: totalDurationProp,
@@ -1563,6 +1551,14 @@ function SequencerPanelBase({
         >
           <span style={{ fontSize: 11 }}>🔗</span>
         </TlBtn>
+        {onTightenGaps && (
+          <TlBtn
+            onClick={onTightenGaps}
+            title="Tighten gaps: shorten each scene to its voice plus 0.3 s of silence. Videos longer than their voice are left alone."
+          >
+            <span style={{ fontSize: 10, whiteSpace: "nowrap" }}>Tighten gaps</span>
+          </TlBtn>
+        )}
         {onSnapToBeat && (
           <TlBtn
             onClick={onSnapToBeat}
@@ -1577,7 +1573,7 @@ function SequencerPanelBase({
 
         <TlBtn
           onClick={() => onLoopEnabledChange?.(!loopEnabled)}
-          title={loopEnabled ? "Loop: on — click to disable" : "Loop: off — drag ruler to set region, then enable"}
+          title={loopEnabled ? "Loop: on — click to disable" : "Loop: off — Shift+drag the ruler to set a region, then enable"}
           tip="editor.loop"
           active={loopEnabled}
         >
