@@ -6,6 +6,8 @@
 
 import { anchorVoiceoverClips } from "../utils/sceneAutoFit.js";
 import { splitClip, sourceSeconds } from "../utils/clipTiming.js";
+import { importedSceneLength } from "../utils/voiceGap.js";
+import { packVideoTrack, actionTouchesVideo } from "../utils/videoPack.js";
 
 export const TRACK_TYPES = {
   VIDEO:     { id: 0, key: "video",     label: "Video",    icon: "🎬", color: "#7c3aed", kind: "video" },
@@ -141,20 +143,21 @@ export function importFromScenes(scenes = [], globalMusicUrl = "", globalMusicNa
   const sfxTrack       = state.tracks.find(t => t.key === "sfx");
 
   scenes.forEach((sc, i) => {
-    const rawDur = Number(sc.duration) || 3;
     const voDur  = Number(sc.voiceoverDuration) || 0;
-    // Mirror render.js's Part 1 fix: when a voiceover exists, its live duration
-    // (+1.5s buffer) is what actually determines this scene's length in the
-    // export. sc.duration is a separate, often-stale field (legacy clip-length
-    // default) and must not override it.
-    const dur = voDur > 0 ? voDur + 1.5 : rawDur;
+    // The block's length (utils/voiceGap.js importedSceneLength): the clip's
+    // duration, its played span (trimEnd - trimStart, which is what the export
+    // is sent) and the next block's start are all this one number. A voice
+    // that outruns the trimmed video lengthens the block; a video longer than
+    // its voice keeps its full length.
+    const dur    = importedSceneLength(sc);
+    const trimStart = Number(sc.trimStart) || 0;
     const clip = makeClip({
       trackKey:        "video",
       startTime:       cursor,
       duration:        dur,
-      trimStart:       Number(sc.trimStart) || 0,
-      trimEnd:         Number(sc.trimEnd)   || dur,
-      sourceDuration:  (Number(sc.trimEnd) || dur) - (Number(sc.trimStart) || 0),
+      trimStart,
+      trimEnd:         trimStart + dur,
+      sourceDuration:  dur,
       src:             sc.mediaUrl || sc.url || "",
       type:            "video",
       volume:          Number(sc.volume   ?? 100),
@@ -345,7 +348,16 @@ function clampVoiceStart(state, vo, startTime) {
   const hi = Math.max(lo, last.startTime + clipLen(last) - 0.1);
   return Math.min(hi, Math.max(lo, startTime));
 }
+// Video blocks stay end to end (utils/videoPack.js): after any action that
+// deletes, trims, re-speeds or moves a video block, the track is repacked and
+// each scene's voiceover/avatar follows its scene.
 export function timelineReducer(state, action) {
+  const next = baseTimelineReducer(state, action);
+  if (next === state || !actionTouchesVideo(state, next, action)) return next;
+  const tracks = packVideoTrack(next.tracks, state.tracks);
+  return tracks === next.tracks ? next : { ...next, tracks };
+}
+function baseTimelineReducer(state, action) {
   switch (action.type) {
 
     // ── clip CRUD ──────────────────────────────────────────────────────────

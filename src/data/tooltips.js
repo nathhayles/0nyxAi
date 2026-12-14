@@ -45,7 +45,7 @@ export const TIPS = {
   "editor.split": "Cut the selected clip in two at the playhead.",
   "editor.delete": "Delete the selected clip. Shortcut: the Delete key.",
   "editor.snap": "Make clips snap to each other's edges as you drag them. Shortcut: S.",
-  "editor.loop": "Play one section over and over. Drag on the ruler to choose the section, then switch this on.",
+  "editor.loop": "Play one section over and over. Hold Shift and drag on the ruler to choose the section, then switch this on.",
   "editor.undo": "Undo your last change. Shortcut: Cmd or Ctrl + Z.",
   "editor.redo": "Redo the change you just undid. Shortcut: Cmd or Ctrl + Shift + Z.",
   "editor.colourGrade": "Change brightness, contrast and saturation for the selected scene. Changes show in the preview and are applied when you export.",

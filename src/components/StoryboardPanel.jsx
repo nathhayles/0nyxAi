@@ -1067,6 +1067,7 @@ export default function StoryboardPanel({
               </div>
             )}
             <CharacterTagTextarea
+              highlightAsterisks
               placeholder="Narration"
               value={sc.narration || ""}
               onChange={(text) => updateField(sc.id, "narration", text)}

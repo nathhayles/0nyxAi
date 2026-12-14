@@ -135,9 +135,9 @@ const HELP_TOPICS = [
     ],
   },
   {
-    title: "Loop Region (Sequencer → ruler drag)",
+    title: "Loop Region (Sequencer → Shift+drag the ruler)",
     content: [
-      "Drag left-to-right on the ruler to set a loop region — a cyan highlighted band appears.",
+      "Hold Shift and drag left-to-right on the ruler to set a loop region — a cyan highlighted band appears. A plain click or drag on the ruler just moves the playhead.",
       "Click the ⟳ button in the sequencer toolbar to enable looping.",
       "The time range badge (e.g. 0:02.8–0:06.2) shows your current loop region.",
       "While loop is active, playback repeats between the in and out points.",

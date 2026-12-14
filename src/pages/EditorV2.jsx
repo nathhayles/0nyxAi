@@ -50,6 +50,7 @@ import { stripNarrationTags } from "../utils/narrationTags.js";
 import { TALKING_PRESENTER, PRESENTER_CAPABILITIES, presenterSceneBody } from "../utils/talkingPresenter.js";
 import { voiceoverReplacedChanges, resyncedChanges, voiceInVideoSceneIds } from "../utils/lipSyncState.js";
 import { fitSceneDuration, anchorVoiceoverClips } from "../utils/sceneAutoFit.js";
+import { voiceFitDuration, planTightenGaps, isImageScene, planLengthFromProbe } from "../utils/voiceGap.js";
 import { shouldHoldForVoiceover } from "../utils/voiceoverStartGate.js";
 import { purchasesAllowed, NO_CREDITS_TEXT } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
@@ -2599,6 +2600,7 @@ export default function EditorV2() {
           const gmu = d.global_music_url || d.globalMusicUrl || "";
           const gmn = d.global_music_name || d.globalMusicName || "";
           dispatch({ type: "IMPORT_SCENES", scenes: norm, globalMusicUrl: gmu, globalMusicName: gmn });
+          growBlocksToFullVideo(norm);
         }
         setSavedMsg(norm.length ? "Loaded" : "Loaded (no scenes)");
         setReelLoaded(true);
@@ -3873,13 +3875,13 @@ export default function EditorV2() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timelineState.tracks]);
 
-  const updateScene = useCallback((id, changes) => {
+  const updateScene = useCallback((id, changes, gesture) => {
     // One snapshot for the whole atomic edit (scenes + the clip change it
     // triggers below), taken BEFORE either mutates -- pushHistorySnapshot
     // must run first while scenesRef.current still holds the pre-edit
     // scenes array. The clip-side change below uses plain dispatch (not
     // dispatchWithHistory) so this doesn't double-push.
-    pushHistorySnapshot();
+    pushHistorySnapshot(gesture);
     setScenes(prev => prev.map(s => s.id === id ? { ...s, ...changes } : s));
     const clip = timelineState.tracks?.flatMap(t => t.clips).find(c => c.sceneId === id);
     if (clip) {
@@ -3904,6 +3906,39 @@ export default function EditorV2() {
   }, [timelineState.tracks, dispatch, pushHistorySnapshot]);
   const updateSceneRef = useRef(updateScene);
   updateSceneRef.current = updateScene;
+
+  // "Tighten gaps": every voiced scene comes down to voice + 0.3 s of silence
+  // (utils/voiceGap.js), except videos longer than their voice, which are left
+  // untrimmed. One undo step for the whole pass.
+  const tightenGaps = useCallback(async () => {
+    const list = scenesRef.current || [];
+    const tracks = timelineState.tracks || [];
+    const videoClips = tracks.find(t => t.key === "video")?.clips || [];
+    const items = await Promise.all(list.filter(sc => Number(sc.voiceoverDuration) > 0).map(async (sc) => {
+      const clips = videoClips.filter(c => String(c.sceneId) === String(sc.id));
+      const isImage = isImageScene(sc);
+      const url = sc.mediaUrl || sc.url || "";
+      const full = url && !url.startsWith("http") ? `https://onyx-reelz.com${url}` : url;
+      return {
+        sceneId: sc.id,
+        clipCount: clips.length,
+        duration: clips.length ? clips.reduce((n, c) => n + ((c.trimEnd - c.trimStart) || 0), 0) : Number(sc.duration) || 0,
+        voiceoverDuration: Number(sc.voiceoverDuration),
+        mediaType: isImage ? "image" : "video",
+        mediaDuration: isImage || !full ? null : await probeVideoDuration(full),
+      };
+    }));
+    const plan = planTightenGaps(items);
+    if (!plan.changes.length) { toast.show("No gaps to tighten: every scene is already tight, or its video is longer than its voice.", "info"); return; }
+    const gesture = newGestureId();
+    for (const c of plan.changes) {
+      const clip = videoClips.find(v => String(v.sceneId) === String(c.sceneId));
+      const trimStart = Number(clip?.trimStart) || 0;
+      updateScene(c.sceneId, { duration: c.duration, trimEnd: trimStart + c.duration }, gesture);
+    }
+    const left = plan.skipped.filter(x => x.reason === "video longer than voice").length;
+    toast.show(`Tightened ${plan.changes.length} scene${plan.changes.length === 1 ? "" : "s"}, ${plan.savedSeconds.toFixed(1)}s shorter.${left ? ` ${left} left as they are (video longer than the voice).` : ""}`, "success");
+  }, [timelineState.tracks, updateScene, toast]);
 
   // New media on a scene (Library Apply, or a drop on the scene in the
   // timeline): swap it in, then fit the scene to the video's real length
@@ -4093,7 +4128,7 @@ export default function EditorV2() {
           avatar_position: updated.avatar_position,
         };
         if (updated.__voDuration > 0) {
-          changes.duration = updated.__voDuration + 1.5;
+          changes.duration = voiceFitDuration({ voiceoverDuration: updated.__voDuration, mediaDuration: isImageScene(updated) ? null : updated.sourceDuration });
         }
         // Same rule as useVoiceoverEngine: a new voiceover invalidates an
         // earlier lip-sync (the backend clears it too, see brandApply.js).
@@ -4310,10 +4345,12 @@ export default function EditorV2() {
         }
 
         // Resize the video clip for this scene to match, using the same
-        // duration + 1.5 s padding that importFromScenes uses when voDur is known.
+        // voice + 0.3 s of silence that importFromScenes uses when voDur is known
+        // (a video longer than the voice keeps its whole length: utils/voiceGap.js).
         const vidClip = tracksRef.current.find(t => t.key === "video")?.clips.find(c => c.sceneId === scene.id);
         if (vidClip) {
-          const vidDur = duration + 1.5;
+          const untouched = Number(vidClip.trimStart) === 0 && !(Number(vidClip.speed) > 0 && Number(vidClip.speed) !== 1);
+          const vidDur = voiceFitDuration({ voiceoverDuration: duration, mediaDuration: vidClip.type === "video" && untouched ? vidClip.sourceDuration : null });
           dispatch({ type: "RESIZE_CLIP_REFLOW", clipId: vidClip.id, changes: { duration: vidDur, trimEnd: vidDur } });
         }
 
@@ -4538,6 +4575,26 @@ export default function EditorV2() {
       v.src = url;
     });
   }
+
+  // New reel, video whose length the scene did not record: importFromScenes built
+  // the block as voice + 0.3 s. Read the real length from the file and grow the
+  // block to the whole video (a video longer than its voice is never cut). Only
+  // blocks still exactly as imported are touched, so nothing the user did meanwhile
+  // is overwritten; the length is also saved on the scene so it is known next time.
+  const growBlocksToFullVideo = useCallback(async (imported) => {
+    for (const sc of imported) {
+      if (isImageScene(sc) || Number(sc.sourceDuration) > 0 || Number(sc.trimEnd) > 0) continue;
+      const url = sc.mediaUrl || sc.url || "";
+      if (!url) continue;
+      const probed = await probeVideoDuration(url.startsWith("http") ? url : `https://onyx-reelz.com${url}`);
+      const clip = tracksRef.current.find(t => t.key === "video")?.clips.find(c => String(c.sceneId) === String(sc.id));
+      if (!clip) continue;
+      const plan = planLengthFromProbe(sc, probed, clip.trimEnd - clip.trimStart);
+      if (!plan) continue;
+      dispatch({ type: "RESIZE_CLIP_REFLOW", clipId: clip.id, changes: { duration: plan.duration, trimEnd: (clip.trimStart || 0) + plan.duration, sourceDuration: plan.duration } });
+      setScenes(prev => prev.map(x => String(x.id) === String(sc.id) ? { ...x, duration: plan.duration, sourceDuration: plan.sourceDuration } : x));
+    }
+  }, []);
 
   const generatePresenterSceneRef = useRef(() => {});
   const regenerateScene = useCallback(async (id) => {
@@ -5562,6 +5619,7 @@ export default function EditorV2() {
               isPlaying={isPlaying} livePlayheadRef={livePlayheadRef} onPlayPause={() => setIsPlaying(p => !p)}
               scenes={scenes} activeScene={activeScene} setActiveScene={setActiveScene}
               updateScene={updateScene}
+              onTightenGaps={tightenGaps}
               onOpenTransitionPanel={(sceneId) => { setSelectedTransitionBoundary(sceneId); setActiveMenu("transitions"); }}
               globalMusicUrl={globalMusicUrl} globalMusicName={globalMusicName}
               musicVolume={musicVolume} voiceoverVolume={voiceoverVolume}
