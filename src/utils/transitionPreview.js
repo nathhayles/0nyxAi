@@ -141,8 +141,8 @@ export function applyTransition(rawType, rawDirection, duration, cur, nxt, onDon
   if (type === "whippan") {
     // Same directional slide as "slide" above, plus a brief blur pulse at
     // the midpoint (both frames overlapping) to approximate the real
-    // export's motion-streak effect (whipPanFilterComplex() in render.js,
-    // built from tmix-based directional motion blur). Not pixel-matched --
+    // export's motion-streak effect (backend lib/transitionsJoin.js: a slide
+    // xfade plus a directional blur, dblur). Not pixel-matched --
     // just distinct enough from plain Slide to read as "faster + blurred."
     const axis = (direction === "up" || direction === "down") ? "Y" : "X";
     const sign = (direction === "left" || direction === "up") ? 1 : -1;
