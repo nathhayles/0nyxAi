@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { getAuthHeaders } from '../utils/auth';
 import DesktopOnlyGate from '../components/DesktopOnlyGate.jsx';
+import { grantBlockReason } from '../utils/adminGrant.js';
 import { AmbassadorsPanel, AdVariantsPanel } from './AdminAmbassadors.jsx';
 
 // Tab restructure (2026-08-13): previously all 4 sections below the stats
@@ -1182,6 +1183,7 @@ function UserRow({ user: u, onGrant, granting }) {
   const [credAmt, setCredAmt] = useState('');
   const [credNote, setCredNote] = useState('');
   const [grantError, setGrantError] = useState('');
+  const grantReason = grantBlockReason(credAmt, credNote, granting);
   const [expanded, setExpanded] = useState(false);
   const [detail, setDetail] = useState(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -1290,12 +1292,16 @@ function UserRow({ user: u, onGrant, granting }) {
                 setGrantError(err || '');
                 if (!err) { setCredAmt(''); setCredNote(''); }
               }}
-              disabled={!(Number.isInteger(Number(credAmt)) && Number(credAmt) >= 1) || !credNote.trim() || granting}
-              title="Superadmin only. Whole credits 1-100000; the note is saved in the audit log."
-              style={s.grantBtn}
+              disabled={!!grantReason}
+              title={grantReason || "Superadmin only. Whole credits 1-100000; the note is saved in the audit log."}
+              aria-describedby={grantReason && (credAmt || credNote) ? `grant-why-${u.id}` : undefined}
+              style={{ ...s.grantBtn, ...(grantReason ? { opacity: 0.5, cursor: 'not-allowed' } : {}) }}
             >
               {granting ? '...' : '+'}
             </button>
+            {grantReason && !granting && (credAmt || credNote) && (
+              <span id={`grant-why-${u.id}`} style={{ color: '#fbbf24', fontSize: 11, maxWidth: 160 }}>{grantReason}</span>
+            )}
             {grantError && <span role="alert" style={{ color: '#f87171', fontSize: 11, maxWidth: 160 }}>{grantError}</span>}
             <button
               onClick={() => { setMsgOpen(o => !o); setMsgResult(null); }}
