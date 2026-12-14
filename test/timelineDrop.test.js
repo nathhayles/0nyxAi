@@ -19,7 +19,8 @@ test("which tracks take which kind (unchanged rules)", () => {
   assert.equal(isDropAllowed("music", audio), true);
   assert.equal(isDropAllowed("sfx", audio), true);
   assert.equal(isDropAllowed("music", video), false);
-  assert.equal(isDropAllowed("voiceover", audio), false);
+  assert.equal(isDropAllowed("voiceover", audio), true, "a user's own recording (over a scene)");
+  assert.equal(isDropAllowed("voiceover", video), false);
   assert.equal(isDropAllowed("stem-drums", audio), true);
 });
 
@@ -49,7 +50,7 @@ test("sfx and b-roll: added in free space, rejected on top of another clip", () 
   assert.deepEqual(resolveTimelineDrop(brollTrack, video, { cursorTime: 2, time: 2 }), { action: "reject" });
 });
 
-test("wrong kind or voiceover track: rejected", () => {
+test("wrong kind, or audio on the voiceover track with no scene under it: rejected", () => {
   assert.deepEqual(resolveTimelineDrop(videoTrack, audio, { cursorTime: 1, time: 1 }), { action: "reject" });
   assert.deepEqual(resolveTimelineDrop({ key: "voiceover", clips: [] }, audio, { cursorTime: 1, time: 1 }), { action: "reject" });
 });

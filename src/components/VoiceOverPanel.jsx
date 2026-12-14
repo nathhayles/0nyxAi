@@ -12,6 +12,10 @@ import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures, ambassadorUsageSummary, isPremiumVoice, isVoiceFreeForAmbassador, premiumVoiceCredits, FREE_FOR_YOU } from "../utils/ambassador.js";
 import { DEFAULT_VOICE } from "../utils/defaultVoice.js";
 import { savedOpenAiVoiceLabel } from "../utils/openaiVoiceMap.js";
+import { checkOwnRecording, applyOwnRecording } from "../utils/ownRecording.js";
+import { matchesVoiceSearch } from "../utils/voiceSearch.js";
+import { resolveSelectedVoice, pinVoice } from "../utils/voiceSelection.js";
+import { probeAudioSeconds, uploadOwnRecording, listOwnRecordings, fetchWordTimings } from "../utils/ownRecordingNet.js";
 
 // Voice names that get a "Popular" badge (Premium tab)
 const POPULAR_VOICE_NAMES = new Set(["Natasha", "Aaron"]);
@@ -68,7 +72,53 @@ export default function VoiceOverPanel({
   const safeScenes = Array.isArray(scenes) ? scenes : [];
 
   const [selectedSceneIndex, setSelectedSceneIndex] = useState(0);
+
+  // "Use my own recording": a voice recorded elsewhere, as the selected scene's voice-over. Uploaded as assetType
+  // "voice", then applied the way a generated voice is (utils/ownRecording.js); captions get word timings when the
+  // scene has narration.
+  const ownFileRef = useRef(null);
+  const [ownStatus, setOwnStatus] = useState("");
+  const [ownBusy, setOwnBusy] = useState(false);
+  const [ownList, setOwnList] = useState([]);
+  const refreshOwnList = async () => { try { setOwnList(await listOwnRecordings()); } catch { /* the list is a convenience */ } };
+  useEffect(() => { refreshOwnList(); }, []);
+  const applyRecordingToSelected = async ({ url, name, duration }) => {
+    const scene = safeScenes[selectedSceneIndex];
+    if (!scene) { setOwnStatus("Pick a scene first."); return; }
+    await applyOwnRecording({ scene, url, duration, name, setScenes, fetchWords: fetchWordTimings, onSave });
+    setOwnStatus(`Your recording is now the voice-over for Scene ${selectedSceneIndex + 1}.`);
+  };
+  const handleOwnFile = async (file) => {
+    if (!file) return;
+    setOwnBusy(true);
+    setOwnStatus("Checking the recording…");
+    try {
+      const local = URL.createObjectURL(file);
+      const duration = await probeAudioSeconds(local);
+      URL.revokeObjectURL(local);
+      const problem = checkOwnRecording({ type: file.type, name: file.name, size: file.size, duration });
+      if (problem) { setOwnStatus(problem); return; }
+      setOwnStatus("Uploading…");
+      const up = await uploadOwnRecording(file);
+      await applyRecordingToSelected({ ...up, duration });
+      refreshOwnList();
+    } catch (err) {
+      setOwnStatus(err?.message || "Couldn't use that recording.");
+    } finally {
+      setOwnBusy(false);
+      if (ownFileRef.current) ownFileRef.current.value = "";
+    }
+  };
+  const useEarlierRecording = async (rec) => {
+    setOwnBusy(true);
+    try {
+      const duration = await probeAudioSeconds(rec.url);
+      if (!duration) { setOwnStatus("Couldn't read that recording's length."); return; }
+      await applyRecordingToSelected({ ...rec, duration });
+    } finally { setOwnBusy(false); }
+  };
   const [selectedVoiceId, setSelectedVoiceId] = useState(DEFAULT_VOICE.voiceId);
+  const [pinnedVoice, setPinnedVoice] = useState(null); // the chosen voice as last seen, so a new search cannot lose it
   const [speed, setSpeed] = useState(1);
 
   // Two user-facing tiers: "standard" (OpenAI + Google Standard/WaveNet) and "premium" (ElevenLabs + Google Chirp3-HD)
@@ -172,7 +222,7 @@ export default function VoiceOverPanel({
 
   const {
     loading, status,
-    premiumVoices, premiumVoicesLoading, premiumVoicesError, fetchPremiumVoices,
+    premiumVoices, premiumVoicesLoading, premiumVoicesError, fetchPremiumVoices, premiumTotal, premiumIndexing, premiumMissing,
     googleVoices, googleVoicesLoading, googleVoicesError, fetchGoogleVoices,
     googlePremiumVoices, googlePremiumVoicesLoading, fetchGooglePremiumVoices,
     voMinutes, fetchVoMinutes,
@@ -186,13 +236,28 @@ export default function VoiceOverPanel({
   // Fetch Google Standard/WaveNet voices whenever language changes (used in Standard tier)
   useEffect(() => { fetchGoogleVoices(googleLanguage); }, [googleLanguage]);
 
-  // Fetch premium voices (ElevenLabs + Google Chirp3-HD) when on premium tier
+  // Fetch the Google Chirp3-HD premium voices when on the premium tier
   useEffect(() => {
-    if (voiceTier === "premium") {
-      fetchPremiumVoices();
-      fetchGooglePremiumVoices(googleLanguage);
-    }
+    if (voiceTier === "premium") fetchGooglePremiumVoices(googleLanguage);
   }, [voiceTier]);
+
+  // The ElevenLabs library (about 4,600 voices): the voices that speak the chosen language, and the search box
+  // asks the server, so it finds any of them. Refetched when the language, the search (after a pause in typing)
+  // or the gender changes.
+  const [premiumQuery, setPremiumQuery] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setPremiumQuery(filterSearch), 250);
+    return () => clearTimeout(t);
+  }, [filterSearch]);
+  // "Favourites only": the server looks up EVERY favourite ElevenLabs voice by id, wherever it is in the library
+  // (the loaded page is only a page), whatever language is picked.
+  const favoriteLibraryIds = useMemo(() => [...favorites].filter((k) => k.startsWith("elevenlabs:")).map((k) => k.slice("elevenlabs:".length)).sort(), [favorites]);
+  const favoriteIdsKey = showFavOnly ? favoriteLibraryIds.join(",") : "";
+  useEffect(() => {
+    if (voiceTier !== "premium") return;
+    if (showFavOnly) fetchPremiumVoices({ ids: favoriteLibraryIds, q: premiumQuery });
+    else fetchPremiumVoices({ language: googleLanguage, q: premiumQuery, gender: filterGender });
+  }, [voiceTier, googleLanguage, premiumQuery, filterGender, showFavOnly, favoriteIdsKey]);
 
   // Refetch Google Chirp3-HD when language changes while on premium tier
   useEffect(() => {
@@ -252,25 +317,29 @@ export default function VoiceOverPanel({
 
   const filteredVoices = useMemo(() => {
     return fullCatalog.filter(voice => {
-      if (filterGender !== "all" && String(voice.gender || "").toLowerCase() !== filterGender) return false;
+      // ElevenLabs library voices were already filtered by language, gender and search on the server
+      const fromLibrary = voiceTier === "premium" && voiceProvider(voice) === "elevenlabs";
+      if (!fromLibrary && filterGender !== "all" && String(voice.gender || "").toLowerCase() !== filterGender) return false;
       if (filterAccent !== "all" && String(voice.accent || "") !== filterAccent) return false;
-      if (filterLanguage !== "all" && String(voice.language || "") !== filterLanguage) return false;
+      if (!fromLibrary && filterLanguage !== "all" && String(voice.language || "") !== filterLanguage) return false;
       if (showFavOnly && !favorites.has(`${voiceProvider(voice)}:${voice.id}`)) return false;
       const q = filterSearch.trim().toLowerCase();
-      if (q) {
-        const hay = `${voice.name} ${voice.gender || ""} ${voice.accent || ""} ${voice.language || ""} ${voice.category || ""} ${voice.tier || ""}`.toLowerCase();
-        if (!hay.includes(q)) return false;
+      if (q && !fromLibrary) {
+        const hay = `${voice.name} ${voice.gender || ""} ${voice.accent || ""} ${voice.language || ""} ${voice.category || ""} ${voice.tier || ""}`;
+        if (!matchesVoiceSearch(hay, q)) return false;
       }
       return true;
     });
   }, [fullCatalog, filterGender, filterAccent, filterLanguage, filterSearch, showFavOnly, favorites, voiceTier]);
 
-  // If selected voice gets filtered out, reset to first visible
+  // The chosen voice stays chosen when the search or the language changes the list under it: it is looked up in the
+  // list, else it is the pinned copy (same tier). Only a voice that is in neither (the default on a tier it does not
+  // belong to) is replaced by the first one shown.
+  const catalogVoice = fullCatalog.find(v => v.id === selectedVoiceId) || null;
   useEffect(() => {
-    if (filteredVoices.length && !filteredVoices.some(v => v.id === selectedVoiceId)) {
-      setSelectedVoiceId(filteredVoices[0].id);
-    }
-  }, [filteredVoices, selectedVoiceId]);
+    if (catalogVoice) setPinnedVoice(prev => pinVoice(prev, catalogVoice, voiceTier));
+  }, [catalogVoice, voiceTier]);
+  const selectedVoice = resolveSelectedVoice({ catalog: fullCatalog, selectedId: selectedVoiceId, pinned: pinnedVoice, tier: voiceTier });
 
   // Ambassadors: "Free for you" or the voice's normal price.
   const voiceFreeForAmbassador = (voice) => isVoiceFreeForAmbassador(voiceProvider(voice), voice.id, ambassador);
@@ -278,7 +347,6 @@ export default function VoiceOverPanel({
 
   const selectedScene = safeScenes[selectedSceneIndex] || null;
   const isGeneratingSelected = !!generatingVoiceoverScenes?.has(selectedSceneIndex);
-  const selectedVoice = fullCatalog.find(v => v.id === selectedVoiceId) || null;
   // Price shown before Apply when the selected voice costs credits for this
   // account (an ambassador's free voice doesn't, unless their minutes have
   // run out -- the server then charges this same normal price).
@@ -303,12 +371,12 @@ export default function VoiceOverPanel({
 
   const handleApplyToScene = async () => {
     if (!selectedScene || !normalizeNarrationText(selectedScene?.narration || "")) return;
-    await applyVoiceToReel(selectedVoiceId, voiceTier, [selectedSceneIndex]);
+    await applyVoiceToReel(selectedVoiceId, voiceTier, [selectedSceneIndex], selectedVoice);
     afterApply();
   };
 
   const handleApplyToAll = async () => {
-    await applyVoiceToReel(selectedVoiceId, voiceTier);
+    await applyVoiceToReel(selectedVoiceId, voiceTier, undefined, selectedVoice);
     afterApply();
   };
 
@@ -323,6 +391,11 @@ export default function VoiceOverPanel({
   };
 
   const isLoadingVoices = googleVoicesLoading || (voiceTier === "premium" && (premiumVoicesLoading || googlePremiumVoicesLoading));
+
+  // (after isLoadingVoices: an effect's dependency list is read during render)
+  useEffect(() => {
+    if (!selectedVoice && filteredVoices.length && !isLoadingVoices) setSelectedVoiceId(filteredVoices[0].id);
+  }, [selectedVoice, filteredVoices, isLoadingVoices]);
 
   return (
     <div className="panelStickyShell" style={{ maxWidth: "100%", boxSizing: "border-box", overflowX: "hidden" }}>
@@ -418,7 +491,9 @@ export default function VoiceOverPanel({
             <div style={{ fontSize: 10, color: "var(--onyx-text-faint)", marginBottom: 8, lineHeight: 1.4 }}>
               {voiceTier === "standard"
                 ? "Select a language above to see voices for it."
-                : "Premium voices speak 29+ languages automatically. Select a language above for Premium HD regional voices."}
+                : premiumIndexing
+                  ? "Building the premium voice index (first time only): the library's voices appear here in a minute or two."
+                  : `Premium voices that speak ${(GOOGLE_LANGUAGES.find(l => l.code === googleLanguage)?.label || "this language")}: ${premiumTotal ?? "…"} found. Search finds any voice in the library by name, accent or style.`}
             </div>
 
             {/* Speed */}
@@ -450,7 +525,7 @@ export default function VoiceOverPanel({
                   {availableAccents.map(a => <option key={a} value={a}>{a}</option>)}
                 </select>
               </label>
-              {availableLanguages.length > 1 && (
+              {voiceTier !== "premium" && availableLanguages.length > 1 && (
                 <label style={LABEL_STYLE}>
                   Language
                   <select value={filterLanguage} onChange={e => setFilterLanguage(e.target.value)} style={SELECT_STYLE}>
@@ -491,6 +566,11 @@ export default function VoiceOverPanel({
 
             {isLoadingVoices && <div style={{ fontSize: 11, color: "var(--onyx-text-dim)", marginBottom: 6 }}>Loading voices…</div>}
             {premiumVoicesError && <div style={{ fontSize: 11, color: "#f87171", marginBottom: 6 }}>{premiumVoicesError}</div>}
+            {showFavOnly && voiceTier === "premium" && premiumMissing > 0 && (
+              <div style={{ fontSize: 11, color: "var(--onyx-text-dim)", marginBottom: 6 }}>
+                {premiumMissing} of your favourite premium voice{premiumMissing === 1 ? " is" : "s are"} no longer in the library.
+              </div>
+            )}
             {googleVoicesError && <div style={{ fontSize: 11, color: "#f87171", marginBottom: 6 }}>{googleVoicesError}</div>}
         </div>
 
@@ -583,14 +663,47 @@ export default function VoiceOverPanel({
           {!filteredVoices.length && !isLoadingVoices && (
             <div style={{ fontSize: 12, color: "var(--onyx-text-dim)", padding: "8px 0" }}>No voices match filters.</div>
           )}
+          {voiceTier === "premium" && premiumTotal != null && premiumVoices.length < premiumTotal && (
+            <button type="button" disabled={premiumVoicesLoading}
+              onClick={() => fetchPremiumVoices({ language: googleLanguage, q: premiumQuery, gender: filterGender, offset: premiumVoices.length, append: true })}
+              style={{ fontSize: 11, padding: "7px 10px", borderRadius: 6, cursor: "pointer", background: "var(--chip-bg)", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text-dim)" }}>
+              {premiumVoicesLoading ? "Loading…" : `Load more voices (${premiumVoices.length} of ${premiumTotal})`}
+            </button>
+          )}
         </div>
 
         {/* Selected voice summary */}
         {selectedVoice && (
           <div style={{ marginBottom: 12, padding: "7px 10px", borderRadius: 7, background: "var(--chip-bg-strong)", border: "1px solid var(--onyx-cyan)", fontSize: 11, color: "var(--onyx-text)" }}>
-            Selected: <strong style={{ color: "var(--onyx-text)" }}>{selectedVoice.name}</strong>
+            Selected: <strong style={{ color: "var(--onyx-text)" }}>{selectedVoice.name}</strong>{!filteredVoices.some(v => v.id === selectedVoice.id) && <span style={{ color: "var(--onyx-text-faint)" }}> (not in the list below, still selected)</span>}
           </div>
         )}
+
+        {/* Your own recording */}
+        <div style={{ marginBottom: 12, padding: "8px 10px", borderRadius: 7, background: "var(--chip-bg)", border: "1px solid var(--onyx-hairline)" }}>
+          <div style={{ fontSize: 11, color: "var(--onyx-text-dim)", marginBottom: 4, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em" }}>Your own recording</div>
+          <div style={{ fontSize: 10, color: "var(--onyx-text-faint)", marginBottom: 6, lineHeight: 1.4 }}>
+            Use a voice you recorded elsewhere as the voice-over for {safeScenes[selectedSceneIndex] ? `Scene ${selectedSceneIndex + 1}` : "the selected scene"}. MP3, WAV, M4A, OGG or AAC, up to 10 minutes. No credits are used. Recordings you add here are kept under Earlier recordings below (they do not appear in the Library). You can also drop audio from the Library, or an SFX upload, onto the voice-over track over a scene.
+          </div>
+          <input ref={ownFileRef} type="file" accept="audio/*" style={{ display: "none" }} onChange={(e) => handleOwnFile(e.target.files?.[0])} />
+          <button type="button" disabled={ownBusy || !safeScenes.length} onClick={() => ownFileRef.current?.click()}
+            style={{ fontSize: 11, fontWeight: 700, padding: "6px 10px", borderRadius: 6, cursor: ownBusy ? "default" : "pointer", background: "var(--chip-bg-strong)", border: "1px solid var(--onyx-cyan)", color: "var(--onyx-text)" }}>
+            {ownBusy ? "Working…" : "Use my own recording"}
+          </button>
+          {ownStatus && <div role="status" style={{ fontSize: 11, color: "var(--onyx-text-dim)", marginTop: 6 }}>{ownStatus}</div>}
+          {ownList.length > 0 && (
+            <div style={{ marginTop: 8, display: "grid", gap: 4 }}>
+              <div style={{ fontSize: 10, color: "var(--onyx-text-faint)" }}>Earlier recordings</div>
+              {ownList.slice(0, 8).map((rec) => (
+                <div key={rec.url} style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <audio src={rec.url} controls preload="none" style={{ height: 24, flex: 1, minWidth: 0 }} />
+                  <button type="button" disabled={ownBusy} title={rec.name} onClick={() => useEarlierRecording(rec)}
+                    style={{ fontSize: 10, padding: "3px 8px", borderRadius: 4, cursor: "pointer", background: "var(--chip-bg)", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text-dim)", whiteSpace: "nowrap" }}>Use</button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
 
         {/* Scene list */}
         <div style={{ fontSize: 11, color: "var(--onyx-text-dim)", marginBottom: 6, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em" }}>

@@ -27,6 +27,7 @@ import { ambassadorFeatures, AMBASSADOR_RATIOS } from "../utils/ambassador.js";
 import { trimStartActions, trimEndBy } from "../utils/clipTiming.js";
 import { newGestureId, createGestureTracker } from "../utils/historyStack.js";
 import { rulerDrag, secondsAtX } from "../utils/rulerGesture.js";
+import { duckPoints, voiceSpans, DUCK_LEVELS } from "../utils/musicDuck.js";
 
 // The clip-volume slider: one drag = one undo step.
 const volumeSliderGesture = createGestureTracker();
@@ -803,7 +804,7 @@ function ClipBlock({ clip, zoom, selected, onSelect, onTrimStart, onTrimEnd, onD
 // (SequencerPanel) re-rendering on every playback tick.
 function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
                     onScrub, onDrop, dispatch, snapEnabled, snapTgts, onDeleteScene,
-                    scenes, setCtxMenu, updateScene, setActiveScene, onOpenTransitionPanel }) {
+                    scenes, setCtxMenu, updateScene, setActiveScene, onOpenTransitionPanel, videoTrack }) {
   const meta = trackMeta(track);
   const trackRef = useRef(null);
   const [rejectFlash, setRejectFlash] = useState(false);
@@ -926,7 +927,7 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
       }
       // Dropping on a scene (video track) or on the music track replaces what's
       // there, like the panels' Apply; anywhere else adds a clip if it fits.
-      const decision = resolveTimelineDrop(track, media, { cursorTime, time });
+      const decision = resolveTimelineDrop(track, media, { cursorTime, time, videoTrack });
       if (decision.action === "reject") {
         flashReject();
         return;
@@ -1160,7 +1161,7 @@ function SequencerPanelBase({
   timelineState, dispatch,
   isPlaying, livePlayheadRef, onPlayPause,
   scenes, activeScene, setActiveScene,
-  updateScene, onTightenGaps,
+  updateScene, onTightenGaps, onSetVoiceover,
   globalMusicUrl, globalMusicName,
   musicVolume, voiceoverVolume,
   totalDuration: totalDurationProp,
@@ -1363,6 +1364,12 @@ function SequencerPanelBase({
       dispatch({ type: "UPDATE_CLIP", clipId: clip.id, changes: { src: fullUrl, thumbnail: thumb } });
       return;
     }
+    // Audio dropped on the voice-over track over a scene: becomes that scene's voice-over (the user's own
+    // recording), same fields as a generated voice (utils/ownRecording.js, applied by EditorV2).
+    if (decision.action === "set-voiceover") {
+      if (fullUrl && decision.clip?.sceneId != null) onSetVoiceover?.(decision.clip.sceneId, { ...media, url: fullUrl });
+      return;
+    }
     // Dropped on the music track: becomes the reel's music, same as Apply
     // (EditorV2 rebuilds the one spanning music clip from it).
     if (decision.action === "replace-music" && onReplaceMusic) {
@@ -1416,7 +1423,7 @@ function SequencerPanelBase({
       setBeatBpm(null);
       setBpmError("");
     }
-  }, [dispatch, timelineState, updateScene, onSfxOutOfRange, onReplaceMusic, onReplaceSceneMedia]);
+  }, [dispatch, timelineState, updateScene, onSfxOutOfRange, onReplaceMusic, onReplaceSceneMedia, onSetVoiceover]);
 
   // ── scrub ─────────────────────────────────────────────────────────────────
   const handleScrub = useCallback((time) => {
@@ -1481,6 +1488,13 @@ function SequencerPanelBase({
     dispatch({ type: "SLOW_MO_REGION", loopIn, loopOut });
   }
 
+  // "Fade down under voice": the music clip's volume keyframes from where the voice-over clips sit
+  const [duckLevel, setDuckLevel] = useState("medium");
+  const voiceClips = useMemo(() => timelineState.tracks.find(t => t.key === "voiceover")?.clips || [], [timelineState.tracks]);
+  const fadeMusicUnderVoice = useCallback((clip) => {
+    const points = duckPoints({ spans: voiceSpans(voiceClips), clipStart: clip.startTime || 0, clipLength: (clip.trimEnd - clip.trimStart) || 0, level: DUCK_LEVELS[duckLevel] });
+    if (points) dispatch({ type: "SET_VOLUME_POINTS", clipId: clip.id, points, gesture: newGestureId() });
+  }, [voiceClips, duckLevel, dispatch]);
   const selectedClip = useMemo(() =>
     timelineState.tracks.flatMap(t => t.clips).find(c => c.id === selected) || null,
   [timelineState.tracks, selected]);
@@ -1888,6 +1902,30 @@ function SequencerPanelBase({
               </div>
               </>
             )}
+            {selectedClip.trackKey === "music" && (
+              <>
+              <Div/>
+              {(() => {
+                const clipLen = (selectedClip.trimEnd - selectedClip.trimStart) || 0;
+                const any = !!duckPoints({ spans: voiceSpans(voiceClips), clipStart: selectedClip.startTime || 0, clipLength: clipLen });
+                return (
+                  <div style={{ display:"flex", alignItems:"center", gap:4 }}>
+                    <TlBtn
+                      onClick={() => fadeMusicUnderVoice(selectedClip)}
+                      disabled={!any}
+                      title={any ? "Fade down under voice: sets volume keyframes so the music dips under every voice-over and comes back up between them. Drag the points to adjust." : "No voice-over under this music clip to fade under"}
+                    >
+                      <span style={{ fontSize: 10, whiteSpace: "nowrap" }}>Fade down under voice</span>
+                    </TlBtn>
+                    <select value={duckLevel} onChange={(e) => setDuckLevel(e.target.value)} title="How far the music dips under a voice"
+                      style={{ fontSize: 10, background: "var(--chip-bg)", color: "var(--onyx-text-dim)", border: "none", borderRadius: 4, padding: "2px 4px" }}>
+                      <option value="subtle">Subtle</option><option value="medium">Medium</option><option value="strong">Strong</option>
+                    </select>
+                  </div>
+                );
+              })()}
+              </>
+            )}
             {selectedClip.trackKey === "voiceover" && selectedClip.sceneId && (
               <TlBtn
                 onClick={() => dispatch({ type: "SNAP_VO_TO_SCENE", clipId: selected })}
@@ -2001,6 +2039,7 @@ function SequencerPanelBase({
               <TrackRow
                 key={track.key}
                 track={track}
+                videoTrack={tracks.find(t => t.key === "video")}
                 zoom={zoom}
                 scrollLeft={scrollLeft}
                 selected={selected}

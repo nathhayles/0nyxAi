@@ -4,13 +4,13 @@
 // TrackRow calls it on drop.
 import { clipOverlapsTrack } from "../reducers/timelineReducer.js";
 
-// Media "kind" each track accepts. voiceover is generated (TTS), never
-// manually dropped onto -- always rejected.
+// Media "kind" each track accepts. The voice-over track takes audio too (a user's own recording), but only
+// dropped over a scene: it becomes that scene's voice-over.
 export const TRACK_ACCEPTS = {
   video:     ["video", "image"],
   broll:     ["video", "image"],
   fx:        ["video", "image", "fx"],
-  voiceover: [],
+  voiceover: ["audio"],
   music:     ["audio"],
   sfx:       ["audio"],
 };
@@ -22,7 +22,6 @@ export function mediaKind(media) {
 // Dynamic stem tracks (key starts with "stem-") aren't in TRACK_ACCEPTS but
 // are always audio.
 export function isDropAllowed(trackKey, media) {
-  if (trackKey === "voiceover") return false;
   const accepted = TRACK_ACCEPTS[trackKey] || (String(trackKey).startsWith("stem-") ? ["audio"] : null);
   if (!accepted) return true; // unknown custom track -- don't block
   return accepted.includes(mediaKind(media));
@@ -45,13 +44,19 @@ export function sceneClipAt(track, t) {
 //  | { action: "replace-music" }         audio on the music track: becomes the
 //                                        reel's music (what Apply does; the
 //                                        export only reads one music clip)
+//  | { action: "set-voiceover", clip }   audio on the voice-over track, over a scene: the scene's own voice-over
 //  | { action: "add", time }             a new clip at `time`
 // `cursorTime` is where the pointer is; `time` is the (possibly snapped) clip
 // start used for a new clip.
-export function resolveTimelineDrop(track, media, { cursorTime, time }) {
+export function resolveTimelineDrop(track, media, { cursorTime, time, videoTrack }) {
   const key = track?.key;
   if (!key || !isDropAllowed(key, media)) return { action: "reject" };
   const kind = mediaKind(media);
+  if (key === "voiceover") {
+    // a recording belongs to a scene: the one under the cursor
+    const clip = sceneClipAt(videoTrack, cursorTime);
+    return clip ? { action: "set-voiceover", clip } : { action: "reject" };
+  }
   if (key === "video" && (kind === "video" || kind === "image")) {
     const clip = sceneClipAt(track, cursorTime);
     if (clip) return { action: "replace-scene", clip };

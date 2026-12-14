@@ -7,6 +7,7 @@ import { useMemo, useRef, useState } from "react";
 import { getAuthHeaders } from "../utils/auth.js";
 import { stripNarrationTags } from "../utils/narrationTags.js";
 import { voiceFitDuration, isImageScene } from "../utils/voiceGap.js";
+import { premiumVoicesUrl, mergeVoicePage } from "../utils/premiumVoiceQuery.js";
 import { voiceoverReplacedChanges } from "../utils/lipSyncState.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
 import { batchWordTimings, needsTranscribeWords, appliedVoiceFields, transcribeWordsBody } from "../utils/voiceoverWords.js";
@@ -146,8 +147,16 @@ export function normalizePremiumVoice(voice, index = 0) {
     language: String(language),
     previewUrl: String(voice?.previewUrl || voice?.preview_url || ""),
     category: String(voice?.category || ""),
+    // These are ElevenLabs voices. Without this the apply step fell back to "google" and sent an ElevenLabs
+    // voice id to Google ("Voice 'IKne3meq5aSn9XLyUdCD' does not exist").
+    provider: "elevenlabs",
     labels
   };
+}
+
+// The provider to ask the server to speak a voice with.
+export function backendProviderFor(voice) {
+  return voice?.provider === "elevenlabs" ? "elevenlabs" : (voice?.provider || "google");
 }
 
 // Retries once on 401 with a forced session refresh before giving up --
@@ -178,6 +187,11 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
   const [premiumVoices, setPremiumVoices] = useState([]);
   const [premiumVoicesLoading, setPremiumVoicesLoading] = useState(false);
   const [premiumVoicesError, setPremiumVoicesError] = useState("");
+  const [premiumTotal, setPremiumTotal] = useState(null);       // how many library voices match (null = not asked yet)
+  const [premiumIndexing, setPremiumIndexing] = useState(false); // the server is still building its voice index
+  const [premiumMissing, setPremiumMissing] = useState(0);        // favourites that are no longer in the library
+  const premiumRequestRef = useRef(0);                           // only the newest request may change the list
+  const premiumRetryRef = useRef(null);
 
   const [googleVoices, setGoogleVoices] = useState([]);
   const [googleVoicesLoading, setGoogleVoicesLoading] = useState(false);
@@ -224,22 +238,38 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
     } catch (_) {}
   };
 
-  const fetchPremiumVoices = async () => {
+  // The ElevenLabs library, a page at a time: voices for `language`, matching the search `q`. `append` adds the
+  // next page (offset = how many are showing); otherwise the list is replaced. A slow answer for an older search
+  // is dropped, and while the server is still building its index the request is retried every few seconds.
+  const fetchPremiumVoices = async ({ language = "", q = "", gender = "", offset = 0, append = false, ids = null } = {}) => {
+    const request = ++premiumRequestRef.current;
+    clearTimeout(premiumRetryRef.current);
     setPremiumVoicesLoading(true);
     setPremiumVoicesError("");
     try {
-      const res = await fetchVoicesWithRetry("/api/tts/voices?provider=elevenlabs");
+      const res = await fetchVoicesWithRetry(premiumVoicesUrl({ language, q, gender, offset, ids }));
       const data = await res.json().catch(() => ({}));
+      if (request !== premiumRequestRef.current) return;
       if (!res.ok) throw new Error(data?.error || `Premium voices request failed (${res.status})`);
       const list = Array.isArray(data?.voices) ? data.voices : [];
       const normalized = list.map(normalizePremiumVoice).filter((voice) => voice.id);
-      setPremiumVoices(normalized);
+      setPremiumVoices((prev) => mergeVoicePage(prev, normalized, append));
+      setPremiumTotal(Number.isFinite(data?.total) ? data.total : normalized.length);
+      setPremiumIndexing(!!data?.indexing);
+      setPremiumMissing(Array.isArray(data?.missing) ? data.missing.length : 0);
+      // The server says why when the full library could not be built (it then sends the standard premium voices):
+      // show it instead of a list that quietly lacks most voices, and ask again in a minute.
+      if (data?.error) setPremiumVoicesError(data.error);
+      const again = () => fetchPremiumVoices({ language, q, gender, offset, append, ids });
+      if (data?.indexing) premiumRetryRef.current = setTimeout(again, 5000);
+      else if (data?.error) premiumRetryRef.current = setTimeout(again, 60000);
     } catch (err) {
+      if (request !== premiumRequestRef.current) return;
       console.error("premium voices load error", err);
-      setPremiumVoices([]);
+      if (!append) setPremiumVoices([]);
       setPremiumVoicesError(err?.message || "Failed to load premium voices.");
     } finally {
-      setPremiumVoicesLoading(false);
+      if (request === premiumRequestRef.current) setPremiumVoicesLoading(false);
     }
   };
 
@@ -296,7 +326,7 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
     }
   };
 
-  const regenerateVoiceovers = async ({ targetIndexes, voiceId, tier, isAuto = false }) => {
+  const regenerateVoiceovers = async ({ targetIndexes, voiceId, tier, isAuto = false, voiceObj = null }) => {
     const uniqueIndexes = Array.from(new Set((targetIndexes || []).filter((v) => Number.isInteger(v))));
     if (!uniqueIndexes.length) return;
 
@@ -334,11 +364,10 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
     }
 
     try {
-      const selectedVoice = voiceCatalogFor(tier).find(v => v.id === voiceId);
+      // voiceObj: the voice as the panel has it (a chosen voice may no longer be in the loaded list after a search)
+      const selectedVoice = voiceObj || voiceCatalogFor(tier).find(v => v.id === voiceId);
       // Use the voice's actual provider so mixed-catalog tiers (Premium has ElevenLabs+Google) route correctly
-      const backendProvider = selectedVoice?.provider === "google" ? "google"
-        : selectedVoice?.provider === "elevenlabs" ? "elevenlabs"
-        : (selectedVoice?.provider || "google");
+      const backendProvider = backendProviderFor(selectedVoice);
       const res = await fetch("/api/tts/generate-batch", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...await getAuthHeaders() },
@@ -372,7 +401,7 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
 
       if (autoRefreshRequestIdRef.current !== requestId) return;
 
-      const matchedVoice = voiceCatalogFor(tier).find((voice) => voice.id === voiceId);
+      const matchedVoice = voiceObj || voiceCatalogFor(tier).find((voice) => voice.id === voiceId);
 
       setScenes?.((prevScenes) =>
         prevScenes.map((scene, index) => {
@@ -516,7 +545,7 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
   // scene from VoiceOverPanel's "Apply to scene" button). Defaults to every
   // narrated scene in the reel, which is AudioPanel's existing "Apply to Reel"
   // behavior.
-  const applyVoiceToReel = async (voiceId, tier, targetIndexes) => {
+  const applyVoiceToReel = async (voiceId, tier, targetIndexes, voiceObj = null) => {
     const targetScenes = (Array.isArray(targetIndexes) ? targetIndexes : scenes.map((_, index) => index))
       .map((index) => ({ index, text: normalizeNarrationText(scenes[index]?.narration || "") }))
       .filter((item) => item.text);
@@ -530,7 +559,7 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
     // inside /api/tts/generate-batch (TTS_SERVER_CHARGE), and a 402 from it
     // is shown by regenerateVoiceovers. The old POST /api/credits/deduct-tts
     // pre-charge is a no-op on the server now and has been removed.
-    await regenerateVoiceovers({ targetIndexes: targetScenes.map((s) => s.index), voiceId, tier, isAuto: false });
+    await regenerateVoiceovers({ targetIndexes: targetScenes.map((s) => s.index), voiceId, tier, isAuto: false, voiceObj });
     if (tier === "standard") fetchVoMinutes();
   };
 
@@ -564,7 +593,7 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
   return {
     loading, status, setStatus,
     appliedVoiceName,
-    premiumVoices, premiumVoicesLoading, premiumVoicesError, fetchPremiumVoices,
+    premiumVoices, premiumVoicesLoading, premiumVoicesError, fetchPremiumVoices, premiumTotal, premiumIndexing, premiumMissing,
     googleVoices, googleVoicesLoading, googleVoicesError, fetchGoogleVoices,
     googlePremiumVoices, googlePremiumVoicesLoading, fetchGooglePremiumVoices,
     voMinutes, fetchVoMinutes,
