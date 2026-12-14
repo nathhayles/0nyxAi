@@ -19,8 +19,8 @@ export const TRANSITION_CATALOG = {
   circle:    { label: "Circle",        directional: false, previewAnim: "circle" },
   fadeblack: { label: "Fade to Black", directional: false, previewAnim: "fadeblack" },
   fadewhite: { label: "Fade to White", directional: false, previewAnim: "fadewhite" },
-  pixelize:  { label: "Pixelize",      directional: false, previewAnim: "fade" },
-  radial:    { label: "Radial",        directional: false, previewAnim: "fade" },
+  pixelize:  { label: "Pixelize",      directional: false, previewAnim: "pixelize" },
+  radial:    { label: "Radial",        directional: false, previewAnim: "radial" },
   whippan:   { label: "Whip Pan",      directional: true,  previewAnim: "whippan" },
 };
 

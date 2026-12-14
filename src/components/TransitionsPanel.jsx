@@ -10,12 +10,16 @@ const ANIM_STYLES = `
 @keyframes tp-circle    { 0%,100%{clip-path:circle(75% at 50% 50%)} 50%{clip-path:circle(10% at 50% 50%)} }
 @keyframes tp-fadeblack { 0%,100%{opacity:1;background:#000} 50%{opacity:0.2;background:#000} }
 @keyframes tp-fadewhite { 0%,100%{opacity:1;background:#fff} 50%{opacity:0.2;background:#fff} }
+@property --tp-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes tp-radial    { 0%{--tp-a:0deg} 50%{--tp-a:360deg} 100%{--tp-a:360deg} }
+@keyframes tp-pixelize  { 0%,100%{background-size:2px 2px;opacity:1} 50%{background-size:14px 14px;opacity:.85} }
 @keyframes tp-whippan   { 0%,100%{transform:translateX(0);filter:blur(0)} 48%{transform:translateX(-100%);filter:blur(8px)} 50%{transform:translateX(100%);filter:blur(8px)} 60%{filter:blur(0)} }
 `;
 
 const ANIM_MAP = {
   fade: "tp-fade", slide: "tp-slide", wipe: "tp-wipe", zoom: "tp-zoom",
   blur: "tp-blur", circle: "tp-circle", fadeblack: "tp-fadeblack", fadewhite: "tp-fadewhite",
+  radial: "tp-radial", pixelize: "tp-pixelize",
   whippan: "tp-whippan",
 };
 
@@ -39,7 +43,10 @@ function PreviewBox({ type, color }) {
     <div style={{ width: "100%", height: 36, borderRadius: 5, background: color + "22", border: `1px solid ${color}44`, overflow: "hidden", position: "relative" }}>
       <div style={{
         position: "absolute", inset: 0,
-        background: `linear-gradient(135deg, ${color}99, ${color}44)`,
+        background: type === "pixelize"
+          ? `repeating-conic-gradient(${color}cc 0 25%, ${color}55 0 50%) 0 0 / 8px 8px`
+          : `linear-gradient(135deg, ${color}99, ${color}44)`,
+        ...(type === "radial" ? { WebkitMaskImage: "conic-gradient(#000 var(--tp-a), transparent var(--tp-a))", maskImage: "conic-gradient(#000 var(--tp-a), transparent var(--tp-a))" } : {}),
         animationName: anim, animationDuration: "1.8s",
         animationIterationCount: "infinite", animationTimingFunction: "ease-in-out",
       }} />
