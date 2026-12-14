@@ -52,6 +52,8 @@ import { TALKING_PRESENTER, PRESENTER_CAPABILITIES, presenterSceneBody } from ".
 import { voiceoverReplacedChanges, resyncedChanges, voiceInVideoSceneIds } from "../utils/lipSyncState.js";
 import { fitSceneDuration, anchorVoiceoverClips } from "../utils/sceneAutoFit.js";
 import { voiceFitDuration, planTightenGaps, isImageScene, planLengthFromProbe } from "../utils/voiceGap.js";
+import { checkOwnRecording, applyOwnRecording } from "../utils/ownRecording.js";
+import { probeAudioSeconds, fetchWordTimings } from "../utils/ownRecordingNet.js";
 import { shouldHoldForVoiceover } from "../utils/voiceoverStartGate.js";
 import { purchasesAllowed, NO_CREDITS_TEXT } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
@@ -3690,6 +3692,7 @@ export default function EditorV2() {
   const updateSceneRef = useRef(updateScene);
   updateSceneRef.current = updateScene;
 
+
   // "Tighten gaps": every voiced scene comes down to voice + 0.3 s of silence
   // (utils/voiceGap.js), except videos longer than their voice, which are left
   // untrimmed. One undo step for the whole pass.
@@ -4083,6 +4086,18 @@ export default function EditorV2() {
       return next;
     });
   }, [voiceoverVolume, sfxVolume, dispatch, pushHistorySnapshot]);
+
+  // Audio dropped on the voice-over track over a scene (a recording from the Library, or an SFX/music upload):
+  // it becomes that scene's voice-over, exactly as the Voice Over panel's "Use my own recording" does.
+  const setOwnVoiceover = useCallback(async (sceneId, media) => {
+    const scene = (scenesRef.current || []).find(s => String(s.id) === String(sceneId));
+    if (!scene || !media?.url) return;
+    const duration = await probeAudioSeconds(media.url);
+    const problem = checkOwnRecording({ type: "audio/*", name: media.name || media.label || media.url, size: Number(media.size) || 1, duration });
+    if (problem) { toast.show(problem, "error"); return; }
+    await applyOwnRecording({ scene, url: media.url, duration, name: media.name || media.label || "Your recording", setScenes: handleSetScenes, fetchWords: fetchWordTimings, onSave: () => setTimeout(() => saveNowRef.current?.(), 500) });
+    toast.show("Your recording is now this scene's voice-over.", "success");
+  }, [handleSetScenes, toast]);
 
   const applySfxToActiveScene = useCallback((url, name) => {
     if (!activeScene) return;
@@ -5403,6 +5418,7 @@ export default function EditorV2() {
               scenes={scenes} activeScene={activeScene} setActiveScene={setActiveScene}
               updateScene={updateScene}
               onTightenGaps={tightenGaps}
+              onSetVoiceover={setOwnVoiceover}
               onOpenTransitionPanel={(sceneId) => { setSelectedTransitionBoundary(sceneId); setActiveMenu("transitions"); }}
               globalMusicUrl={globalMusicUrl} globalMusicName={globalMusicName}
               musicVolume={musicVolume} voiceoverVolume={voiceoverVolume}
