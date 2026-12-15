@@ -3,13 +3,14 @@
 // audio file from the start of the scene, ignoring where the voice was moved, how it was trimmed, and that a split video
 // clip's halves both got the same voice from its start.
 //
-// voiceoverPieces = [{ trimStart, trimEnd, offset, volume?, volumePoints? }]  (backend: lib/voicePieces.js)
+// voiceoverPieces = [{ trimStart, trimEnd, offset, volume?, volumePoints?, fadeIn?, fadeOut? }]  (backend: lib/voicePieces.js)
 //   trimStart / trimEnd : seconds into the audio file
 //   offset              : seconds from the START OF THIS VIDEO CLIP where that part plays
 //   volume              : only when the clip's own volume is not 100% (or it is muted: 0): the scene's voice volume x the clip's, in % (0 = silent)
 // Each video clip gets only the part of each voice clip that falls inside it. The LAST video clip of a scene also keeps
 // whatever runs past its end (the EXPORT extends the scene, holding the last frame), so nothing is cut off.
 import { trimVolumePointsStart } from "./clipTiming.js";
+import { clipFadeSeconds } from "./audioLevels.js";
 
 const r3 = (n) => Math.round(n * 1000) / 1000;
 const clipLength = (c) => (c.trimEnd || c.duration || 5) - (c.trimStart || 0);   // the same length the render request uses for a video clip
@@ -38,6 +39,10 @@ export function voicePiecesForVideoClip({ videoClip, videoClips = [], voClips, l
     // the clip's own volume slider / mute: absent when untouched, so an ordinary request is exactly what it always was
     const own = vo.muted ? 0 : Number(vo.volume ?? 100);
     if (Number.isFinite(own) && own !== 100) piece.volume = r3((Number(baseVolume ?? 100) || 0) * Math.max(0, own) / 100);
+    // the clip's fade in / out (0.3 s) belongs to the piece that holds the clip's own start / end, not to a cut made by a video-clip split
+    const fade = clipFadeSeconds(vo);
+    if (fade.fadeIn && a - vs < 0.001) piece.fadeIn = fade.fadeIn;
+    if (fade.fadeOut && ve - b < 0.001) piece.fadeOut = fade.fadeOut;
     if (Array.isArray(vo.volumePoints) && vo.volumePoints.length) piece.volumePoints = trimVolumePointsStart(vo.volumePoints, a - vs);
     pieces.push(piece);
   }

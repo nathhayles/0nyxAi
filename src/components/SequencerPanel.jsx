@@ -1047,6 +1047,8 @@ function ClipContextMenu({ ctxMenu, onClose, dispatch, updateScene, onDeleteScen
   const isVideo = !!clip.sceneId;
   const isBRoll = !clip.sceneId && trackKey === "broll";
   const isFX    = trackKey === "fx" || (!clip.sceneId && !isBRoll);
+  // voice, music, SFX and stem clips: fade in / out are 0.3 s volume ramps in the preview and the export
+  const isAudioClip = trackKey === "voiceover" || trackKey === "music" || trackKey === "sfx" || String(trackKey || "").startsWith("stem-");
 
   const fadeIn  = !!clip.fadeIn;
   const fadeOut = !!clip.fadeOut;
@@ -1105,7 +1107,7 @@ function ClipContextMenu({ ctxMenu, onClose, dispatch, updateScene, onDeleteScen
   return createPortal(
     <div ref={menuRef} style={menuStyle} onClick={e => e.stopPropagation()}>
 
-      {(isVideo || isBRoll) && (
+      {(isVideo || isBRoll || isAudioClip) && (
         <>
           {toggleItem(fadeIn,  "Fade in (0.3s)",  () => dispatch({ type: "UPDATE_CLIP", clipId: clip.id, changes: { fadeIn:  !fadeIn  } }))}
           {toggleItem(fadeOut, "Fade out (0.3s)", () => dispatch({ type: "UPDATE_CLIP", clipId: clip.id, changes: { fadeOut: !fadeOut } }))}
@@ -1163,7 +1165,7 @@ function SequencerPanelBase({
   scenes, activeScene, setActiveScene,
   updateScene, onTightenGaps, onSetVoiceover,
   globalMusicUrl, globalMusicName,
-  musicVolume, voiceoverVolume,
+  musicVolume, setMusicVolume, voiceoverVolume,
   totalDuration: totalDurationProp,
   onSeek,
   loopEnabled, onLoopEnabledChange,
@@ -1498,6 +1500,9 @@ function SequencerPanelBase({
   const selectedClip = useMemo(() =>
     timelineState.tracks.flatMap(t => t.clips).find(c => c.id === selected) || null,
   [timelineState.tracks, selected]);
+  // The music clip has no volume of its own: the export (and the preview) play it at the one Music volume, so its slider here IS that
+  // slider (it used to be a dead copy of the default 60 that changed nothing).
+  const selectedIsMusic = useMemo(() => !!selected && !!timelineState.tracks.find(t => t.key === "music")?.clips.some(c => c.id === selected), [timelineState.tracks, selected]);
 
   const tracks = useMemo(() => {
     const base = TRACK_ORDER.map(key => timelineState.tracks.find(t => t.key === key)).filter(Boolean);
@@ -1862,13 +1867,15 @@ function SequencerPanelBase({
             <span style={{ fontSize: 9.5, color: isOpal ? "rgba(6,18,27,0.6)" : "var(--onyx-text-faint)" }}>
               {selectedClip.label || "Clip"} · {(selectedClip.trimEnd - selectedClip.trimStart).toFixed(1)}s
             </span>
-            <input type="range" min={0} max={100} step={1} {...volumeSliderGesture.bind}
-              value={selectedClip.volume ?? 100}
-              onChange={e => dispatch({ type: "VOLUME_CLIP", clipId: selected, volume: Number(e.target.value), gesture: volumeSliderGesture.id() })}
+            <input type="range" min={0} max={100} step={1} {...(selectedIsMusic ? {} : volumeSliderGesture.bind)}
+              value={selectedIsMusic ? (musicVolume ?? 60) : (selectedClip.volume ?? 100)}
+              onChange={e => selectedIsMusic
+                ? setMusicVolume?.(Number(e.target.value))
+                : dispatch({ type: "VOLUME_CLIP", clipId: selected, volume: Number(e.target.value), gesture: volumeSliderGesture.id() })}
               style={{ width: 56, accentColor: "var(--onyx-cyan)", cursor: "pointer" }}
-              title="Clip volume"/>
+              title={selectedIsMusic ? "Music volume (the same as the Music panel's slider)" : "Clip volume"}/>
             <span style={{ fontSize: 9, color: isOpal ? "rgba(6,18,27,0.6)" : "var(--onyx-text-faint)", fontFamily: "monospace", minWidth: 22 }}>
-              {selectedClip.volume ?? 100}%
+              {selectedIsMusic ? (musicVolume ?? 60) : (selectedClip.volume ?? 100)}%
             </span>
             {/* Speed controls -- explicit "Speed" label + divider before the
                 ramp-preset group added 2026-08-27 (UX audit finding: these

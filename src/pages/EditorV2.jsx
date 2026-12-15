@@ -48,6 +48,7 @@ import { createHistory, newGestureId } from "../utils/historyStack.js";
 import { mergeVoiceoverSettings } from "../utils/timelineReload.js";
 import { voicePiecesForVideoClip, karaokeFileTime } from "../utils/voiceoverExport.js";
 import { previewGain } from "../utils/previewGain.js";
+import { trackLevel, clipFadeSeconds } from "../utils/audioLevels.js";
 import { stripNarrationTags } from "../utils/narrationTags.js";
 import { TALKING_PRESENTER, PRESENTER_CAPABILITIES, presenterSceneBody } from "../utils/talkingPresenter.js";
 import { voiceoverReplacedChanges, resyncedChanges, voiceInVideoSceneIds } from "../utils/lipSyncState.js";
@@ -1434,7 +1435,7 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
     const voClip = (voiceTrack?.clips || []).find(c =>
       c.sceneId === clip.sceneId || Math.abs(c.startTime - clip.startTime) < 0.1
     );
-    const voicePieces = voicePiecesForVideoClip({ videoClip: clip, videoClips: videoTrack?.clips || [], voClips: voiceTrack?.clips, lipSynced: !!scene.lipSynced, sceneHasVoice: !!(scene.voiceoverUrl || voClip?.src), baseVolume: scene.voiceoverVolume ?? voiceoverVolume ?? 100 });
+    const voicePieces = voicePiecesForVideoClip({ videoClip: clip, videoClips: videoTrack?.clips || [], voClips: voiceTrack?.clips, lipSynced: !!scene.lipSynced, sceneHasVoice: !!(scene.voiceoverUrl || voClip?.src), baseVolume: trackLevel(scene.voiceoverVolume ?? voiceoverVolume ?? 100, voiceTrack) });
     // pieces = [] means THIS clip has no voice (the other half of a split, a voice trimmed short, a deleted voice clip): send no
     // voice URL either, so the export neither plays nor bills the whole file for it
     const noVoice = Array.isArray(voicePieces) && voicePieces.length === 0;
@@ -1453,13 +1454,20 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
         return rangesOverlapDuration(sStart, sEnd, cStart, cEnd) > 0;
       })
       .sort((a, b) => (a.startTime || 0) - (b.startTime || 0));
-    const sfxItems = sceneSfxClips.map(c => ({
-      url:          c.src,
-      volume:       c.volume ?? sfxVolume ?? 80,
-      startTime:    Math.max(0, (c.startTime || 0) - cStart),
-      duration:     (c.trimEnd || c.duration || 0) - (c.trimStart || 0),
-      volumePoints: c.volumePoints || null,
-    }));
+    const sfxItems = sceneSfxClips.map(c => {
+      const fade = clipFadeSeconds(c);
+      const cEndT = (c.startTime || 0) + ((c.trimEnd || c.duration || 0) - (c.trimStart || 0));
+      return {
+        url:          c.src,
+        volume:       trackLevel(c.volume ?? sfxVolume ?? 80, sfxTrack),   // x the SFX track's own volume; 0 when muted
+        startTime:    Math.max(0, (c.startTime || 0) - cStart),
+        duration:     (c.trimEnd || c.duration || 0) - (c.trimStart || 0),
+        volumePoints: c.volumePoints || null,
+        // a fade belongs to the clip's own start / end: only the scene that holds that end draws it
+        ...(fade.fadeIn && (c.startTime || 0) >= cStart - 0.001 ? { fadeIn: fade.fadeIn } : {}),
+        ...(fade.fadeOut && cEndT <= cEnd + 0.001 ? { fadeOut: fade.fadeOut } : {}),
+      };
+    });
     const sfxClip = sceneSfxClips[0] || null;
     const brollClip = (brollTrack?.clips || []).reduce((best, b) => {
       const bStart = b.startTime || 0;
@@ -1490,14 +1498,14 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
       // state but never forwarded into the actual render request payload, so
       // the fade never fired despite the flag being right there in memory.
       needsBleedFade:    !!(clip.needsBleedFade || scene.needsBleedFade),
-      voiceoverVolume:   voiceoverVolume ?? 100,
+      voiceoverVolume:   trackLevel(voiceoverVolume ?? 100, voiceTrack),   // x the voice TRACK's own volume; 0 when it is muted (the preview does both)
       voiceoverVolumePoints: noVoice ? null : (voClip?.volumePoints || null),
       voiceoverDuration: !noVoice && voClip ? (voClip.trimEnd - voClip.trimStart) : null,
       // The voice as the editor shows it (trim + where it was placed; a split video clip's halves each get only their own part;
       // a lip-synced scene sends none). Absent = the backend plays the whole file from the scene start, as it always did.
       voiceoverPieces:   voicePieces,
       sfxUrl:            sfxClip?.src || scene.sfxUrl || null,
-      sfxVolume:         sfxClip?.volume ?? sfxVolume ?? 80,
+      sfxVolume:         trackLevel(sfxClip?.volume ?? sfxVolume ?? 80, sfxTrack),
       sfxItems:          sfxItems.length ? sfxItems : (scene.sfxUrl ? [{ url: scene.sfxUrl, volume: scene.sfxVolume ?? sfxVolume ?? 80, startTime: 0 }] : []),
       sourceAudioVolume: scene.sourceAudioVolume ?? 100,
       sourceAudioMuted:  scene.sourceAudioMuted ?? false,
@@ -1541,7 +1549,8 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
       endImageUrl:       scene.endImageUrl || null,
       captionsEnabled:   captionsVisible && clip.captionsEnabled === true,
       caption_color:     scene.caption_color || brand?.caption_color || "#ffffff",
-      caption_bg_color:  scene.caption_bg_color || brand?.caption_bg_color || "rgba(0,0,0,0.82)",
+      // Only what the scene or brand really set: with none, the server uses each style's own default (the preview's), not one black 82% for all
+      caption_bg_color:  scene.caption_bg_color || brand?.caption_bg_color || undefined,
       // Karaoke's highlighted word: the scene's colour (Styles > Custom), else the brand's, as the preview reads it. Left out before,
       // so the export used the brand's colour only.
       caption_highlight_color: scene.caption_highlight_color || brand?.caption_highlight_color || undefined,
@@ -1666,13 +1675,16 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
     scenes:          renderable,
     excludedSfxClips,
     musicUrl:        resolvedMusicUrl,
-    musicVolume:     musicVolume ?? 60,
+    musicVolume:     trackLevel(musicVolume ?? 60, musicTrack),   // x the music TRACK's own volume; 0 when it is muted
+    // 0.3 s fade in / out on the music clip (its context menu), as the preview plays it
+    ...(clipFadeSeconds(musicClip).fadeIn ? { musicFadeIn: clipFadeSeconds(musicClip).fadeIn } : {}),
+    ...(clipFadeSeconds(musicClip).fadeOut ? { musicFadeOut: clipFadeSeconds(musicClip).fadeOut } : {}),
     musicVolumePoints: musicClip?.volumePoints || null,
     musicDuration:   musicClip ? (musicClip.trimEnd - musicClip.trimStart) : null,
     // Where the clip sits (timeline start, start inside the file) so the export matches the preview.
     ...musicRequestFields(musicClip),
-    voiceoverVolume: voiceoverVolume ?? 100,
-    sfxVolume:       sfxVolume ?? 80,
+    voiceoverVolume: trackLevel(voiceoverVolume ?? 100, voiceTrack),
+    sfxVolume:       trackLevel(sfxVolume ?? 80, sfxTrack),
     renderMode:      "download",
     brand:           brand || {},
     reelId:          reelId || null,
@@ -2059,9 +2071,11 @@ export default function EditorV2() {
   const voiceoverGateRef = useRef(null); // { since: seconds } | null
   const musicVolumeRef     = useRef(60);
   const voiceoverVolumeRef = useRef(100);
+  const sfxVolumeRef       = useRef(80);
   const hasStemTracks      = useRef(false);
   useEffect(() => { musicVolumeRef.current     = musicVolume / 100;     }, [musicVolume]);
   useEffect(() => { voiceoverVolumeRef.current = voiceoverVolume / 100; }, [voiceoverVolume]);
+  useEffect(() => { sfxVolumeRef.current = sfxVolume / 100; }, [sfxVolume]);
   const loopEnabledRef = useRef(false);
   const loopInRef      = useRef(0);
   const loopOutRef     = useRef(null);
@@ -3575,7 +3589,7 @@ export default function EditorV2() {
       const AUDIO_TRACKS = [
         { key: "voiceover", volRef: voiceoverVolumeRef },
         { key: "music",     volRef: musicVolumeRef },
-        { key: "sfx",       volRef: musicVolumeRef },
+        { key: "sfx",       volRef: sfxVolumeRef },   // the SFX slider is the fallback; each SFX clip carries its own volume (utils/previewGain.js)
         ...stemAudioTracks,
       ];
       // A lip-synced scene's voice is already in its video's own audio, so
@@ -3619,7 +3633,7 @@ export default function EditorV2() {
             ? evalVolumeEnvelope(clip.volumePoints, envelopeLocalTime(clip, newPH))
             : 100;
           // the voice track also multiplies in the CLIP's own volume slider and mute (utils/previewGain.js); music/SFX unchanged
-          el.volume = previewGain({ key, sliderVol: volRef.current, trackVol: track.volume ?? 100, trackMuted: !!track.muted, envelopeV, ceiling: ceilingMultiplier, clip });
+          el.volume = previewGain({ key, sliderVol: volRef.current, trackVol: track.volume ?? 100, trackMuted: !!track.muted, envelopeV, ceiling: ceilingMultiplier, clip, localTime: newPH - clip.startTime });
           if (inRange) {
             if (Math.abs(el.currentTime - sourceTime) > 0.25) el.currentTime = sourceTime;
             if (el.paused && !el.dataset.playFailed) {
@@ -5430,7 +5444,7 @@ export default function EditorV2() {
               onSetVoiceover={setOwnVoiceover}
               onOpenTransitionPanel={(sceneId) => { setSelectedTransitionBoundary(sceneId); setActiveMenu("transitions"); }}
               globalMusicUrl={globalMusicUrl} globalMusicName={globalMusicName}
-              musicVolume={musicVolume} voiceoverVolume={voiceoverVolume}
+              musicVolume={musicVolume} setMusicVolume={setMusicVolume} voiceoverVolume={voiceoverVolume}
               totalDuration={totalSec}
               loopEnabled={loopEnabled} onLoopEnabledChange={setLoopEnabled}
               loopIn={loopIn} loopOut={loopOut}
