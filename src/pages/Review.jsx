@@ -287,6 +287,7 @@ export default function Review() {
         caption_color: s.caption_color,
         caption_highlight_color: s.caption_highlight_color,
         caption_bg_color: s.caption_bg_color,
+        caption_bg_alpha: s.caption_bg_alpha,
       }));
   }
 
