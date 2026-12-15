@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { FONTS } from "../data/fonts.js";
+import { previewBg, bgAlphaOf, clampAlpha } from "../utils/captionBg.js";
 
 // Every theme's promptPrefix gets prepended to the scene's generation
 // prompt when applied (see applyTheme() below + EditorV2.jsx's regenerate
@@ -351,6 +352,10 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
     fontSize: Number(_s.caption_size || _b.caption_size || 18),
     font: _s.caption_font || _b.caption_font || "sans-serif",
     transparentBg: (_s.caption_bg_color || _b.caption_bg_color || "") === "transparent",
+    // Background opacity, 0-100. Only written to the scene once the user moves the slider (alphaTouched), so applying
+    // other custom settings never changes how an existing reel's background looks.
+    bgAlphaPct: clampAlpha(_s.caption_bg_alpha) !== null ? Math.round(clampAlpha(_s.caption_bg_alpha) * 100) : null,
+    alphaTouched: false,
   }));
   const [customPalette, setCustomPalette] = useState(["#7c3aed", "#ec4899", "#f59e0b", "#10b981", "#0ea5e9"]);
 
@@ -389,6 +394,8 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
         ...s,
         caption_color: theme.caption.color,
         caption_bg_color: theme.caption.bg,
+        // a new look starts from its own box: an opacity chosen earlier (even 0%) must not carry over to it
+        caption_bg_alpha: null,
         // caption_font, caption_size, caption_position intentionally preserved
         // Stored separately from the user's own editable Action/Background
         // text (scene.action) and combined only at generation time (see
@@ -401,6 +408,7 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
       };
     });
     setScenes(next);
+    setCustomCaption(c => ({ ...c, bgColor: theme.caption.bg, transparentBg: theme.caption.bg === "transparent", bgAlphaPct: null, alphaTouched: false }));
     setSelectedTheme(theme.id);
     setPending(null);
     onSave?.();
@@ -422,7 +430,8 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
         caption_neon: style.neon || false,
         caption_gradient: style.gradient || false,
         caption_karaoke: style.karaoke || false,
-            caption_style: style.karaoke ? "karaoke" : (style.id || "normal"),
+            caption_bg_alpha: null, // a new style starts from its own box: an opacity chosen earlier (even 0%) must not carry over
+        caption_style: style.karaoke ? "karaoke" : (style.id || "normal"),
         caption_tiktok: style.tiktok || false,
         caption_bubble: style.bubble || false,
         caption_typewriter: style.typewriter || false,
@@ -430,6 +439,7 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
       };
     });
     setScenes(next);
+    setCustomCaption(c => ({ ...c, bgAlphaPct: null, alphaTouched: false }));
     setSelectedCaption(style.id);
     setPending(null);
     onPendingCaption?.(null);
@@ -449,6 +459,7 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
         caption_size: customCaption.fontSize,
         caption_font: customCaption.font,
         caption_highlight_color: customCaption.highlightColor,
+        ...(customCaption.alphaTouched ? { caption_bg_alpha: bgAlphaShownPct / 100 } : {}),
       };
     });
     setScenes(next);
@@ -464,7 +475,9 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
   }
 
   const hasPending = pending !== null;
-  const customPreviewBg = customCaption.transparentBg ? "transparent" : customCaption.bgColor;
+  // The slider shows the opacity chosen, else what the background colour already has (what the editor preview shows today).
+  const bgAlphaShownPct = customCaption.bgAlphaPct !== null ? customCaption.bgAlphaPct : Math.round(bgAlphaOf(customCaption.bgColor) * 100);
+  const customPreviewBg = customCaption.transparentBg ? "transparent" : previewBg(customCaption.bgColor, customCaption.alphaTouched ? bgAlphaShownPct / 100 : null);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
@@ -634,6 +647,26 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
               <label htmlFor="transparentBg" style={{ fontSize: 11, color: "#94a3b8", cursor: "pointer" }}>
                 Transparent background
               </label>
+            </div>
+
+            {/* Background opacity: 0% (clear) to 100% (solid). Same value in the editor preview and the export. */}
+            <div style={{ marginBottom: 12, opacity: customCaption.transparentBg ? 0.4 : 1 }}>
+              <div style={{ fontSize: 11, color: "#64748b", marginBottom: 4 }}>
+                Background opacity — <span data-testid="caption-bg-alpha-readout" style={{ color: "#e2e8f0" }}>{bgAlphaShownPct}%</span>
+              </div>
+              <input
+                type="range"
+                data-testid="caption-bg-alpha"
+                aria-label="Caption background opacity"
+                min={0} max={100} step={1}
+                value={bgAlphaShownPct}
+                disabled={customCaption.transparentBg}
+                onChange={e => setCustomCaption(c => ({ ...c, bgAlphaPct: Number(e.target.value), alphaTouched: true }))}
+                style={{ width: "100%", accentColor: "var(--onyx-cyan)" }}
+              />
+              <div style={{ fontSize: 10, color: "var(--onyx-text-faint)", marginTop: 2 }}>
+                {customCaption.transparentBg ? "Turn off Transparent background to set the opacity." : "Applies to every caption style that has a background."}
+              </div>
             </div>
 
             {/* Karaoke highlight colour */}

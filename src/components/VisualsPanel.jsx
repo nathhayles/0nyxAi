@@ -3,6 +3,7 @@ import { supabase } from "../supabaseClient.js";
 import { getAuthHeaders } from "../utils/auth.js";
 import ReportOutputButton from "./ReportOutputButton.jsx";
 import { isVideo } from "../utils/mediaType.js";
+import { aiThumbSource } from "../utils/aiStudioThumb.js";
 
 function formatDuration(seconds) {
   const n = Number(seconds);
@@ -351,6 +352,18 @@ function MediaTile({
       </div>
     </div>
   );
+}
+
+// AI Studio tile picture: the saved thumbnail, or (when that is missing or is just the video's own address) the video's first
+// frame. See utils/aiStudioThumb.js. Never a broken-image icon.
+function AiStudioThumb({ item }) {
+  const [imageFailed, setImageFailed] = useState(false);
+  const [videoFailed, setVideoFailed] = useState(false);
+  const { kind, src } = aiThumbSource(item, { imageFailed, videoFailed });
+  const fill = { width: "100%", height: "100%", objectFit: "cover", display: "block" };
+  if (kind === "image") return <img src={src} alt="" loading="lazy" onError={() => setImageFailed(true)} style={fill} />;
+  if (kind === "video") return <video src={src} muted playsInline preload="metadata" onError={() => setVideoFailed(true)} style={fill} />;
+  return <div className="mediaThumbPlaceholder">AI</div>;
 }
 
 export default function VisualsPanel({
@@ -878,20 +891,7 @@ export default function VisualsPanel({
                         background: "var(--onyx-surface)",
                       }}
                     >
-                      {item.thumbnail ? (
-                        <img
-                          src={item.thumbnail}
-                          alt=""
-                          style={{
-                            width: "100%",
-                            height: "100%",
-                            objectFit: "cover",
-                            display: "block",
-                          }}
-                        />
-                      ) : (
-                        <div className="mediaThumbPlaceholder">AI</div>
-                      )}
+                      <AiStudioThumb item={item} />
                     </div>
 
                     <div style={{ marginTop: 8, fontSize: 12, fontWeight: 700 }}>

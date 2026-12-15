@@ -63,6 +63,7 @@ import { exportTrimEnd } from "../utils/clipTiming.js";
 import { defaultVideoModelFor } from "../utils/defaultVideoModel.js";
 import { sceneResolution } from "../utils/videoResolution.js";
 import TipWrap from "../components/TipWrap.js";
+import { previewBg, clampAlpha } from "../utils/captionBg.js";
 
 // ── Error boundary ────────────────────────────────────────────────────────────
 class Safe extends React.Component {
@@ -1078,7 +1079,8 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
             };
             const sd = STYLE_DEFAULTS[style] || STYLE_DEFAULTS.normal;
             const cColor = sd.forceWhite ? "#ffffff" : (userColor || sd.color);
-            const cBg    = sd.bg === "transparent" ? "transparent" : (userBg || sd.bg);
+            // caption_bg_alpha: the 0-100% slider (Styles > Custom). Absent = the colour's own alpha, as always.
+            const cBg    = sd.bg === "transparent" ? "transparent" : previewBg(userBg || sd.bg, captionScene.caption_bg_alpha);
             const hasBg  = cBg !== "transparent";
 
             // cSize is authored in export-resolution px (matches render.js's
@@ -1539,6 +1541,8 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
       captionsEnabled:   captionsVisible && clip.captionsEnabled === true,
       caption_color:     scene.caption_color || brand?.caption_color || "#ffffff",
       caption_bg_color:  scene.caption_bg_color || brand?.caption_bg_color || "rgba(0,0,0,0.82)",
+      // The 0-100% background opacity slider (0..1); undefined (never set) leaves the export exactly as it was.
+      caption_bg_alpha:  clampAlpha(scene.caption_bg_alpha) ?? undefined,
       caption_font:      scene.caption_font || brand?.caption_font || "sans-serif",
       caption_size:      scene.caption_size || brand?.caption_size || 16,
       // No "bottom" fallback: with none set the backend applies the ratio default (middle on 9:16).
@@ -4336,11 +4340,13 @@ export default function EditorV2() {
       id: `ai_${Date.now()}`,
       name: scene.action?.slice(0, 40) || `Scene ${id}`,
       url: sceneUrl,
-      thumbnail: scene.thumbnail || sceneUrl,
       mediaType: scene.mediaType || (isVid(sceneUrl) ? "video" : "image"),
       createdAt: new Date().toISOString(),
       source: "ai",
     };
+    // A picture is its own thumbnail; a video's thumbnail is its saved still, never the video's own address (an <img> cannot show
+    // that: the panel draws a frame of the video instead).
+    item.thumbnail = scene.thumbnail || (item.mediaType === "image" ? sceneUrl : null);
     try {
       const existing = JSON.parse(localStorage.getItem("onyx_ai_studio_library_v1") || "[]");
       localStorage.setItem("onyx_ai_studio_library_v1", JSON.stringify([item, ...(Array.isArray(existing) ? existing : [])]));
