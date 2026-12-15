@@ -134,20 +134,6 @@ const CAPTION_STYLES = [
   { id: "typewriter", label: "Typewriter", bgOpacity: 0,    border: "none", weight: "normal", typewriter: true, desc: "Monospace typewriter" },
 ];
 
-
-const PRESET_PALETTES = [
-  { name: "Sunset",     colors: ["#ff6b6b","#feca57","#ff9ff3","#54a0ff","#5f27cd"] },
-  { name: "Ocean",      colors: ["#00d2d3","#54a0ff","#5f27cd","#ffffff","#0f0f0f"] },
-  { name: "Forest",     colors: ["#00b894","#55efc4","#2d3436","#dfe6e9","#6c5ce7"] },
-  { name: "Candy",      colors: ["#fd79a8","#fdcb6e","#e17055","#74b9ff","#ffffff"] },
-  { name: "Midnight",   colors: ["#2d3436","#6c5ce7","#00cec9","#fd79a8","#dfe6e9"] },
-  { name: "Gold",       colors: ["#f9ca24","#f0932b","#ffffff","#1a1a1a","#c4a35a"] },
-  { name: "Rose",       colors: ["#ff6b9d","#c44569","#f8b500","#ffffff","#2d3436"] },
-  { name: "Arctic",     colors: ["#74b9ff","#a29bfe","#dfe6e9","#2d3436","#ffffff"] },
-  { name: "Lava",       colors: ["#ee5a24","#c44569","#f9ca24","#1a1a1a","#ffffff"] },
-  { name: "Monochrome", colors: ["#000000","#333333","#666666","#999999","#ffffff"] },
-];
-
 function Swatch({ color, size = 20 }) {
   return (
     <div style={{
@@ -358,7 +344,6 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
     bgAlphaPct: clampAlpha(_s.caption_bg_alpha) !== null ? Math.round(clampAlpha(_s.caption_bg_alpha) * 100) : null,
     alphaTouched: false,
   }));
-  const [customPalette, setCustomPalette] = useState(["#7c3aed", "#ec4899", "#f59e0b", "#10b981", "#0ea5e9"]);
 
   const inputStyle = {
     background: "var(--onyx-surface)",
@@ -466,14 +451,6 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
     });
     setScenes(next);
     onSave?.();
-  }
-
-  function applyCustomPalette(scope) {
-    if (!setScenes) return;
-    setScenes(prev => prev.map(s => {
-      if (scope === "this" && s.id !== activeScene) return s;
-      return { ...s, custom_palette: customPalette };
-    }));
   }
 
   const hasPending = pending !== null;
@@ -780,79 +757,6 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
               </button>
               <button
                 onClick={() => applyCustomCaption("all")}
-                style={{
-                  flex: 1, padding: "7px 0", borderRadius: 4, fontSize: 11, fontWeight: 700,
-                  background: "var(--btn-primary-grad)", border: "none", color: "var(--btn-primary-text)",
-                  cursor: "pointer",
-                }}
-              >
-                Apply to all
-              </button>
-            </div>
-
-            {/* Custom Palette section */}
-            <div style={{ fontSize: 10, fontWeight: 700, color: "#94a3b8", marginBottom: 10, textTransform: "uppercase", letterSpacing: "1px" }}>
-              Custom Palette
-            </div>
-            <div data-testid="custom-palette-note" style={{ fontSize: 10, color: "var(--onyx-text-faint)", marginBottom: 8, lineHeight: 1.4 }}>
-              Saved with the scene as a swatch set. It does not change captions, colours or generated video yet.
-            </div>
-            <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-              {customPalette.map((color, i) => (
-                <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-                  <input
-                    type="color"
-                    value={color}
-                    onChange={e => {
-                      const next = [...customPalette];
-                      next[i] = e.target.value;
-                      setCustomPalette(next);
-                    }}
-                    style={{ width: "100%", height: 32, borderRadius: 4, border: "1px solid #2b3442", background: "none", cursor: "pointer", padding: 2 }}
-                  />
-                  <div style={{ fontSize: 9, color: "#64748b", letterSpacing: "0.3px" }}>{color}</div>
-                </div>
-              ))}
-            </div>
-
-            {/* Preset palettes */}
-            <div style={{ fontSize: 10, fontWeight: 700, color: "#64748b", marginBottom: 8, textTransform: "uppercase", letterSpacing: "1px" }}>
-              Preset Palettes
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 14 }}>
-              {PRESET_PALETTES.map(preset => (
-                <button
-                  key={preset.name}
-                  onClick={() => setCustomPalette([...preset.colors])}
-                  style={{
-                    display: "flex", alignItems: "center", gap: 5, padding: "6px 8px",
-                    borderRadius: 5, border: "0.5px solid var(--onyx-hairline-strong)", background: "var(--input-bg)",
-                    cursor: "pointer", textAlign: "left",
-                  }}
-                >
-                  <div style={{ display: "flex", gap: 2, flexShrink: 0 }}>
-                    {preset.colors.map((c, i) => (
-                      <div key={i} style={{ width: 10, height: 10, borderRadius: "50%", background: c, border: "1px solid rgba(255,255,255,0.1)" }} />
-                    ))}
-                  </div>
-                  <span style={{ fontSize: 10, color: "#94a3b8", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{preset.name}</span>
-                </button>
-              ))}
-            </div>
-
-            <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-              <button
-                onClick={() => applyCustomPalette("this")}
-                style={{
-                  flex: 1, padding: "7px 0", borderRadius: 4, fontSize: 11, fontWeight: 700,
-                  background: "var(--chip-bg-strong)", border: "1px solid var(--onyx-cyan)",
-                  color: "#93c5fd", cursor: "pointer",
-                }}
-              >
-                Apply to this scene
-              </button>
-              <button
-                onClick={() => applyCustomPalette("all")}
                 style={{
                   flex: 1, padding: "7px 0", borderRadius: 4, fontSize: 11, fontWeight: 700,
                   background: "var(--btn-primary-grad)", border: "none", color: "var(--btn-primary-text)",
