@@ -169,7 +169,7 @@ for (const [w, label] of [[320, "desktop"], [240, "narrow"]]) {
   }
 }
 
-// ── 3c. Themes: what a theme did is said out loud; the Custom Palette's reach is told honestly ──
+// ── 3c. Themes: what a theme did is said out loud; the Custom tab has no palette section ──
 {
   const page = await open("styles", 320, "&free=1");
   await page.getByRole("button", { name: "Themes", exact: true }).click();
@@ -181,9 +181,14 @@ for (const [w, label] of [[320, "desktop"], [240, "narrow"]]) {
   check("it names the theme and the scene", /Cinematic/.test(nt) && /this scene/i.test(nt), nt);
   check("it says the caption colours changed", /caption colou?rs/i.test(nt), nt);
   check("it says the style prompt is used when a scene is generated or regenerated (existing video is not redrawn)", /regenerat/i.test(nt) && /not redrawn|existing/i.test(nt), nt);
+  // the Custom Palette and Preset Palettes were removed (they only saved custom_palette on the scene; nothing read it)
   await page.getByRole("button", { name: "Custom", exact: true }).click();
-  const pal = page.locator("[data-testid=custom-palette-note]");
-  check("the Custom Palette says it is a swatch set that is saved with the scene but does not recolour anything yet", (await pal.count()) === 1 && /does not (change|recolou?r)/i.test((await pal.textContent().catch(() => "")) || ""), (await pal.textContent().catch(() => "")) || "none");
+  const tabText = await page.evaluate(() => document.body.innerText);
+  check("the Custom tab no longer shows a Custom Palette or Preset Palettes", !/Custom Palette|Preset Palettes/i.test(tabText) && (await page.locator("[data-testid=custom-palette-note]").count()) === 0);
+  check("the caption colour controls are all still there (text, background, opacity, highlight, position, font, size)", ["Text colour", "Background colour", "Background opacity", "Karaoke Highlight", "Position", "Font size"].every((t) => tabText.toLowerCase().includes(t.toLowerCase())), tabText.slice(0, 200));
+  check("there is exactly one pair of Apply buttons (the caption's)", (await page.getByRole("button", { name: "Apply to this scene" }).count()) === 1 && (await page.getByRole("button", { name: "Apply to all" }).count()) === 1);
+  await page.getByRole("button", { name: "Apply to this scene" }).click();
+  check("applying writes no custom_palette", (await page.evaluate(() => window.__scenes.every((s) => !("custom_palette" in s)))) === true);
   await page.close();
 }
 
