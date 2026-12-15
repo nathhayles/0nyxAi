@@ -1,7 +1,7 @@
 // Runs the editor's export message flow (the REAL utils/largeReelQueue.js: queueNotice, applyQueueNotice, requestCancel, pollRenderJob) against a
 // scripted server. The test advances the polling loop by hand (window.__advance) so each state can be looked at and photographed.
 // Indicator styling is the same string EditorV2.jsx gives #v2-render-indicator. Used by test/e2e/largeReelQueue.e2e.mjs.
-import { queueNotice, applyQueueNotice, requestCancel, pollRenderJob, CANCELLED_TEXT } from "/src/utils/largeReelQueue.js";
+import { queueNotice, applyQueueNotice, requestCancel, pollRenderJob, calmEnd, CANCELLED_TEXT } from "/src/utils/largeReelQueue.js";
 window.__calls = [];
 window.__polls = [];
 window.__result = null;
@@ -28,7 +28,8 @@ window.__start = async (startQueue) => {
   };
   showQueue(startQueue);
   const polled = await pollRenderJob({ jobId, getAuthHeaders, sleep: () => new Promise((r) => { window.__advance = r; }), onPoll: (p) => showQueue(p.queue) });
-  if (polled.cancelled) { ind.textContent = CANCELLED_TEXT; }
+  if (polled.restarted) { calmEnd(ind, polled.error); }
+  else if (polled.cancelled) { ind.textContent = CANCELLED_TEXT; }
   else if (polled.status === "completed") { ind.textContent = "✅ Export complete — your download has started"; }
   else { ind.textContent = "✗ Render failed — " + polled.error; ind.style.color = "#f87171"; }
   window.__result = polled;

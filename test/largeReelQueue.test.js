@@ -4,7 +4,7 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { queueNotice, pollRenderJob, CANCELLED_TEXT } from "../src/utils/largeReelQueue.js";
+import { queueNotice, pollRenderJob, CANCELLED_TEXT, calmEnd } from "../src/utils/largeReelQueue.js";
 
 describe("queueNotice: what the user is told", () => {
   test("no queue info (an ordinary reel): nothing is added", () => {
@@ -83,5 +83,37 @@ describe("wiring", () => {
     const src = await readFile(new URL("../src/pages/EditorV2.jsx", import.meta.url), "utf8");
     assert.match(src, /\.cancelled/);
     assert.match(src, /CANCELLED_TEXT/);
+  });
+});
+
+describe("the server restarted while the export was running (Batch 9)", () => {
+  const RESTARTED = "The server restarted while your export was running. Your credits were refunded. Please export again.";
+  const run = (polls) => { let i = 0; return pollRenderJob({ jobId: "j", getAuthHeaders: async () => ({}), fetchFn: async () => ({ json: async () => polls[Math.min(i++, polls.length - 1)] }), sleep: async () => {} }); };
+  test("the poll result says so, with the server's own plain-words message", async () => {
+    const r = await run([{ status: "processing" }, { status: "failed", error: RESTARTED, restarted: true }]);
+    assert.equal(r.status, "failed"); assert.equal(r.restarted, true); assert.equal(r.error, RESTARTED); assert.equal(r.cancelled, false);
+  });
+  test("an ordinary failure, a cancel and a success are not 'restarted'", async () => {
+    assert.equal((await run([{ status: "failed", error: "Render failed" }])).restarted, false);
+    assert.equal((await run([{ status: "failed", error: "x", cancelled: true }])).restarted, false);
+    assert.equal((await run([{ status: "completed", url: "u" }])).restarted, false);
+  });
+  test("calmEnd puts a message in the indicator without any failure styling, then removes it", () => {
+    const el = { textContent: "", style: {}, removed: false, remove() { this.removed = true; }, querySelector: () => null };
+    let timer = null;
+    calmEnd(el, RESTARTED, { setTimeoutFn: (fn, ms) => { timer = { fn, ms }; } });
+    assert.equal(el.textContent, RESTARTED);
+    assert.equal(el.style.color, "#4dd0ff"); assert.notEqual(el.style.color, "#f87171");
+    assert.ok(timer.ms >= 6000, "it stays long enough to read the prompt");
+    timer.fn(); assert.equal(el.removed, true);
+  });
+  test("the message is plain: it says what happened, that credits are back, and what to do", () => {
+    assert.match(RESTARTED, /restarted/); assert.match(RESTARTED, /refunded/); assert.match(RESTARTED, /export again/i);
+    assert.doesNotMatch(RESTARTED, /fail|error|✗|exception|ffmpeg|500/i);
+  });
+  test("Export and Share both show it calmly (never as '✗ Render failed')", async () => {
+    const src = await readFile(new URL("../src/pages/EditorV2.jsx", import.meta.url), "utf8");
+    assert.equal((src.match(/polled\.restarted/g) || []).length, 2, "both flows");
+    assert.equal((src.match(/calmEnd\(/g) || []).length >= 2, true);
   });
 });
