@@ -32,11 +32,11 @@ describe("previewGain (what the editor preview plays)", () => {
     assert.equal(previewGain({ ...base, sliderVol: 3, clip: { volume: 300 } }), 1);
     assert.equal(previewGain({ ...base, sliderVol: -1, clip: { volume: 100 } }), 0);
   });
-  test("music and SFX are exactly as before (this fix is for the voice track)", () => {
+  test("music and stems are exactly as before (a music clip's own volume and mute are not read)", () => {
     const old = (sliderVol, trackVol, ceiling, envelopeV) => Math.min(1, Math.max(0, sliderVol * (trackVol / 100) * ceiling * (envelopeV / 100)));
-    for (const [key, ceiling] of [["music", AUDIO_CEILING_MULTIPLIERS.music], ["sfx", AUDIO_CEILING_MULTIPLIERS.sfx]]) {
-      assert.ok(near(previewGain({ key, sliderVol: 0.6, trackVol: 100, trackMuted: false, envelopeV: 100, ceiling, clip: { volume: 30, muted: true } }), old(0.6, 100, ceiling, 100)), key);
-    }
+    const ceiling = AUDIO_CEILING_MULTIPLIERS.music;
+    assert.ok(near(previewGain({ key: "music", sliderVol: 0.6, trackVol: 100, trackMuted: false, envelopeV: 100, ceiling, clip: { volume: 30, muted: true } }), old(0.6, 100, ceiling, 100)));
+    assert.ok(near(previewGain({ key: "stem-1", sliderVol: 1, trackVol: 100, trackMuted: false, envelopeV: 100, ceiling: 1, clip: { volume: 30 } }), 1));
   });
 });
 
@@ -69,7 +69,7 @@ describe("wiring", () => {
   test("EditorV2 plays through previewGain and sends the scene's voice volume as the base", async () => {
     const src = await readFile(new URL("../src/pages/EditorV2.jsx", import.meta.url), "utf8");
     assert.match(src, /previewGain\(/);
-    assert.match(src, /baseVolume:\s*scene\.voiceoverVolume \?\? voiceoverVolume/);
+    assert.match(src, /baseVolume:\s*trackLevel\(scene\.voiceoverVolume \?\? voiceoverVolume/);
   });
   test("a voice clip made from a scene's voice starts at 100% (the global slider is applied once, not baked into the clip)", async () => {
     const src = await readFile(new URL("../src/pages/EditorV2.jsx", import.meta.url), "utf8");

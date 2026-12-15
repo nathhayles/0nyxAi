@@ -30,9 +30,11 @@ export function withAlpha(css, alpha) {
 }
 
 // The opacity the EXPORT draws for a background colour today: rgba's own alpha; 82% for a hex colour (what the colour picker
-// makes; routes/render.js buildBoxColor); 1 for rgb() without alpha; 0 for transparent / unreadable.
+// makes; routes/render.js buildBoxColor); #rrggbbaa its own alpha digits; 1 for rgb() without alpha; 0 for transparent / unreadable.
 export const HEX_EXPORT_ALPHA = 0.82;
+const isHex8 = (css) => /^\s*#[0-9a-f]{8}\s*$/i.test(String(css ?? ""));
 export function bgAlphaOf(css) {
+  if (isHex8(css)) return parseColor(css)?.a ?? 0;                    // #rrggbbaa: its own alpha digits
   if (/^\s*#/.test(String(css ?? ""))) return parseColor(css) ? HEX_EXPORT_ALPHA : 0;
   const c = parseColor(css);
   return c ? c.a : 0;
@@ -42,6 +44,7 @@ export function bgAlphaOf(css) {
 // (a hex colour at 82%, so preview, slider and export agree). Other colours come back untouched.
 export function previewBg(css, alpha) {
   if (clampAlpha(alpha) !== null) return withAlpha(css, alpha);
+  if (isHex8(css)) return css;
   if (/^\s*#/.test(String(css ?? "")) && parseColor(css)) return withAlpha(css, HEX_EXPORT_ALPHA);
   return css;
 }

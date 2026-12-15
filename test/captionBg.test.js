@@ -42,7 +42,7 @@ test("bgAlphaOf: what the export draws today (rgba alpha, 82% for a hex colour, 
   assert.equal(bgAlphaOf("rgba(0,0,0,0.3)"), 0.3);
   assert.equal(bgAlphaOf("#000000"), 0.82);
   assert.equal(bgAlphaOf("#000"), 0.82);
-  assert.equal(bgAlphaOf("#00000080"), 0.82);
+  assert.ok(Math.abs(bgAlphaOf("#00000080") - 128 / 255) < 1e-9, "#rrggbbaa: its own alpha digits (the export reads them now)");
   assert.equal(bgAlphaOf("rgb(0,0,0)"), 1);
   assert.equal(bgAlphaOf("transparent"), 0);
   assert.equal(bgAlphaOf(""), 0);
@@ -70,6 +70,7 @@ test("previewBg: the colour the editor preview paints (a hex colour at the expor
   assert.equal(previewBg("#fff", undefined), "rgba(255,255,255,0.82)");
   assert.equal(previewBg("#000000", 0.3), "rgba(0,0,0,0.3)");
   assert.equal(previewBg("#000000", 0), "rgba(0,0,0,0)");
+  assert.equal(previewBg("#00000080", null), "#00000080", "8-digit hex: untouched, the browser draws its alpha digits");
   assert.equal(previewBg("rgba(0,0,0,0.6)", null), "rgba(0,0,0,0.6)", "rgba untouched");
   assert.equal(previewBg("rgb(0,0,0)", null), "rgb(0,0,0)", "rgb() untouched (the export draws it opaque)");
   assert.equal(previewBg("transparent", 1), "transparent");
