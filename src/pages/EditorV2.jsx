@@ -49,6 +49,7 @@ import { mergeVoiceoverSettings } from "../utils/timelineReload.js";
 import { voicePiecesForVideoClip, karaokeFileTime } from "../utils/voiceoverExport.js";
 import { previewGain } from "../utils/previewGain.js";
 import { trackLevel, clipFadeSeconds } from "../utils/audioLevels.js";
+import { queueNotice, applyQueueNotice, requestCancel, pollRenderJob, CANCELLED_TEXT } from "../utils/largeReelQueue.js";
 import { stripNarrationTags } from "../utils/narrationTags.js";
 import { TALKING_PRESENTER, PRESENTER_CAPABILITIES, presenterSceneBody } from "../utils/talkingPresenter.js";
 import { voiceoverReplacedChanges, resyncedChanges, voiceInVideoSceneIds } from "../utils/lipSyncState.js";
@@ -4953,20 +4954,25 @@ export default function EditorV2() {
                 // headers every poll). Unlike the old single-await call, closing this tab or
                 // losing connection here does NOT kill the job: it keeps rendering server-side
                 // and can be checked again later via the same status endpoint.
-                let rawUrl = null;
-                let jobFailedError = null;
-                const deadline = Date.now() + 3600000; // 60 min client-side ceiling; server has none
-                while (Date.now() < deadline) {
-                  await new Promise(r => setTimeout(r, 5000));
-                  const ph = await getAuthHeaders();
-                  const poll = await (await fetch(`/api/render/status/${startData.jobId}`, { headers: ph })).json();
-                  if (poll.status === "completed") {
-                    rawUrl = poll.url;
-                    if (poll.disclosureTriggered) setDisclosureNotice(true);
-                    break;
-                  }
-                  if (poll.status === "failed") { jobFailedError = poll.error || "Render failed"; break; }
+                // A reel over 40 scenes exports one at a time on the server: while it waits or runs, say so in plain words (utils/largeReelQueue.js).
+                const showQueue = (q) => {
+                  const n = queueNotice(q);
+                  if (!n) return;
+                  applyQueueNotice(document.getElementById("v2-render-indicator"), n, { onCancel: () => requestCancel({ jobId: startData.jobId, getAuthHeaders }).catch(() => {}) });
+                  setSavedMsg(n.short);
+                };
+                showQueue(startData.queue);
+                const polled = await pollRenderJob({ jobId: startData.jobId, getAuthHeaders, onPoll: (p) => showQueue(p.queue) }); // 5 s interval, 60 min client-side ceiling; server has none
+                if (polled.cancelled) {
+                  // cancelled by the user while it waited: calm, not a failure
+                  setSavedMsg("Export cancelled");
+                  const cancelInd = document.getElementById("v2-render-indicator");
+                  if (cancelInd) { cancelInd.textContent = CANCELLED_TEXT; setTimeout(() => cancelInd.remove(), 3500); }
+                  return;
                 }
+                let rawUrl = polled.url || null;
+                let jobFailedError = polled.status === "failed" ? polled.error : null;
+                if (polled.disclosureTriggered) setDisclosureNotice(true);
 
                 if (rawUrl) {
                   setSavedMsg("✓ Downloading…");
@@ -5097,16 +5103,22 @@ export default function EditorV2() {
                   // on every first-ever Share click, even though nothing had actually
                   // failed yet -- the job just hadn't finished. Poll the same way
                   // onExport does instead of reading a field that was never there.
-                  let rawUrl = null;
-                  let jobFailedError = null;
-                  const deadline = Date.now() + 3600000;
-                  while (Date.now() < deadline) {
-                    await new Promise(r => setTimeout(r, 5000));
-                    const ph = await getAuthHeaders();
-                    const poll = await (await fetch(`/api/render/status/${rData.jobId}`, { headers: ph })).json();
-                    if (poll.status === "completed") { rawUrl = poll.url; break; }
-                    if (poll.status === "failed") { jobFailedError = poll.error || "Render failed"; break; }
+                  const showShareQueue = (q) => {
+                    const n = queueNotice(q);
+                    if (!n) return;
+                    applyQueueNotice(document.getElementById("v2-share-indicator"), n, { onCancel: () => requestCancel({ jobId: rData.jobId, getAuthHeaders }).catch(() => {}) });
+                    setSavedMsg(n.short);
+                  };
+                  showShareQueue(rData.queue);
+                  const polled = await pollRenderJob({ jobId: rData.jobId, getAuthHeaders, onPoll: (p) => showShareQueue(p.queue) });
+                  if (polled.cancelled) {
+                    setSavedMsg("Share cancelled");
+                    const cancelInd = document.getElementById("v2-share-indicator");
+                    if (cancelInd) { cancelInd.textContent = CANCELLED_TEXT; setTimeout(() => cancelInd.remove(), 3500); }
+                    return;
                   }
+                  let rawUrl = polled.url || null;
+                  let jobFailedError = polled.status === "failed" ? polled.error : null;
                   if (!rawUrl) {
                     setSavedMsg(jobFailedError ? "✗ Share failed" : "Still rendering — try again shortly");
                     const timeoutInd = document.getElementById("v2-share-indicator");
