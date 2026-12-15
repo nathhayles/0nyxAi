@@ -44,6 +44,10 @@ async function open(panel, w, extra = "") {
 // ── 1. AI Studio thumbnails ──
 {
   const page = await open("ai", 320);
+  // the tile images are loading="lazy": one that was never scrolled to has not loaded and would read as broken, so bring every tile into view first
+  const count = await page.locator(".mediaTile").count();
+  for (let i = 0; i < count; i++) await page.locator(".mediaTile").nth(i).scrollIntoViewIfNeeded();
+  await page.waitForTimeout(1500);
   const tiles = await page.evaluate(() => [...document.querySelectorAll(".mediaTile")].map((t) => {
     const img = t.querySelector(".mediaThumb img"), vid = t.querySelector(".mediaThumb video");
     return { img: img ? { ok: img.complete && img.naturalWidth > 0 } : null, vid: vid ? { w: vid.videoWidth, ready: vid.readyState } : null, placeholder: !!t.querySelector(".mediaThumbPlaceholder") };
