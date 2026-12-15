@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { premiumVoicesUrl, mergeVoicePage, PREMIUM_PAGE_SIZE } from "../src/utils/premiumVoiceQuery.js";
+import { premiumVoicesUrl, mergeVoicePage, PREMIUM_PAGE_SIZE, FAVOURITES_PAGE_SIZE } from "../src/utils/premiumVoiceQuery.js";
 
 const qs = (url) => Object.fromEntries(new URL(url, "http://x").searchParams);
 
@@ -94,4 +94,16 @@ test("the chosen voice object reaches the code that asks the server (it was unde
   // every use of voiceObj sits inside a function that declares it
   const fn = hook.slice(hook.indexOf("const regenerateVoiceovers"), hook.indexOf("const applyVoiceToReel"));
   assert.ok((fn.match(/voiceObj/g) || []).length >= 3);
+});
+
+test("favourites ask for the server's whole page (200), not the library's 60; a language/search request stays at 60", () => {
+  assert.equal(qs(premiumVoicesUrl({ ids: ["a", "b"] })).limit, String(FAVOURITES_PAGE_SIZE));
+  assert.equal(FAVOURITES_PAGE_SIZE, 200);
+  assert.equal(qs(premiumVoicesUrl({ ids: ["a"], limit: 50 })).limit, "50", "an explicit limit still wins");
+  assert.equal(qs(premiumVoicesUrl({ language: "es-ES" })).limit, String(PREMIUM_PAGE_SIZE));
+});
+
+test("Load more keeps the favourites filter: it sends the same ids and the offset", () => {
+  const panel = fs.readFileSync(new URL("../src/components/VoiceOverPanel.jsx", import.meta.url), "utf8");
+  assert.match(panel, /showFavOnly\s*\?\s*\{\s*ids: favoriteLibraryIds/, "Load more passes ids while Favourites only is on");
 });

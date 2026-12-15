@@ -19,7 +19,7 @@ function library(url) {
   else { const lang = (p.get("language") || "").split("-")[0]; if (lang) list = list.filter((v) => v.languages.includes(lang)); if (p.get("gender")) list = list.filter((v) => v.gender === p.get("gender")); }
   const q = (p.get("q") || "").toLowerCase().split(/\s+/).filter(Boolean);
   if (q.length) list = list.filter((v) => q.every((t) => words(`${v.name} ${v.gender} ${v.accent} ${v.description}`).includes(" " + t)));
-  const off = Number(p.get("offset") || 0), lim = Number(p.get("limit") || 60);
+  const off = Number(p.get("offset") || 0), lim = Math.min(200, Number(p.get("limit") || 60)); // the server caps a page at 200
   return { voices: list.slice(off, off + lim), total: list.length, indexing: false, indexed: 400, ...(p.has("ids") ? { missing: (p.get("ids").split(",").filter(Boolean)).filter((id) => !VOICES.some((v) => v.id === id)) } : {}) };
 }
 window.fetch = async (input, init = {}) => {

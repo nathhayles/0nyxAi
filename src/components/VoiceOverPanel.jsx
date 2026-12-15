@@ -665,7 +665,7 @@ export default function VoiceOverPanel({
           )}
           {voiceTier === "premium" && premiumTotal != null && premiumVoices.length < premiumTotal && (
             <button type="button" disabled={premiumVoicesLoading}
-              onClick={() => fetchPremiumVoices({ language: googleLanguage, q: premiumQuery, gender: filterGender, offset: premiumVoices.length, append: true })}
+              onClick={() => fetchPremiumVoices({ ...(showFavOnly ? { ids: favoriteLibraryIds, q: premiumQuery } : { language: googleLanguage, q: premiumQuery, gender: filterGender }), offset: premiumVoices.length, append: true })}
               style={{ fontSize: 11, padding: "7px 10px", borderRadius: 6, cursor: "pointer", background: "var(--chip-bg)", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text-dim)" }}>
               {premiumVoicesLoading ? "Loading…" : `Load more voices (${premiumVoices.length} of ${premiumTotal})`}
             </button>
