@@ -85,6 +85,31 @@ const setLanguage = async (page, code) => { await page.locator("select", { has: 
   await page.close();
 }
 
+// ── 4b. more than 60 (and more than 200) favourites: all of them, and Load more keeps the filter ──
+{
+  const favs = Array.from({ length: 230 }, (_, i) => ({ provider: "elevenlabs", voice_id: `v${i}` }));
+  const page = await fresh({ favorites: favs });
+  await premium(page);
+  await page.getByRole("button", { name: /Favourites/ }).click();
+  await page.waitForTimeout(2000);
+  let calls = await libCalls(page);
+  check("the favourites request asks for 200, not 60", calls.slice(-1)[0]?.limit === "200", JSON.stringify(calls.slice(-1)[0]));
+  let shown = await cardNames(page);
+  check("200 favourites show on the first page (not 60)", shown.length === 200, String(shown.length));
+  let t = await text(page);
+  check("a Load more button says 200 of 230", /Load more voices \(200 of 230\)/.test(t), t.match(/Load more[^\n]*/)?.[0]);
+  await page.getByRole("button", { name: /Load more voices/ }).click();
+  await page.waitForTimeout(1500);
+  calls = await libCalls(page);
+  const last = calls.slice(-1)[0];
+  check("Load more keeps the filter: same ids, offset 200", !!last?.ids && last.ids.split(",").length === 230 && last.offset === "200" && last.language === undefined, JSON.stringify({ ...last, ids: last?.ids?.slice(0, 20) }));
+  shown = await cardNames(page);
+  check("all 230 favourites are listed, no repeats", shown.length === 230 && new Set(shown).size === 230, `${shown.length} / ${new Set(shown).size}`);
+  t = await text(page);
+  check("and no Load more is left", !/Load more voices/.test(t));
+  await page.close();
+}
+
 // ── 4. Favourites only finds every favourite, wherever it is, whatever language is picked ──
 {
   const favs = ["elevenlabs:v399", "elevenlabs:v3", "elevenlabs:v250", "elevenlabs:gone-voice", "google:en-US-Chirp3-HD-Aoede"];

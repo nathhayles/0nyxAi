@@ -339,6 +339,7 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
   const tab = forcedTab || internalTab;
   const setTab = forcedTab ? () => {} : setInternalTab;
   const [pending, setPending] = useState(null); // { type: "theme"|"caption", item }
+  const [themeNote, setThemeNote] = useState(null); // what the last applied theme changed, said out loud (a theme's effect is otherwise easy to miss)
 
   // Seed from active scene → brand → hardcoded defaults
   const activeSceneObj = scenes?.find(s => s.id === activeScene);
@@ -408,6 +409,7 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
       };
     });
     setScenes(next);
+    setThemeNote({ name: theme.label, scope });
     setCustomCaption(c => ({ ...c, bgColor: theme.caption.bg, transparentBg: theme.caption.bg === "transparent", bgAlphaPct: null, alphaTouched: false }));
     setSelectedTheme(theme.id);
     setPending(null);
@@ -501,6 +503,13 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
             <div style={{ fontSize: 11, color: "#94a3b8", marginBottom: 10 }}>
               Click a theme to preview, then choose where to apply it.
             </div>
+            {themeNote && (
+              <div data-testid="theme-applied-note" style={{ marginBottom: 12, padding: "8px 10px", borderRadius: 6, fontSize: 11, lineHeight: 1.45, color: "#cbd5e1", background: "var(--onyx-surface)", border: "0.5px solid var(--onyx-success)" }}>
+                <strong style={{ color: "#4ade80" }}>Applied {themeNote.name} to {themeNote.scope === "all" ? "all scenes" : "this scene"}.</strong>{" "}
+                It changed the caption colours (text and box), which show on scenes that have captions. Its style prompt is used when a scene is
+                generated or regenerated; existing video is not redrawn.
+              </div>
+            )}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               {THEMES.map(theme => {
                 const isSelected = pending?.type === "theme" && pending.item.id === theme.id;
@@ -784,6 +793,9 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
             {/* Custom Palette section */}
             <div style={{ fontSize: 10, fontWeight: 700, color: "#94a3b8", marginBottom: 10, textTransform: "uppercase", letterSpacing: "1px" }}>
               Custom Palette
+            </div>
+            <div data-testid="custom-palette-note" style={{ fontSize: 10, color: "var(--onyx-text-faint)", marginBottom: 8, lineHeight: 1.4 }}>
+              Saved with the scene as a swatch set. It does not change captions, colours or generated video yet.
             </div>
             <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
               {customPalette.map((color, i) => (

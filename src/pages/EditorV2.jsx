@@ -47,6 +47,7 @@ import BeatSnapSheet from "../components/BeatSnapSheet.jsx";
 import { createHistory, newGestureId } from "../utils/historyStack.js";
 import { mergeVoiceoverSettings } from "../utils/timelineReload.js";
 import { voicePiecesForVideoClip, karaokeFileTime } from "../utils/voiceoverExport.js";
+import { previewGain } from "../utils/previewGain.js";
 import { stripNarrationTags } from "../utils/narrationTags.js";
 import { TALKING_PRESENTER, PRESENTER_CAPABILITIES, presenterSceneBody } from "../utils/talkingPresenter.js";
 import { voiceoverReplacedChanges, resyncedChanges, voiceInVideoSceneIds } from "../utils/lipSyncState.js";
@@ -1433,7 +1434,7 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
     const voClip = (voiceTrack?.clips || []).find(c =>
       c.sceneId === clip.sceneId || Math.abs(c.startTime - clip.startTime) < 0.1
     );
-    const voicePieces = voicePiecesForVideoClip({ videoClip: clip, videoClips: videoTrack?.clips || [], voClips: voiceTrack?.clips, lipSynced: !!scene.lipSynced, sceneHasVoice: !!(scene.voiceoverUrl || voClip?.src) });
+    const voicePieces = voicePiecesForVideoClip({ videoClip: clip, videoClips: videoTrack?.clips || [], voClips: voiceTrack?.clips, lipSynced: !!scene.lipSynced, sceneHasVoice: !!(scene.voiceoverUrl || voClip?.src), baseVolume: scene.voiceoverVolume ?? voiceoverVolume ?? 100 });
     // pieces = [] means THIS clip has no voice (the other half of a split, a voice trimmed short, a deleted voice clip): send no
     // voice URL either, so the export neither plays nor bills the whole file for it
     const noVoice = Array.isArray(voicePieces) && voicePieces.length === 0;
@@ -1541,6 +1542,9 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
       captionsEnabled:   captionsVisible && clip.captionsEnabled === true,
       caption_color:     scene.caption_color || brand?.caption_color || "#ffffff",
       caption_bg_color:  scene.caption_bg_color || brand?.caption_bg_color || "rgba(0,0,0,0.82)",
+      // Karaoke's highlighted word: the scene's colour (Styles > Custom), else the brand's, as the preview reads it. Left out before,
+      // so the export used the brand's colour only.
+      caption_highlight_color: scene.caption_highlight_color || brand?.caption_highlight_color || undefined,
       // The 0-100% background opacity slider (0..1); undefined (never set) leaves the export exactly as it was.
       caption_bg_alpha:  clampAlpha(scene.caption_bg_alpha) ?? undefined,
       caption_font:      scene.caption_font || brand?.caption_font || "sans-serif",
@@ -3592,7 +3596,7 @@ export default function EditorV2() {
           const clipDur = clip.trimEnd - clip.trimStart;
           const inRange = newPH >= clip.startTime && newPH < clip.startTime + clipDur;
           const el = ensureAudioElement(clip);
-          el.muted = !!track.muted;
+          el.muted = !!track.muted || (key === "voiceover" && !!clip.muted);
           // Real absolute volume = sliderVolume * this track's ceiling
           // multiplier (see shared/audioConstants.js -- e.g. music is hard-
           // capped at 30% of full even at 100% slider, so it can never
@@ -3614,9 +3618,8 @@ export default function EditorV2() {
           const envelopeV = clip.volumePoints?.length
             ? evalVolumeEnvelope(clip.volumePoints, envelopeLocalTime(clip, newPH))
             : 100;
-          el.volume = track.muted ? 0 : Math.min(1, Math.max(0,
-            volRef.current * ((track.volume ?? 100) / 100) * ceilingMultiplier * (envelopeV / 100)
-          ));
+          // the voice track also multiplies in the CLIP's own volume slider and mute (utils/previewGain.js); music/SFX unchanged
+          el.volume = previewGain({ key, sliderVol: volRef.current, trackVol: track.volume ?? 100, trackMuted: !!track.muted, envelopeV, ceiling: ceilingMultiplier, clip });
           if (inRange) {
             if (Math.abs(el.currentTime - sourceTime) > 0.25) el.currentTime = sourceTime;
             if (el.paused && !el.dataset.playFailed) {
@@ -4081,7 +4084,7 @@ export default function EditorV2() {
             sourceDuration: duration,
             src:       scene.voiceoverUrl,
             type:      "audio",
-            volume:    voiceoverVolume ?? 100,
+            volume:    100, // the clip's own level; the global Voice slider is applied once on top (preview and export), not baked in here
             label:     "VO",
           }),
         });

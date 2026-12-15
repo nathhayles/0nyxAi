@@ -169,6 +169,24 @@ for (const [w, label] of [[320, "desktop"], [240, "narrow"]]) {
   }
 }
 
+// ── 3c. Themes: what a theme did is said out loud; the Custom Palette's reach is told honestly ──
+{
+  const page = await open("styles", 320, "&free=1");
+  await page.getByRole("button", { name: "Themes", exact: true }).click();
+  await page.locator("div[style*='cursor: pointer']").filter({ hasText: /Cinematic/ }).first().click();
+  await page.getByRole("button", { name: "This scene" }).click();
+  const note = page.locator("[data-testid=theme-applied-note]");
+  check("after applying a theme a note says what changed", (await note.count()) === 1);
+  const nt = (await note.textContent().catch(() => "")) || "";
+  check("it names the theme and the scene", /Cinematic/.test(nt) && /this scene/i.test(nt), nt);
+  check("it says the caption colours changed", /caption colou?rs/i.test(nt), nt);
+  check("it says the style prompt is used when a scene is generated or regenerated (existing video is not redrawn)", /regenerat/i.test(nt) && /not redrawn|existing/i.test(nt), nt);
+  await page.getByRole("button", { name: "Custom", exact: true }).click();
+  const pal = page.locator("[data-testid=custom-palette-note]");
+  check("the Custom Palette says it is a swatch set that is saved with the scene but does not recolour anything yet", (await pal.count()) === 1 && /does not (change|recolou?r)/i.test((await pal.textContent().catch(() => "")) || ""), (await pal.textContent().catch(() => "")) || "none");
+  await page.close();
+}
+
 // ── 4. hex backgrounds: preview and slider show 82%, what the export has always drawn for a hex colour ──
 {
   const page = await open("styles", 320, "&bg=%23000000");

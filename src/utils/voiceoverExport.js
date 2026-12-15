@@ -3,9 +3,10 @@
 // audio file from the start of the scene, ignoring where the voice was moved, how it was trimmed, and that a split video
 // clip's halves both got the same voice from its start.
 //
-// voiceoverPieces = [{ trimStart, trimEnd, offset, volumePoints? }]  (backend: lib/voicePieces.js)
+// voiceoverPieces = [{ trimStart, trimEnd, offset, volume?, volumePoints? }]  (backend: lib/voicePieces.js)
 //   trimStart / trimEnd : seconds into the audio file
 //   offset              : seconds from the START OF THIS VIDEO CLIP where that part plays
+//   volume              : only when the clip's own volume is not 100% (or it is muted: 0): the scene's voice volume x the clip's, in % (0 = silent)
 // Each video clip gets only the part of each voice clip that falls inside it. The LAST video clip of a scene also keeps
 // whatever runs past its end (the EXPORT extends the scene, holding the last frame), so nothing is cut off.
 import { trimVolumePointsStart } from "./clipTiming.js";
@@ -18,7 +19,7 @@ const sameScene = (a, b) => a != null && b != null && String(a) === String(b);
 // Returns: undefined = send nothing (a lip-synced scene, an editor with no voice track, or a scene that never had a voice: the
 // backend keeps today's behaviour); [] = this clip has NO voice (sceneHasVoice, but no voice clip falls inside it: the other half
 // of a split, a voice trimmed short, a deleted voice clip), so it must send no voice at all; otherwise the pieces.
-export function voicePiecesForVideoClip({ videoClip, videoClips = [], voClips, lipSynced = false, sceneHasVoice = false }) {
+export function voicePiecesForVideoClip({ videoClip, videoClips = [], voClips, lipSynced = false, sceneHasVoice = false, baseVolume = 100 }) {
   if (lipSynced || !videoClip || !Array.isArray(voClips)) return undefined;   // a lip-synced scene's voice is baked into the video: trim/offset are ignored
   const cStart = Number(videoClip.startTime) || 0;
   const cEnd = cStart + clipLength(videoClip);
@@ -34,6 +35,9 @@ export function voicePiecesForVideoClip({ videoClip, videoClips = [], voClips, l
     const a = Math.max(vs, cStart), b = Math.min(ve, windowEnd);
     if (!(b - a > 0.01)) continue;
     const piece = { trimStart: r3((Number(vo.trimStart) || 0) + (a - vs)), trimEnd: r3((Number(vo.trimStart) || 0) + (b - vs)), offset: r3(a - cStart) };
+    // the clip's own volume slider / mute: absent when untouched, so an ordinary request is exactly what it always was
+    const own = vo.muted ? 0 : Number(vo.volume ?? 100);
+    if (Number.isFinite(own) && own !== 100) piece.volume = r3((Number(baseVolume ?? 100) || 0) * Math.max(0, own) / 100);
     if (Array.isArray(vo.volumePoints) && vo.volumePoints.length) piece.volumePoints = trimVolumePointsStart(vo.volumePoints, a - vs);
     pieces.push(piece);
   }
