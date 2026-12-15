@@ -74,6 +74,24 @@ const calm = async (page, label) => {
   await page.close();
 }
 
+// the server restarted mid-export (any export, not only large ones): the boot failed and refunded it; the editor says so calmly
+{
+  const page = await fresh();
+  await page.evaluate(() => { window.__start(undefined); });
+  await page.waitForTimeout(250);
+  check("an ordinary export is running (the usual indicator)", /Rendering your reel/.test(await text(page)));
+  await advance(page, { status: "processing" });
+  await advance(page, { status: "failed", restarted: true, error: "The server restarted while your export was running. Your credits were refunded. Please export again." });
+  await page.waitForFunction(() => window.__result !== null);
+  const t = await text(page), c = await colour(page);
+  check("restart: says what happened", /The server restarted while your export was running\./.test(t), t);
+  check("restart: says the credits are back and asks to export again", /Your credits were refunded\. Please export again\./.test(t), t);
+  check("restart: calm wording (no failure words, no cross)", !/fail|error|✗|sorry|problem|wrong/i.test(t), t);
+  check("restart: cyan, not red", c === "rgb(77, 208, 255)", c);
+  await page.screenshot({ path: path.join(SHOTS, "6-server-restarted.png") });
+  await page.close();
+}
+
 // an ordinary reel: the indicator is exactly what it always was
 {
   const page = await fresh();

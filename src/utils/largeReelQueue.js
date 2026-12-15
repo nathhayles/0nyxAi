@@ -66,15 +66,27 @@ export async function requestCancel({ jobId, getAuthHeaders, fetchFn = fetch }) 
 }
 
 // The loop Export and Share share (every 5 s, fresh auth headers each time: a closed tab does not kill the job). onPoll sees every poll so
-// the caller can show the queue state. -> { status: "completed"|"failed"|"timeout", url, error, cancelled, disclosureTriggered }.
+// the caller can show the queue state. -> { status: "completed"|"failed"|"timeout", url, error, cancelled, restarted, disclosureTriggered }.
+// `restarted`: the server restarted while the export was running; it was failed and refunded at boot (error carries the plain-words message).
 export async function pollRenderJob({ jobId, getAuthHeaders, fetchFn = fetch, intervalMs = 5000, deadlineMs = 3600000, onPoll, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), now = Date.now }) {
   const deadline = now() + deadlineMs;
   while (now() < deadline) {
     await sleep(intervalMs);
     const poll = await (await fetchFn(`/api/render/status/${jobId}`, { headers: await getAuthHeaders() })).json();
     onPoll?.(poll);
-    if (poll.status === "completed") return { status: "completed", url: poll.url, error: null, cancelled: false, disclosureTriggered: !!poll.disclosureTriggered };
-    if (poll.status === "failed") return { status: "failed", url: null, error: poll.error || "Render failed", cancelled: !!poll.cancelled, disclosureTriggered: false };
+    if (poll.status === "completed") return { status: "completed", url: poll.url, error: null, cancelled: false, restarted: false, disclosureTriggered: !!poll.disclosureTriggered };
+    if (poll.status === "failed") return { status: "failed", url: null, error: poll.error || "Render failed", cancelled: !!poll.cancelled, restarted: !!poll.restarted, disclosureTriggered: false };
   }
-  return { status: "timeout", url: null, error: null, cancelled: false, disclosureTriggered: false };
+  return { status: "timeout", url: null, error: null, cancelled: false, restarted: false, disclosureTriggered: false };
+}
+
+// The calm ending for an export that did not finish through no fault of the user's (cancelled by them, or interrupted by a server restart):
+// the message in the indicator, in the same cyan as the rest of the export message, never the red of a failure; it stays long enough to read
+// (the restart message asks the user to export again), then goes.
+export function calmEnd(el, text, { ms = 8000, setTimeoutFn = setTimeout } = {}) {
+  if (!el) return;
+  el.textContent = text;
+  el.style.borderColor = "rgba(77,208,255,0.4)";
+  el.style.color = "#4dd0ff";
+  setTimeoutFn(() => el.remove(), ms);
 }

@@ -49,7 +49,7 @@ import { mergeVoiceoverSettings } from "../utils/timelineReload.js";
 import { voicePiecesForVideoClip, karaokeFileTime } from "../utils/voiceoverExport.js";
 import { previewGain } from "../utils/previewGain.js";
 import { trackLevel, clipFadeSeconds } from "../utils/audioLevels.js";
-import { queueNotice, applyQueueNotice, requestCancel, pollRenderJob, CANCELLED_TEXT } from "../utils/largeReelQueue.js";
+import { queueNotice, applyQueueNotice, requestCancel, pollRenderJob, calmEnd, CANCELLED_TEXT } from "../utils/largeReelQueue.js";
 import { stripNarrationTags } from "../utils/narrationTags.js";
 import { TALKING_PRESENTER, PRESENTER_CAPABILITIES, presenterSceneBody } from "../utils/talkingPresenter.js";
 import { voiceoverReplacedChanges, resyncedChanges, voiceInVideoSceneIds } from "../utils/lipSyncState.js";
@@ -4970,6 +4970,12 @@ export default function EditorV2() {
                   if (cancelInd) { cancelInd.textContent = CANCELLED_TEXT; setTimeout(() => cancelInd.remove(), 3500); }
                   return;
                 }
+                if (polled.restarted) {
+                  // the server restarted mid-export: it was failed and refunded at boot. Calm message with the prompt to export again, not a failure.
+                  setSavedMsg("Please export again");
+                  calmEnd(document.getElementById("v2-render-indicator"), polled.error);
+                  return;
+                }
                 let rawUrl = polled.url || null;
                 let jobFailedError = polled.status === "failed" ? polled.error : null;
                 if (polled.disclosureTriggered) setDisclosureNotice(true);
@@ -5115,6 +5121,11 @@ export default function EditorV2() {
                     setSavedMsg("Share cancelled");
                     const cancelInd = document.getElementById("v2-share-indicator");
                     if (cancelInd) { cancelInd.textContent = CANCELLED_TEXT; setTimeout(() => cancelInd.remove(), 3500); }
+                    return;
+                  }
+                  if (polled.restarted) {
+                    setSavedMsg("Please try again");
+                    calmEnd(document.getElementById("v2-share-indicator"), polled.error);
                     return;
                   }
                   let rawUrl = polled.url || null;
