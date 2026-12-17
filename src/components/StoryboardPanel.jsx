@@ -397,9 +397,9 @@ export default function StoryboardPanel({
           // sticky, top: 0, zIndex, explicit background) -- keeps the model
           // picker in view while scrolling through scene cards below, instead
           // of scrolling out of reach with the rest of the panel content.
-          position: "sticky", top: 0, zIndex: 5, background: "var(--panel-bg, rgba(6,9,15,0.5))",
+          position: "sticky", top: 0, zIndex: 20, background: "var(--onyx-bg-2, #0b0f17)",
         }}>
-          <div style={{ fontSize: 11, fontWeight: 600, color: "rgba(255,255,255,0.4)", marginBottom: 5, textTransform: "uppercase", letterSpacing: 1 }}>Generate model</div>
+          <div style={{ fontSize: 11, fontWeight: 600, color: "var(--onyx-text-dim)", marginBottom: 5, textTransform: "uppercase", letterSpacing: 1 }}>Generate model</div>
           {/* Native <select>/<option> can't be styled beyond browser
               defaults in any browser -- no gradient/badge/icon is possible
               on an individual <option>. The premium "visual treatment" for
@@ -1196,7 +1196,7 @@ export default function StoryboardPanel({
                     borderRadius: 8,
                     background: "var(--onyx-inset)",
                     border: `1px solid ${(sc.sourceImageUrl || "").trim() ? "rgba(0,210,255,0.4)" : "rgba(255,255,255,0.08)"}`,
-                    opacity: supportsStartImage ? 1 : 0.4,
+                    opacity: supportsStartImage ? 1 : 0.65,
                   }}
                   onClick={(e) => e.stopPropagation()}
                   title={supportsStartImage ? undefined : `${regenOptions.find(o => o.id === regenModel)?.label || regenModel} doesn't support a start image`}

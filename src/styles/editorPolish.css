@@ -1,0 +1,44 @@
+/* Editor polish: one dark "studio" stage and timeline in both themes,
+   clearer timeline controls, and help buttons that no longer cover tracks. */
+
+.onyx-stage {
+  flex: 1; min-width: 0; min-height: 0;
+  display: flex; flex-direction: column;
+  position: relative; overflow: hidden;
+  container-type: inline-size;
+  color: var(--onyx-text);
+  background-color: #06080d;
+  background-image:
+    radial-gradient(ellipse 45% 60% at 22% 30%, rgba(77, 208, 255, 0.14), transparent 70%),
+    radial-gradient(ellipse 45% 60% at 80% 25%, rgba(180, 141, 255, 0.13), transparent 70%),
+    radial-gradient(ellipse 55% 45% at 55% 105%, rgba(255, 181, 71, 0.09), transparent 70%);
+}
+
+.onyx-dock-wrap {
+  flex-shrink: 0; display: flex; justify-content: center;
+  padding: 6px 0 10px; position: relative; z-index: 1;
+}
+.onyx-dock-break { display: none; }
+
+/* Wide stage with a portrait video: the transport sits beside the frame,
+   so the preview gets the full height. */
+@container (min-width: 720px) {
+  .onyx-stage-tall .onyx-dock-wrap { position: absolute; right: 14px; bottom: 14px; padding: 0; }
+  .onyx-stage-tall .onyx-dock { flex-wrap: wrap; justify-content: center; width: 262px; row-gap: 4px !important; }
+  .onyx-stage-tall .onyx-dock-rule { display: none; }
+  .onyx-stage-tall .onyx-dock-break { display: block; width: 100%; height: 0; }
+}
+
+.onyx-timeline { color: var(--onyx-text); background: #070a11; }
+.onyx-timeline .onyx-tl-btn { font-size: 13px; font-family: inherit; }
+.onyx-tl-label { display: none; font-size: 11px; font-weight: 600; white-space: nowrap; }
+@media (min-width: 1500px) { .onyx-tl-label { display: inline; } }
+
+#editor-v2 .onyx-rail-btn:not(.active) { color: var(--onyx-text-dim); opacity: 1; }
+
+/* Help + feedback: top corner of the stage, clear of the timeline tracks. */
+.onyx-help-editor {
+  top: 62px; bottom: auto !important; right: 14px !important;
+  display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 8px;
+}
+.onyx-help-editor .onyx-help-toggle { width: 36px !important; height: 36px !important; font-size: 16px !important; }

@@ -1541,17 +1541,17 @@ function SequencerPanelBase({
         <Div/>
 
         <TlBtn onClick={splitAtPlayhead} title="Split at playhead" tip="editor.split" disabled={!selected}>
-          <ScissorsIcon/>
+          <ScissorsIcon/><span className="onyx-tl-label">Cut</span>
         </TlBtn>
         <TlBtn onClick={deleteSelected} title="Delete selected (Del)" tip="editor.delete" disabled={!selected}>
-          <TrashIcon/>
+          <TrashIcon/><span className="onyx-tl-label">Delete</span>
         </TlBtn>
         <TlBtn onClick={toggleMuteSelected} title="Mute selected" disabled={!selected}>
-          <MuteIcon/>
+          <MuteIcon/><span className="onyx-tl-label">Mute</span>
         </TlBtn>
         <TlBtn onClick={() => selected && dispatch({ type:"DUPLICATE_CLIP", clipId:selected })}
           title="Duplicate clip (Cmd+D)" disabled={!selected}>
-          ⧉
+          ⧉<span className="onyx-tl-label">Duplicate</span>
         </TlBtn>
 
         <Div/>
@@ -1562,7 +1562,7 @@ function SequencerPanelBase({
           tip="editor.snap"
           active={snapEnabled}
         >
-          <MagnetIcon/>
+          <MagnetIcon/><span className="onyx-tl-label">Snap</span>
         </TlBtn>
         <TlBtn
           onClick={() => dispatch({ type: "SNAP_ALL_VO_TO_SCENES" })}
@@ -2132,8 +2132,8 @@ function TlBtn({ onClick, title, tip, disabled, active, children }) {
   // The tip goes through TipWrap so it still shows while the button is disabled.
   return (
     <TipWrap tip={tip}>
-      <button onClick={onClick} title={tip ? undefined : title} aria-label={tip ? title : undefined} disabled={disabled} style={{
-        width: 26, height: 26, borderRadius: 6, border: "none",
+      <button className="onyx-tl-btn" onClick={onClick} title={tip ? undefined : title} aria-label={tip ? title : undefined} disabled={disabled} style={{
+        minWidth: 30, height: 30, padding: "0 7px", gap: 5, borderRadius: 6, border: "none",
         background: active ? "rgba(77,208,255,0.15)" : "transparent",
         color: disabled ? "var(--onyx-text-faint)" : active ? "#4dd0ff" : "var(--onyx-text-dim)",
         cursor: disabled ? "default" : "pointer",

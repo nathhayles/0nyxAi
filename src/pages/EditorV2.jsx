@@ -14,6 +14,7 @@ import { renderStroke } from "../utils/paintBrush.js";
 import { TRANSITION_CATALOG } from "../utils/transitions.js";
 import { applyTransition } from "../utils/transitionPreview.js";
 import "../styles/editor.css";
+import "../styles/editorPolish.css";
 
 import SequencerPanel   from "../components/SequencerPanel.jsx";
 import StoryboardPanel, { previousSceneVideoUrl } from "../components/StoryboardPanel.jsx";
@@ -432,7 +433,7 @@ function Sidebar({ open, activeTab, setActiveTab, children }) {
       <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: RAIL_WIDTH, display: "flex", flexDirection: "column", alignItems: "stretch", paddingTop: 8, paddingLeft: 6, paddingRight: 6, gap: 2, borderRight: open ? "0.5px solid var(--onyx-hairline,rgba(255,255,255,0.07))" : "none" }}>
         {tabs.map((t, idx) => (
           <button key={t.key} onClick={() => setActiveTab(t.key)} aria-label={t.label} data-tip={`editor.tab.${t.key}`}
-            className={activeTab === t.key ? "btn-ghost active" : "btn-ghost"}
+            className={activeTab === t.key ? "btn-ghost onyx-rail-btn active" : "btn-ghost onyx-rail-btn"}
             style={{ height: 34, border: "0.5px solid transparent", cursor: "pointer", display: "flex", flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 8, fontSize: 14 }}>
             <EditorIcon name={t.icon} />
             <span style={{ fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.label}</span>
@@ -725,17 +726,7 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
   }, [paintActive, paintStrokes]);
 
   return (
-    <div style={{
-      flex: 1, minWidth: 0, display: "flex", flexDirection: "column",
-      background: theme === "opal" ? "linear-gradient(180deg,#e8f4fb,#f5faff,#eaf1f8)" : "#010306",
-      overflow: "hidden", position: "relative",
-    }}>
-      {/* Ambient glow */}
-      <div style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 0,
-        background: theme === "opal"
-          ? "radial-gradient(ellipse 55% 55% at 50% 42%, rgba(77,208,255,0.08), transparent 70%)"
-          : "radial-gradient(ellipse 55% 55% at 50% 42%, rgba(77,208,255,0.05), transparent 70%)" }}/>
-
+    <div data-theme="onyx" className={`onyx-stage${ratio === "9:16" || ratio === "3:4" ? " onyx-stage-tall" : ""}`}>
       {/* Frame area — takes all space above dock */}
       <div style={{
         flex: 1, minHeight: 0, display: "flex",
@@ -1349,12 +1340,9 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
       </div>
 
       {/* Transport dock — normal flow, never overlaps video */}
-      <div style={{
-        flexShrink: 0, display: "flex", justifyContent: "center",
-        padding: "6px 0 10px", position: "relative", zIndex: 1,
-      }}>
+      <div className="onyx-dock-wrap">
         {(() => {
-          const isOpal = theme === "opal";
+          const isOpal = false; // the stage is dark in both themes
           const dockBg = isOpal ? "rgba(240,248,255,0.92)" : "var(--onyx-surface,rgba(20,26,38,0.85))";
           const dockBorder = isOpal ? "0.5px solid rgba(0,0,0,0.12)" : "0.5px solid var(--onyx-hairline-strong,rgba(255,255,255,0.14))";
           const timeColor = isOpal ? "rgba(0,0,0,0.6)" : "rgba(241,245,251,0.6)";
@@ -1374,14 +1362,15 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
             { icon: "sparkle",  label: "AI",    color: "#ffb547", onClick: onOpenAI },
           ];
           return (
-            <div style={{ background: dockBg, backdropFilter: "blur(28px) saturate(140%)", WebkitBackdropFilter: "blur(28px) saturate(140%)", border: dockBorder, boxShadow: isOpal ? "0 4px 20px rgba(0,0,0,0.15)" : "0 8px 32px rgba(0,0,0,0.5)", borderRadius: 14, padding: "4px 6px", display: "flex", alignItems: "center", gap: 2 }}>
+            <div className="onyx-dock" style={{ background: dockBg, backdropFilter: "blur(28px) saturate(140%)", WebkitBackdropFilter: "blur(28px) saturate(140%)", border: dockBorder, boxShadow: isOpal ? "0 4px 20px rgba(0,0,0,0.15)" : "0 8px 32px rgba(0,0,0,0.5)", borderRadius: 14, padding: "4px 6px", display: "flex", alignItems: "center", gap: 2 }}>
               <button onClick={() => { document.activeElement?.blur(); onPlayPause(); }} style={{ width: 34, height: 34, borderRadius: 9, border: "none", cursor: "pointer", background: isPlaying ? "rgba(77,208,255,0.12)" : "transparent", display: "flex", alignItems: "center", justifyContent: "center" }}>
                 <Glyph name={isPlaying ? "pause" : "play"} size={16} color="#4dd0ff"/>
               </button>
               <span style={{ fontSize: 11, fontFamily: "monospace", color: timeColor, padding: "0 8px", minWidth: 88, textAlign: "center" }}>
                 {fmtTime(playhead)} / {fmtTime(totalSec)}
               </span>
-              <div style={{ width: 0.5, height: 20, background: dividerColor }}/>
+              <div className="onyx-dock-rule" style={{ width: 0.5, height: 20, background: dividerColor }}/>
+              <div className="onyx-dock-break"/>
               {toolBtns.map(t => (
                 <button key={t.label} onClick={() => { document.activeElement?.blur(); t.onClick?.(); }} disabled={t.disabled}
                   style={{ height: 34, padding: "0 9px", borderRadius: 9, border: "none", cursor: t.disabled ? "not-allowed" : "pointer", background: "transparent", color: t.color, opacity: t.disabled ? 0.4 : 1, display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, fontFamily: "inherit" }}
@@ -5456,7 +5445,7 @@ export default function EditorV2() {
         </div>
 
         {/* Sequencer */}
-        <div data-theme={theme} style={{ touchAction: "pan-y" }}>
+        <div data-theme="onyx" className="onyx-timeline" style={{ touchAction: "pan-y" }}>
           <Safe name="SequencerPanel">
             <SequencerPanel
               timelineState={timelineState} dispatch={dispatchWithHistory}
@@ -5487,7 +5476,7 @@ export default function EditorV2() {
               onReplaceMusic={applyLibraryMusic}
               onReplaceSceneMedia={applyMediaToScene}
               onSfxOutOfRange={() => toast.show("SFX clip placed beyond the end of your video — it won't be included in the export.", "error")}
-              theme={theme}
+              theme="onyx"
               onSeek={p => {
                 const t = p * totalSec;
                 dispatchWithHistory({ type: "SEEK", time: t });
@@ -5537,7 +5526,7 @@ export default function EditorV2() {
           }}
         />
       )}
-      <ChatBot />
+      <ChatBot placement="editor" />
       <Toast toast={toast.toast} />
     </div>
   );
