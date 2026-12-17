@@ -254,7 +254,7 @@ export default function AvatarPanel({ scenes, setScenes, activeScene, reelVideoU
               </div>
             ) : avatarsError ? (
               <div role="alert" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: 16, textAlign: "center" }}>
-                <span style={{ fontSize: 12, color: "#fca5a5", lineHeight: 1.4 }}>{avatarsError}</span>
+                <span style={{ fontSize: 12, color: "var(--st-danger, #fca5a5)", lineHeight: 1.4 }}>{avatarsError}</span>
                 <button onClick={loadAvatars} style={{ ...btnStyle(false), flex: "none", padding: "4px 12px" }}>Try again</button>
               </div>
             ) : (

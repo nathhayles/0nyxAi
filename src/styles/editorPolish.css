@@ -1,44 +1,179 @@
-/* Editor polish: one dark "studio" stage and timeline in both themes,
-   clearer timeline controls, and help buttons that no longer cover tracks. */
+/* The editor "studio": floating glass panels on a soft colour wash, a lit
+   stage and a workspace switcher. Every colour here has a dark ("onyx") and a
+   light ("opal") value, so each theme is consistent from top to bottom. Only
+   the video frame itself stays dark in the light theme. */
 
-.onyx-stage {
-  flex: 1; min-width: 0; min-height: 0;
-  display: flex; flex-direction: column;
-  position: relative; overflow: hidden;
-  container-type: inline-size;
-  color: var(--onyx-text);
-  background-color: #06080d;
+#editor-v2.onyx-studio[data-theme="onyx"] {
+  --st-bg: #05060c;
+  --st-wash-1: rgba(77, 208, 255, .16); --st-wash-2: rgba(185, 160, 255, .15); --st-wash-3: rgba(255, 181, 196, .10);
+  --st-glass: linear-gradient(160deg, rgba(40, 48, 76, .72), rgba(14, 17, 30, .82));
+  --st-edge: rgba(255, 255, 255, .12); --st-shine: rgba(255, 255, 255, .09);
+  --st-well: rgba(255, 255, 255, .055); --st-shadow: 0 18px 40px rgba(0, 0, 0, .45);
+  --st-acc: #4dd0ff; --st-onacc: #04121a; --st-vio: #c3a2ff; --st-amb: #ffb547;
+  --st-danger: #fca5a5; --st-menu: #161b2d; --st-glow-opacity: .55; --st-clip-text: #ffffff;
+  --clip-video: #2b2a5e; --clip-broll: #1d3a6b; --clip-voiceover: #0f4a55; --clip-music: #57245c; --clip-sfx: #5c3d12; --clip-fx: #5c3d12;
+  --onyx-bg: #05060c; --onyx-bg-2: #12172a; --onyx-text: #f3f6fd;
+  --onyx-text-dim: #b9c2d6; --onyx-text-faint: #9aa4bb;
+  --panel-bg: #141a2d; --timeline-bg: transparent; --timeline-bg-strong: rgba(255, 255, 255, .06);
+}
+#editor-v2.onyx-studio[data-theme="opal"] {
+  --st-bg: #eef0f8;
+  --st-wash-1: rgba(77, 208, 255, .22); --st-wash-2: rgba(185, 160, 255, .22); --st-wash-3: rgba(255, 182, 201, .22);
+  --st-glass: linear-gradient(160deg, rgba(255, 255, 255, .95), rgba(255, 255, 255, .72));
+  --st-edge: rgba(40, 50, 100, .13); --st-shine: rgba(255, 255, 255, .9);
+  --st-well: rgba(40, 50, 100, .055); --st-shadow: 0 14px 32px rgba(50, 60, 110, .14);
+  --st-acc: #075a7d; --st-onacc: #ffffff; --st-vio: #553a9e; --st-amb: #7a4a08;
+  --st-danger: #a11d1d; --st-menu: #ffffff; --st-glow-opacity: .45; --st-clip-text: #141827;
+  --clip-video: #d9d6ff; --clip-broll: #d3e4ff; --clip-voiceover: #c9f1ea; --clip-music: #f3d6f6; --clip-sfx: #ffe6c2; --clip-fx: #ffe6c2;
+  --onyx-bg: #eef0f8; --onyx-bg-2: #f7f8fd; --onyx-text: #141827;
+  --onyx-text-dim: #424a68; --onyx-text-faint: #525a76;
+  --panel-bg: #ffffff; --timeline-bg: transparent; --timeline-bg-strong: rgba(40, 50, 100, .06);
+}
+
+#editor-v2.onyx-studio {
+  font-family: Manrope, Inter, system-ui, sans-serif;
+  background-color: var(--st-bg);
   background-image:
-    radial-gradient(ellipse 45% 60% at 22% 30%, rgba(77, 208, 255, 0.14), transparent 70%),
-    radial-gradient(ellipse 45% 60% at 80% 25%, rgba(180, 141, 255, 0.13), transparent 70%),
-    radial-gradient(ellipse 55% 45% at 55% 105%, rgba(255, 181, 71, 0.09), transparent 70%);
+    radial-gradient(ellipse 55% 45% at 12% 0%, var(--st-wash-1), transparent 70%),
+    radial-gradient(ellipse 50% 45% at 85% 8%, var(--st-wash-2), transparent 70%),
+    radial-gradient(ellipse 60% 40% at 55% 108%, var(--st-wash-3), transparent 70%);
+}
+.onyx-shell { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100%; padding: 10px; gap: 10px; box-sizing: border-box; }
+.onyx-middle { flex: 1; display: flex; min-height: 0; position: relative; }
+
+.onyx-card, .onyx-panel, .onyx-stage, .onyx-timeline {
+  background: var(--st-glass);
+  border: 1px solid var(--st-edge);
+  border-radius: 18px;
+  box-shadow: inset 0 1px 0 var(--st-shine), var(--st-shadow);
 }
 
-.onyx-dock-wrap {
-  flex-shrink: 0; display: flex; justify-content: center;
-  padding: 6px 0 10px; position: relative; z-index: 1;
-}
-.onyx-dock-break { display: none; }
+/* ── Header ── */
+.onyx-header { flex-shrink: 0; height: 58px; display: flex; align-items: center; gap: 8px; padding: 0 10px; position: relative; z-index: 120; }
+.onyx-header > button { flex-shrink: 0; }
+.onyx-header button { border-radius: 11px !important; transition: transform .15s ease, box-shadow .15s ease; }
+.onyx-header button:hover:not(:disabled) { transform: translateY(-1px); }
+.onyx-hbtn { display: flex; align-items: center; gap: 6px; padding: 7px 12px; font-size: 12px; white-space: nowrap; }
+.onyx-header .btn-primary { background: linear-gradient(100deg, #6fe0ff, #b9a0ff 55%, #ffb6c9) !important; color: #10142a !important; border: 0 !important; }
+.onyx-header .btn-primary svg { stroke: #10142a; }
+.onyx-spaces-wrap { flex: 1; min-width: 0; display: flex; justify-content: center; }
+.onyx-spaces { display: flex; gap: 2px; padding: 3px; border-radius: 14px; background: var(--st-well); border: 1px solid var(--st-edge); }
+.onyx-space { display: flex; align-items: center; gap: 7px; border: 0; background: none; cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; color: var(--onyx-text-dim); padding: 8px 14px; white-space: nowrap; }
+.onyx-space:hover { color: var(--onyx-text); }
+.onyx-space.active { background: linear-gradient(100deg, #6fe0ff, #b9a0ff 55%, #ffb6c9); color: #10142a; }
 
-/* Wide stage with a portrait video: the transport sits beside the frame,
-   so the preview gets the full height. */
-@container (min-width: 720px) {
-  .onyx-stage-tall .onyx-dock-wrap { position: absolute; right: 14px; bottom: 14px; padding: 0; }
-  .onyx-stage-tall .onyx-dock { flex-wrap: wrap; justify-content: center; width: 262px; row-gap: 4px !important; }
-  .onyx-stage-tall .onyx-dock-rule { display: none; }
-  .onyx-stage-tall .onyx-dock-break { display: block; width: 100%; height: 0; }
-}
+.onyx-menu-wrap { position: relative; flex-shrink: 0; }
+.onyx-menu { position: absolute; top: calc(100% + 8px); right: 0; min-width: 200px; display: flex; flex-direction: column; padding: 6px; z-index: 300;
+  background: var(--st-menu); border: 1px solid var(--st-edge); border-radius: 14px; box-shadow: var(--st-shadow); }
+.onyx-menu button { display: flex; align-items: center; gap: 9px; border: 0; background: none; cursor: pointer; text-align: left; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--onyx-text); padding: 9px 10px; }
+.onyx-menu button:hover { background: var(--st-well); }
 
-.onyx-timeline { color: var(--onyx-text); background: #070a11; }
+/* ── Tool panel ── */
+.onyx-panel { width: 340px; flex-shrink: 0; display: flex; flex-direction: column; overflow: hidden; margin-right: 10px; transition: width .22s ease; }
+.onyx-panel.wide { width: 420px; }
+.onyx-panel.closed { width: 0; border-width: 0; margin-right: 0; }
+.onyx-pills { flex-shrink: 0; display: flex; flex-wrap: wrap; gap: 4px; padding: 8px; border-bottom: 1px solid var(--st-edge); }
+.onyx-pill { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; font: inherit; font-size: 12px; font-weight: 700;
+  color: var(--onyx-text-dim); background: none; border: 1px solid transparent; border-radius: 10px; padding: 6px 8px; white-space: nowrap; }
+.onyx-pill > span:first-child { width: 15px !important; height: 15px !important; }
+.onyx-pill > span:first-child svg { width: 15px; height: 15px; }
+.onyx-pill:hover { color: var(--onyx-text); background: var(--st-well); }
+.onyx-pill.active { color: var(--st-acc); border-color: var(--st-acc); background: var(--st-well); }
+.onyx-panel-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 12px; }
+.onyx-collapse { position: absolute; left: 420px; top: 50%; transform: translateY(-50%); z-index: 20; width: 14px; height: 48px; padding: 0; cursor: pointer;
+  color: var(--onyx-text-dim); background: var(--st-menu); border: 1px solid var(--st-edge); border-left: 0; border-radius: 0 8px 8px 0; font-size: 12px; transition: left .22s ease; }
+.onyx-panel:not(.wide) ~ .onyx-collapse { left: 340px; }
+.onyx-panel.closed ~ .onyx-collapse { left: 0; }
+
+/* Scenes: a picture strip beside the selected scene's settings. */
+.onyx-scenes { display: flex; gap: 10px; align-items: flex-start; }
+.onyx-film { flex-shrink: 0; width: 60px; display: flex; flex-direction: column; gap: 8px; position: sticky; top: 0; max-height: 100%; }
+.onyx-film-item { position: relative; width: 60px; height: 78px; padding: 0; cursor: pointer; overflow: hidden; border-radius: 11px; border: 2px solid transparent; background: var(--st-well); }
+.onyx-film-item img, .onyx-film-item video { width: 100%; height: 100%; object-fit: cover; pointer-events: none; display: block; }
+.onyx-film-item b { position: absolute; left: 4px; bottom: 4px; font-size: 10px; line-height: 1; padding: 3px 6px; border-radius: 8px; color: #fff; background: rgba(5, 6, 12, .75); }
+.onyx-film-item.active { border-color: var(--st-acc); box-shadow: 0 0 0 2px rgba(77, 208, 255, .22); }
+.onyx-film-item.over { border-color: var(--st-vio); border-style: dashed; }
+.onyx-film-empty { font-size: 10px; color: var(--onyx-text-faint); }
+.onyx-film-add { width: 60px; height: 44px; cursor: pointer; font-size: 20px; color: var(--onyx-text-dim); background: none; border: 1px dashed var(--st-edge); border-radius: 11px; }
+.onyx-film-add:hover { color: var(--onyx-text); background: var(--st-well); }
+.onyx-scene-editor { flex: 1; min-width: 0; }
+.onyx-scenes-root { display: flex; flex-direction: column; min-height: 100%; }
+.onyx-scenes { flex: 1; align-items: stretch !important; }
+.onyx-scene-editor { display: flex; flex-direction: column; }
+#editor-v2 .onyx-scene-editor .sceneCard { flex: 1; display: flex; flex-direction: column; margin: 0; padding: 0; background: none; border: 0; overflow: visible; }
+.onyx-scene-editor .sceneCard > * { flex-shrink: 0; }
+.onyx-scene-actions { position: sticky; bottom: -12px; z-index: 6; margin-top: auto; padding: 10px 0 12px; background: var(--onyx-bg-2); border-top: 1px solid var(--st-edge); }
+.onyx-scene-actions select { font-family: inherit; }
+.onyx-scene-buttons { display: flex; gap: 8px; margin-top: 8px; }
+.onyx-scene-buttons button { padding-top: 10px; padding-bottom: 10px; border-radius: 12px !important; font-weight: 700; }
+#editor-v2 .onyx-scene-buttons button.primary { flex: 1; background: linear-gradient(100deg, #6fe0ff, #b9a0ff 55%, #ffb6c9) !important; color: #10142a !important; border: 0; }
+
+/* ── Stage ── */
+.onyx-stage-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.onyx-stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; overflow: hidden; color: var(--onyx-text); container-type: size; }
+.onyx-glow { position: absolute; left: 50%; top: 50%; width: 46%; height: 100%; object-fit: cover; transform: translate(-50%, -50%) scale(1.25);
+  filter: blur(60px) saturate(1.7); opacity: var(--st-glow-opacity); pointer-events: none; animation: onyxBreathe 9s ease-in-out infinite; }
+@keyframes onyxBreathe { 50% { transform: translate(-50%, -50%) scale(1.4); } }
+@media (prefers-reduced-motion: reduce) { .onyx-glow { animation: none; } }
+.onyx-frame-area { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 8px 84px; position: relative; z-index: 1; }
+.onyx-float { position: absolute; z-index: 4; display: flex; gap: 2px; padding: 6px; border-radius: 18px; background: var(--st-glass); border: 1px solid var(--st-edge); box-shadow: inset 0 1px 0 var(--st-shine), var(--st-shadow); }
+.onyx-float-left, .onyx-float-right { top: 50%; transform: translateY(-50%); flex-direction: column; max-height: calc(100% - 16px); overflow-y: auto; scrollbar-width: none; }
+.onyx-float-left { left: 10px; }
+.onyx-float-right { right: 10px; }
+.onyx-float-rule { height: 1px; flex-shrink: 0; margin: 3px 6px; background: var(--st-edge); }
+.onyx-orb { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; flex-shrink: 0; min-width: 52px; min-height: 34px; padding: 5px 4px; cursor: pointer;
+  font: inherit; font-size: 10px; font-weight: 700; color: var(--onyx-text); background: none; border: 0; border-radius: 12px; white-space: nowrap; }
+.onyx-orb:hover:not(:disabled) { background: var(--st-well); }
+.onyx-orb-select { flex-shrink: 0; width: 52px; min-height: 28px; font: 700 10px Manrope, system-ui, sans-serif; text-align: center; color: var(--onyx-text); background: var(--st-menu); border: 1px solid var(--st-edge); border-radius: 10px; cursor: pointer; }
+.onyx-orb:disabled { opacity: .38; cursor: default; }
+.onyx-orb.on, .onyx-orb.cyan { color: var(--st-acc); }
+.onyx-orb.violet { color: var(--st-vio); }
+.onyx-orb.amber { color: var(--st-amb); }
+.onyx-orb.active { background: var(--st-acc); color: var(--st-onacc); }
+.onyx-play { position: static; align-self: center; flex-shrink: 0; align-items: center; gap: 10px; margin-bottom: 10px; padding: 5px 14px 5px 5px; border-radius: 40px; }
+.onyx-play-btn { width: 36px; height: 36px; border-radius: 50%; border: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; background: linear-gradient(100deg, #6fe0ff, #b9a0ff 55%, #ffb6c9); }
+.onyx-time { font: 600 12px "IBM Plex Mono", ui-monospace, monospace; color: var(--onyx-text); }
+.onyx-time em { font-style: normal; color: var(--onyx-text-faint); }
+/* A wide stage with a portrait video has room beside the frame, so the
+   transport sits in the corner and the preview gets the full height. */
+@container (min-width: 620px) {
+  .onyx-stage-tall .onyx-play { position: absolute; right: 12px; bottom: 12px; margin: 0; }
+  .onyx-stage-tall .onyx-float-right { top: calc(50% - 30px); }
+}
+/* Full screen: the stage covers the window and only the player stays. */
+.onyx-stage-full { position: fixed; inset: 0; z-index: 9000; border-radius: 0; border: 0; background: var(--st-bg); }
+.onyx-stage-full .onyx-float-right, .onyx-stage-full .onyx-float-left > :not(:last-child) { display: none; }
+.onyx-stage-full .onyx-float-left { top: 12px; left: auto; right: 12px; transform: none; }
+.onyx-stage-full .onyx-play { position: absolute; left: 50%; right: auto; bottom: 16px; transform: translateX(-50%); margin: 0; }
+.onyx-stage-full .onyx-frame-area { padding: 0; }
+
+/* ── Timeline ── */
+.onyx-timeline { color: var(--onyx-text); flex-shrink: 0; overflow: hidden; }
 .onyx-timeline .onyx-tl-btn { font-size: 13px; font-family: inherit; }
-.onyx-tl-label { display: none; font-size: 11px; font-weight: 600; white-space: nowrap; }
-@media (min-width: 1500px) { .onyx-tl-label { display: inline; } }
+.onyx-tl-label { display: none; font-size: 11px; font-weight: 700; white-space: nowrap; }
+@media (min-width: 1360px) { .onyx-tl-label { display: inline; } }
 
-#editor-v2 .onyx-rail-btn:not(.active) { color: var(--onyx-text-dim); opacity: 1; }
-
-/* Help + feedback: top corner of the stage, clear of the timeline tracks. */
-.onyx-help-editor {
-  top: 62px; bottom: auto !important; right: 14px !important;
-  display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 8px;
+@media (max-width: 1365px) {
+  .onyx-space span { display: none; }
+  .onyx-space.active span { display: inline; }
+  .onyx-panel.wide { width: 360px; }
+  .onyx-panel.wide ~ .onyx-collapse { left: 360px; }
+  .onyx-panel.closed ~ .onyx-collapse { left: 0; }
 }
-.onyx-help-editor .onyx-help-toggle { width: 36px !important; height: 36px !important; font-size: 16px !important; }
+
+/* Chat and feedback open from the header's Help menu, so nothing floats over
+   the timeline; the chat window drops from under the header. */
+.onyx-help-editor { top: 74px; bottom: auto !important; right: 14px !important; }
+.onyx-help-editor > div:last-child { display: none !important; }
+#editor-v2 .onyx-scene-buttons button { height: 40px; min-height: 40px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; }
+.onyx-orb.active:hover:not(:disabled) { background: var(--st-acc); color: var(--st-onacc); }
+.onyx-panel.closed ~ .onyx-stage-wrap .onyx-float-left { left: 22px; }
+
+/* Pale accent text written inline by the tool panels is unreadable on white. */
+#editor-v2[data-theme="opal"] .onyx-panel-body [style^="color: rgb(77, 208, 255)"],
+#editor-v2[data-theme="opal"] .onyx-panel-body [style*="; color: rgb(77, 208, 255)"] { color: var(--st-acc) !important; }
+#editor-v2[data-theme="opal"] .onyx-panel-body [style^="color: rgb(0, 210, 255)"],
+#editor-v2[data-theme="opal"] .onyx-panel-body [style*="; color: rgb(0, 210, 255)"] { color: var(--st-acc) !important; }
+#editor-v2[data-theme="opal"] .onyx-panel-body [style^="color: rgb(248, 113, 113)"],
+#editor-v2[data-theme="opal"] .onyx-panel-body [style*="; color: rgb(248, 113, 113)"] { color: #a11d1d !important; }
+#editor-v2 .onyx-scene-buttons button { white-space: nowrap; }

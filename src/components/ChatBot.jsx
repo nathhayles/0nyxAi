@@ -8,6 +8,11 @@ const WELCOME = "Hi! I'm Onyx Support. Ask me anything about creating reels, cre
 
 export default function ChatBot({ placement }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener("onyx-open-chat", show);
+    return () => window.removeEventListener("onyx-open-chat", show);
+  }, []);
   const [messages, setMessages] = useState([{ role: "assistant", content: WELCOME }]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);

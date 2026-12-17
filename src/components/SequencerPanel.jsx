@@ -351,7 +351,7 @@ function RulerBase({ zoom, scrollLeft, totalSec, onScrub, livePlayheadRef, isPla
     <div ref={ref} onMouseDown={handleMouseDown} style={{
       position: "sticky", top: 0, zIndex: 10,
       height: RULER_H, overflow: "hidden", cursor: "col-resize",
-      borderBottom: "0.5px solid rgba(255,255,255,0.08)", userSelect: "none", flexShrink: 0,
+      borderBottom: "0.5px solid var(--st-edge, rgba(255,255,255,0.1))", userSelect: "none", flexShrink: 0,
       background: "var(--panel-bg)",
     }}>
       <svg width="100%" height={RULER_H} style={{ display: "block", overflow: "visible" }}>
@@ -691,9 +691,10 @@ function ClipBlock({ clip, zoom, selected, onSelect, onTrimStart, onTrimEnd, onD
         opacity: voiceInVideo ? 0.45 : 1,
         background: selected
           ? `linear-gradient(180deg, ${trackColor}cc, ${trackColor}88)`
-          : `linear-gradient(180deg, ${trackDimColor}, rgba(0,0,0,0.25))`,
+          : `var(--clip-${trackKey}, linear-gradient(180deg, ${trackDimColor}, rgba(0,0,0,0.25)))`,
+        ...(clip.thumbnail && !isAudio ? { backgroundImage: `url("${clip.thumbnail}")`, backgroundSize: "auto 100%", backgroundRepeat: "repeat-x" } : null),
         border: selected
-          ? `1px solid ${trackColor}`
+          ? `2px solid var(--st-acc, ${trackColor})`
           : `0.5px solid ${trackColor}55`,
         cursor: "grab",
         overflow: "hidden",
@@ -719,15 +720,12 @@ function ClipBlock({ clip, zoom, selected, onSelect, onTrimStart, onTrimEnd, onD
         flex: 1, minWidth: 0, padding: "0 10px 0 10px",
         display: "flex", alignItems: "center", gap: 4, overflow: "hidden",
       }}>
-        {clip.thumbnail && !isAudio && w > 40 && (
-          <img src={clip.thumbnail} alt="" style={{
-            height: 30, width: 22, objectFit: "cover", borderRadius: 3,
-            flexShrink: 0, opacity: 0.85,
-          }}/>
-        )}
         {w > 50 && (
           <span style={{
-            fontSize: 9.5, fontWeight: 600, color: "rgba(255,255,255,0.9)",
+            fontSize: 9.5, fontWeight: 700,
+            color: clip.thumbnail && !isAudio ? "#fff" : "var(--st-clip-text, #fff)",
+            background: clip.thumbnail && !isAudio ? "rgba(5,6,12,0.72)" : "transparent",
+            padding: clip.thumbnail && !isAudio ? "1px 6px" : 0, borderRadius: 6, position: "relative",
             overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
             letterSpacing: "0.02em",
           }}>
@@ -968,8 +966,8 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
       style={{
         position: "relative", height: TRACK_H, flexShrink: 0,
         width: totalWidth, minWidth: "100%",
-        borderBottom: "0.5px solid rgba(255,255,255,0.05)",
-        background: rejectFlash ? "rgba(239,68,68,0.25)" : "rgba(0,0,0,0.15)",
+        borderBottom: "0.5px solid var(--st-edge, rgba(255,255,255,0.1))",
+        background: rejectFlash ? "rgba(239,68,68,0.25)" : "var(--st-well, rgba(0,0,0,0.15))",
         transition: "background 0.15s",
       }}
     >
@@ -1018,7 +1016,7 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
             {hasNext && clip.sceneId && (
               <TransitionHandle
                 x={clipRight}
-                color={pipColor || 'rgba(255,255,255,0.2)'}
+                color={pipColor || 'var(--st-edge, rgba(255,255,255,0.2))'}
                 transitionType={transitionToNext || 'cut'}
                 duration={transitionDuration}
                 onDurationChange={d => {
@@ -1093,7 +1091,7 @@ function ClipContextMenu({ ctxMenu, onClose, dispatch, updateScene, onDeleteScen
     padding: "4px 14px 2px", fontSize: 10, fontWeight: 700, letterSpacing: "0.07em",
     color: "rgba(77,208,255,0.6)", textTransform: "uppercase",
   };
-  const divider = { margin: "4px 0", borderTop: "0.5px solid rgba(255,255,255,0.08)" };
+  const divider = { margin: "4px 0", borderTop: "0.5px solid var(--st-edge, rgba(255,255,255,0.1))" };
   const toggleItem = (active, label, onClick) => (
     <button style={{ ...itemStyle(false), display: "flex", alignItems: "center", gap: 8 }} onClick={onClick}>
       <span style={{ width: 14, height: 14, borderRadius: 3, border: "1px solid rgba(255,255,255,0.3)",
@@ -1530,8 +1528,8 @@ function SequencerPanelBase({
       <div style={{
         height: 36, flexShrink: 0, display: "flex", alignItems: "center",
         padding: "0 8px", gap: 4,
-        borderBottom: isOpal ? "0.5px solid rgba(0,0,0,0.1)" : "0.5px solid rgba(255,255,255,0.08)",
-        background: isOpal ? "rgba(240,248,255,0.9)" : "rgba(0,0,0,0.3)",
+        borderBottom: isOpal ? "0.5px solid rgba(0,0,0,0.1)" : "0.5px solid var(--st-edge, rgba(255,255,255,0.1))",
+        background: "transparent",
         color: isOpal ? "#06121b" : "inherit",
       }}>
         <TlBtn onClick={() => { document.activeElement?.blur(); onPlayPause(); }} title={isPlaying ? "Pause (Space)" : "Play (Space)"}>
@@ -1568,7 +1566,7 @@ function SequencerPanelBase({
           onClick={() => dispatch({ type: "SNAP_ALL_VO_TO_SCENES" })}
           title="Snap all voiceovers back to their scenes"
         >
-          <span style={{ fontSize: 11 }}>🔗</span>
+          🔗<span className="onyx-tl-label">Snap VO</span>
         </TlBtn>
         {onTightenGaps && (
           <TlBtn
@@ -1584,7 +1582,7 @@ function SequencerPanelBase({
             title={canSnapToBeat ? "Snap cuts to the beat of the music" : "Snap cuts to beat: needs music and at least two scenes"}
             disabled={!canSnapToBeat}
           >
-            <span style={{ fontSize: 11 }}>🎵</span>
+            🎵<span className="onyx-tl-label">Snap to beat</span>
           </TlBtn>
         )}
 
@@ -1596,7 +1594,7 @@ function SequencerPanelBase({
           tip="editor.loop"
           active={loopEnabled}
         >
-          <LoopIcon/>
+          <LoopIcon/><span className="onyx-tl-label">Loop</span>
         </TlBtn>
         {loopEnabled && loopOut !== null && loopOut > loopIn && (
           <span style={{ fontSize: 9, fontFamily: "monospace", color: "#4dd0ff",
@@ -1690,8 +1688,8 @@ function SequencerPanelBase({
         {onUndo && (
           <>
             <Div/>
-            <button onClick={onUndo} aria-label="Undo" data-tip="editor.undo" style={{ background: "var(--chip-bg)", border: "0.5px solid rgba(255,255,255,0.14)", borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: "var(--onyx-text-dim)", fontSize: 11, fontFamily: "inherit" }}>↩</button>
-            <button onClick={onRedo} aria-label="Redo" data-tip="editor.redo" style={{ background: "var(--chip-bg)", border: "0.5px solid rgba(255,255,255,0.14)", borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: "var(--onyx-text-dim)", fontSize: 11, fontFamily: "inherit" }}>↪</button>
+            <button onClick={onUndo} aria-label="Undo" data-tip="editor.undo" style={{ background: "var(--chip-bg)", border: "0.5px solid var(--st-edge, rgba(255,255,255,0.1))", borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: "var(--onyx-text-dim)", fontSize: 11, fontFamily: "inherit" }}>↩</button>
+            <button onClick={onRedo} aria-label="Redo" data-tip="editor.redo" style={{ background: "var(--chip-bg)", border: "0.5px solid var(--st-edge, rgba(255,255,255,0.1))", borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: "var(--onyx-text-dim)", fontSize: 11, fontFamily: "inherit" }}>↪</button>
           </>
         )}
 
@@ -1712,7 +1710,7 @@ function SequencerPanelBase({
                 style={{ background: colorGradeOpen ? "rgba(77,208,255,0.12)" : "var(--chip-bg)", border: `0.5px solid ${colorGradeOpen ? "rgba(77,208,255,0.4)" : "var(--onyx-hairline-strong)"}`, borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: colorGradeOpen ? "#4dd0ff" : "var(--onyx-text-dim)", fontSize: 13, fontFamily: "inherit", display: "flex", alignItems: "center" }}
               >◑</button>
               {colorGradeOpen && colorGradePos && createPortal(
-                <div ref={colorGradePopoverRef} style={{ position: "fixed", bottom: colorGradePos.bottom, right: colorGradePos.right, width: 200, background: "rgba(10,14,22,0.97)", border: "0.5px solid rgba(255,255,255,0.14)", borderRadius: 10, padding: "12px 14px", boxShadow: "0 8px 32px rgba(0,0,0,0.5)", zIndex: 9999 }}>
+                <div ref={colorGradePopoverRef} style={{ position: "fixed", bottom: colorGradePos.bottom, right: colorGradePos.right, width: 200, background: "rgba(10,14,22,0.97)", border: "0.5px solid var(--st-edge, rgba(255,255,255,0.1))", borderRadius: 10, padding: "12px 14px", boxShadow: "0 8px 32px rgba(0,0,0,0.5)", zIndex: 9999 }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
                     <span style={{ fontSize: 10, fontWeight: 700, color: "var(--onyx-text-dim)", textTransform: "uppercase", letterSpacing: "0.07em" }}>Colour grade</span>
                     <HelpTooltip topic="colorGrade" />
@@ -1760,7 +1758,7 @@ function SequencerPanelBase({
                     const activePresetId = activeSceneObj?.stylePresetId || null;
                     const activeOptions = activeSceneObj?.stylePresetOptions || {};
                     return (
-                      <div style={{ marginTop: 12, paddingTop: 10, borderTop: "0.5px solid rgba(255,255,255,0.1)" }}>
+                      <div style={{ marginTop: 12, paddingTop: 10, borderTop: "0.5px solid var(--st-edge, rgba(255,255,255,0.1))" }}>
                         <div style={{ fontSize: 10, fontWeight: 600, color: "var(--onyx-text-faint)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 }}>Style</div>
                         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: activePresetId === "vhs-analog" ? 6 : 0 }}>
                           {STYLE_PRESETS.map((preset) => {
@@ -1938,7 +1936,7 @@ function SequencerPanelBase({
                 onClick={() => dispatch({ type: "SNAP_VO_TO_SCENE", clipId: selected })}
                 title={`Snap voiceover to scene ${selectedClip.sceneId}`}
               >
-                <span style={{ fontSize: 11 }}>🔗</span>
+                🔗<span className="onyx-tl-label">Snap VO</span>
               </TlBtn>
             )}
           </>
@@ -1951,12 +1949,12 @@ function SequencerPanelBase({
         {/* Track header column — scrolls in sync with track area */}
         <div ref={headerRef} style={{
           width: HEADER_W, flexShrink: 0,
-          borderRight: "0.5px solid rgba(255,255,255,0.08)",
+          borderRight: "0.5px solid var(--st-edge, rgba(255,255,255,0.1))",
           display: "flex", flexDirection: "column",
           overflowY: "scroll",  // allows scrollTop assignment; scrollbar hidden below
           scrollbarWidth: "none",
         }}>
-          <div style={{ height: RULER_H, flexShrink: 0, borderBottom: "0.5px solid rgba(255,255,255,0.08)" }}/>
+          <div style={{ height: RULER_H, flexShrink: 0, borderBottom: "0.5px solid var(--st-edge, rgba(255,255,255,0.1))" }}/>
 
           {tracks.map(track => {
             const meta = trackMeta(track);
@@ -1967,8 +1965,8 @@ function SequencerPanelBase({
                 height: TRACK_H, flexShrink: 0, display: "flex", flexDirection: "column",
                 justifyContent: "center",
                 padding: "4px 6px 4px 8px", gap: 2,
-                borderBottom: isOpal ? "0.5px solid rgba(0,0,0,0.08)" : "0.5px solid rgba(255,255,255,0.05)",
-                background: isOpal ? "rgba(240,248,255,0.7)" : "rgba(0,0,0,0.2)",
+                borderBottom: isOpal ? "0.5px solid rgba(0,0,0,0.08)" : "0.5px solid var(--st-edge, rgba(255,255,255,0.1))",
+                background: "transparent",
               }}>
                 {/* icon + label */}
                 <div style={{ display: "flex", alignItems: "center", gap: 4, overflow: "hidden" }}>
@@ -2023,7 +2021,7 @@ function SequencerPanelBase({
           style={{
             flex: 1, overflowX: "auto", overflowY: "auto", position: "relative",
             scrollbarWidth: "thin",
-            scrollbarColor: "rgba(255,255,255,0.1) transparent",
+            scrollbarColor: "var(--st-edge, rgba(255,255,255,0.1)) transparent",
           }}
         >
           <div style={{ width: totalWidth, position: "relative", display: "flex", flexDirection: "column" }}>
@@ -2135,7 +2133,7 @@ function TlBtn({ onClick, title, tip, disabled, active, children }) {
       <button className="onyx-tl-btn" onClick={onClick} title={tip ? undefined : title} aria-label={tip ? title : undefined} disabled={disabled} style={{
         minWidth: 30, height: 30, padding: "0 7px", gap: 5, borderRadius: 6, border: "none",
         background: active ? "rgba(77,208,255,0.15)" : "transparent",
-        color: disabled ? "var(--onyx-text-faint)" : active ? "#4dd0ff" : "var(--onyx-text-dim)",
+        color: disabled ? "var(--onyx-text-faint)" : active ? "var(--st-acc, #4dd0ff)" : "var(--onyx-text-dim)",
         cursor: disabled ? "default" : "pointer",
         display: "flex", alignItems: "center", justifyContent: "center",
         transition: "background 0.1s, color 0.1s",

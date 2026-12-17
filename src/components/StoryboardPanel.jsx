@@ -388,17 +388,11 @@ export default function StoryboardPanel({
     ));
   };
 
-  return (
-    <div style={{ maxWidth: "100%", boxSizing: "border-box" }}>
-      {onRegenModelChange && ambF.regenerate && (
-        <div style={{
-          padding: "8px 12px", borderBottom: "1px solid rgba(255,255,255,0.06)", marginBottom: 4,
-          // Same sticky-header pattern as SequencerPanel's ruler (position:
-          // sticky, top: 0, zIndex, explicit background) -- keeps the model
-          // picker in view while scrolling through scene cards below, instead
-          // of scrolling out of reach with the rest of the panel content.
-          position: "sticky", top: 0, zIndex: 20, background: "var(--onyx-bg-2, #0b0f17)",
-        }}>
+  // The strip shows every scene; only the selected one's settings are open.
+  const shownId = scenes.some(sc => sc.id === activeScene) ? activeScene : scenes[0]?.id;
+
+  const modelPicker = onRegenModelChange && ambF.regenerate && (
+        <div onClick={e => e.stopPropagation()}>
           <div style={{ fontSize: 11, fontWeight: 600, color: "var(--onyx-text-dim)", marginBottom: 5, textTransform: "uppercase", letterSpacing: 1 }}>Generate model</div>
           {/* Native <select>/<option> can't be styled beyond browser
               defaults in any browser -- no gradient/badge/icon is possible
@@ -418,7 +412,7 @@ export default function StoryboardPanel({
                   onChange={e => onRegenModelChange(e.target.value)}
                   style={{
                     width: "100%", padding: "6px 10px", borderRadius: 8, fontSize: 12,
-                    border: isPremium ? "1px solid rgba(251,191,36,0.6)" : "1px solid rgba(255,255,255,0.12)",
+                    border: isPremium ? "1px solid rgba(251,191,36,0.6)" : "1px solid var(--st-edge, rgba(255,255,255,0.12))",
                     boxShadow: isPremium ? "0 0 0 1px rgba(251,191,36,0.15)" : "none",
                     background: "var(--onyx-bg)", color: "var(--onyx-text)",
                   }}
@@ -442,58 +436,47 @@ export default function StoryboardPanel({
             );
           })()}
         </div>
-      )}
-      <div style={{ maxWidth: "100%", boxSizing: "border-box", overflowX: "hidden" }}>
+      );
+
+  return (
+    <div className="onyx-scenes-root">
+      <div className="onyx-scenes">
+      <div className="onyx-film" aria-label="Scenes">
+        {scenes.map((sc, index) => {
+          const still = sc.thumbnail || sc.stockThumb || (sc.mediaType === "image" ? sc.mediaUrl : null);
+          return (
+            <button key={sc.id} draggable aria-label={`Scene ${index + 1}`} aria-current={sc.id === shownId ? "true" : undefined}
+              title="Click to select, drag to reorder"
+              className={`onyx-film-item${sc.id === shownId ? " active" : ""}${dragOverIndex === index && dragIndex !== null && dragIndex !== index ? " over" : ""}`}
+              ref={el => { sceneCardRefs.current[sc.id] = el; }}
+              onClick={() => handleSceneClick(sc.id)}
+              onDragStart={e => { setDragIndex(index); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(index)); }}
+              onDragEnd={() => { setDragIndex(null); setDragOverIndex(null); }}
+              onDragOver={e => { if (dragIndex === null || dragIndex === index) return; e.preventDefault(); if (dragOverIndex !== index) setDragOverIndex(index); }}
+              onDrop={e => { e.preventDefault(); if (dragIndex === null || dragIndex === index) return; onReorder?.(dragIndex, index); setDragIndex(null); setDragOverIndex(null); }}>
+              {still ? <img src={still} alt="" draggable={false}/>
+                : (sc.mediaUrl || sc.url) ? <video src={sc.mediaUrl || sc.url} muted preload="metadata" tabIndex={-1}/>
+                : <span className="onyx-film-empty">Empty</span>}
+              <b>{index + 1}</b>
+            </button>
+          );
+        })}
+        {onAddScene && <button className="onyx-film-add" aria-label="Add scene" onClick={() => onAddScene()}>+</button>}
+      </div>
+      <div className="onyx-scene-editor">
       {scenes.map((sc, index) => {
+        if (sc.id !== shownId) return null;
         const mode = sc.mode || "ai";
         const isStock = mode === "stock";
 
         return (
           <div
             key={sc.id}
-            ref={el => { sceneCardRefs.current[sc.id] = el; }}
             className={"sceneCard" + (sc.id === activeScene ? " active" : "")}
             onClick={() => handleSceneClick(sc.id)}
-            onDragOver={(e) => {
-              if (dragIndex === null || dragIndex === index) return;
-              e.preventDefault();
-              if (dragOverIndex !== index) setDragOverIndex(index);
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              if (dragIndex === null || dragIndex === index) return;
-              onReorder?.(dragIndex, index);
-              setDragIndex(null);
-              setDragOverIndex(null);
-            }}
-            style={dragOverIndex === index && dragIndex !== null && dragIndex !== index
-              ? { outline: "2px solid var(--onyx-cyan, #4dd0ff)", outlineOffset: -2 }
-              : undefined}
           >
             {/* ── Header row ── */}
             <div className="sceneHeaderRow">
-              <span
-                draggable
-                title="Drag to reorder"
-                onClick={(e) => e.stopPropagation()}
-                onDragStart={(e) => {
-                  setDragIndex(index);
-                  e.dataTransfer.effectAllowed = "move";
-                  e.dataTransfer.setData("text/plain", String(index));
-                }}
-                onDragEnd={() => { setDragIndex(null); setDragOverIndex(null); }}
-                // Hit area padded well past the glyph itself -- the bare
-                // 14px "⠿" character was too small a target to reliably
-                // grab (flagged 2026-08-19: real drag attempts landed just
-                // outside it and silently did nothing, no visual feedback
-                // either way so it read as "reordering doesn't work" even
-                // though the underlying reorder logic is fine). Negative
-                // margin keeps the larger hit box from pushing sibling
-                // header items outward.
-                style={{ cursor: "grab", flexShrink: 0, color: "var(--onyx-text-faint)", fontSize: 14, padding: "8px 10px", margin: "-8px -6px -8px -8px", userSelect: "none", display: "flex", alignItems: "center" }}
-              >
-                ⠿
-              </span>
               <div className="sceneTitle" style={{ whiteSpace: "nowrap", flexShrink: 0, fontSize: 13, fontWeight: 600 }}>
                 {sc.name ?? `Scene ${index + 1}`}
               </div>
@@ -541,213 +524,7 @@ export default function StoryboardPanel({
                 />
               )}
 
-              {!isStock && ambF.regenerate && (
-                <button
-                  className="sceneSmallBtn primary"
-                  disabled={!!generatingScenes[sc.id] || (isPresenter && sc.id === activeScene && !!estimate?.presenter && !!estimate?.blocker)}
-                  title={isPresenter && sc.id === activeScene && estimate?.presenter && estimate?.blocker ? estimate.blocker : undefined}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    // Long scenes (HappyWan to 45s, MAGI-2 to 30s) cost a lot
-                    // more than the 5s default: confirm the price first.
-                    const seconds = sc.duration || durationSpec?.default || 5;
-                    if (!isPresenter && seconds > LONG_SCENE_SECONDS) {
-                      const cost = sc.id === activeScene && estimatedCredits != null ? `${estimatedCredits} credits` : "more than a short scene";
-                      if (!window.confirm(`This scene is ${seconds}s long. Generating it will cost ${cost}. Generate?`)) return;
-                    }
-                    onGenerateScene(sc.id);
-                  }}
-                >
-                  {generatingScenes[sc.id]?.status === "submitting"
-                    ? "Starting…"
-                    : generatingScenes[sc.id]?.status === "polling"
-                    ? "Generating…"
-                    // Create.jsx's initial pipeline poll can time out client-side
-                    // while the job is still likely running server-side, leaving a
-                    // scene marked generationPending with no media yet. Gated on
-                    // !(mediaUrl || url) rather than trusting the flag alone, so
-                    // this can never get stuck once real media actually lands via
-                    // any path (regenerate, stock swap, upload) -- none of those
-                    // paths explicitly clear the flag, so the flag alone isn't a
-                    // reliable signal once media exists.
-                    : sc.generationPending && !(sc.mediaUrl || sc.url)
-                    ? "Still generating…"
-                    : "Generate"}
-                </button>
-              )}
-
-              {/* Upscale button (build brief 2026-08-07) -- only meaningful
-                  once the scene has real media, since it operates video-in/
-                  video-out on the current mediaUrl. Toggles the inline
-                  per-model control panel below rather than submitting
-                  immediately, since every model's control shape differs
-                  (see upscaleCapabilities) and there's no single "just go"
-                  action that makes sense across all 5. Stays rendered (just
-                  disabled) when there's no media yet, rather than
-                  disappearing, so it doesn't read as random flicker while
-                  scrubbing between scenes. */}
-              {onUpscaleScene && ambF.upscale && (() => {
-                const hasMedia = !!(sc.mediaUrl || sc.url);
-                const disabled = !hasMedia || !!upscalingScenes[sc.id];
-                return (
-                  <button
-                    className="sceneSmallBtn"
-                    disabled={disabled}
-                    title={hasMedia ? undefined : "Generate this scene's media first"}
-                    onClick={(e) => { e.stopPropagation(); if (hasMedia) setUpscaleOpen(p => ({ ...p, [sc.id]: !p[sc.id] })); }}
-                  >
-                    {upscalingScenes[sc.id]?.status === "submitting"
-                      ? "Starting…"
-                      : upscalingScenes[sc.id]?.status === "polling"
-                      ? "Upscaling…"
-                      : "Upscale"}
-                  </button>
-                );
-              })()}
-
-              {/* Lip-sync button: syncs the scene's EXISTING video to its
-                  voiceover without regenerating it (EditorV2's lipSyncScene
-                  -> POST /api/lipsync/generate). Stays rendered but disabled,
-                  with the reason in its tooltip, when the scene isn't ready. */}
-              {onLipSyncScene && ambF.lipSync && (() => {
-                const busy = lipSyncingScenes[sc.id] || sc.lipSyncJobId;
-                const blocker = lipSyncBlocker(sc, !!generatingScenes[sc.id]);
-                const estimate = lipSyncCreditEstimate(sc);
-                return (
-                  <button
-                    className="sceneSmallBtn"
-                    disabled={!!blocker || !!busy}
-                    title={blocker || `Match mouth movement to this scene's voiceover (about ${estimate} credits, refunded if it fails)`}
-                    onClick={(e) => { e.stopPropagation(); if (!blocker && !busy) onLipSyncScene(sc.id); }}
-                  >
-                    {lipSyncingScenes[sc.id]?.status === "submitting"
-                      ? "Starting…"
-                      : busy
-                      ? "Lip-syncing…"
-                      : sc.lipSynced
-                      ? "Lip-synced ✓"
-                      : blocker
-                      ? "Lip-sync"
-                      : `Lip-sync · ~${estimate} cr`}
-                  </button>
-                );
-              })()}
             </div>
-
-            {/* ── Upscale panel ── */}
-            {onUpscaleScene && ambF.upscale && upscaleOpen[sc.id] && (() => {
-              const modelId = upscaleModel[sc.id] || "topaz";
-              const cap = upscaleCapabilities[modelId];
-              const control = cap?.uiControl;
-              const param = upscaleParam[sc.id]?.[modelId] || {};
-              const setParam = (next) => setUpscaleParam(p => ({ ...p, [sc.id]: { ...(p[sc.id] || {}), [modelId]: { ...param, ...next } } }));
-
-              return (
-                <div
-                  style={{ marginBottom: 8, padding: 8, borderRadius: 8, border: "1px solid rgba(255,255,255,0.1)", background: "rgba(255,255,255,0.03)" }}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <select
-                    value={modelId}
-                    onChange={(e) => setUpscaleModel(p => ({ ...p, [sc.id]: e.target.value }))}
-                    style={{ width: "100%", marginBottom: 6, padding: "4px 8px", borderRadius: 6, fontSize: 12, border: "1px solid rgba(255,255,255,0.12)", background: "var(--onyx-bg)", color: "var(--onyx-text)" }}
-                  >
-                    {Object.entries(upscaleCapabilities).map(([id, m]) => (
-                      <option key={id} value={id}>{m.label}</option>
-                    ))}
-                  </select>
-
-                  {/* Per-model control shape -- deliberately not a uniform
-                      dropdown across models (see 2026-08-07 resolution-param
-                      audit): Topaz is a continuous factor, SeedVR2/FlashVSR
-                      are a resolution enum (both always route to WaveSpeed
-                      today -- see routeProvider in routes/upscale.js -- so
-                      this shows WaveSpeed's own 720p/1080p/2k/4k labels
-                      directly, no translation needed for what's actually
-                      wired), Bria is a discrete 2x/4x choice, and Sima Lite
-                      has no resolution control at all -- only quality, shown
-                      with an explicit label so it doesn't read as a broken
-                      selector. */}
-                  {control?.type === "factor" && (
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
-                      <span style={{ fontSize: 11, opacity: 0.7 }}>Upscale factor:</span>
-                      <input
-                        type="range"
-                        min={control.min} max={control.max} step={control.step}
-                        value={param.upscaleFactor ?? control.default}
-                        onChange={(e) => setParam({ upscaleFactor: Number(e.target.value) })}
-                        style={{ flex: 1 }}
-                      />
-                      <span style={{ fontSize: 11, width: 28, textAlign: "right" }}>{param.upscaleFactor ?? control.default}×</span>
-                    </div>
-                  )}
-
-                  {control?.type === "resolution" && (
-                    <select
-                      value={param.resolution || control.default}
-                      onChange={(e) => setParam({ resolution: e.target.value })}
-                      style={{ width: "100%", marginBottom: 6, padding: "4px 8px", borderRadius: 6, fontSize: 12, border: "1px solid rgba(255,255,255,0.12)", background: "var(--onyx-bg)", color: "var(--onyx-text)" }}
-                    >
-                      {control.values.map((v) => <option key={v} value={v}>{v}</option>)}
-                    </select>
-                  )}
-
-                  {control?.type === "discreteFactor" && (
-                    <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
-                      {control.values.map((v) => (
-                        <button
-                          key={v}
-                          className="sceneSmallBtn"
-                          style={{ flex: 1, background: (param.desiredIncrease || control.default) === v ? "rgba(124,58,237,0.3)" : undefined }}
-                          onClick={() => setParam({ desiredIncrease: v })}
-                        >
-                          {v}×
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  {control?.type === "quality" && (
-                    <div style={{ marginBottom: 6 }}>
-                      <div style={{ fontSize: 11, opacity: 0.7, marginBottom: 4 }}>
-                        No resolution control for this model — quality only
-                      </div>
-                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <span style={{ fontSize: 11, opacity: 0.7 }}>Quality:</span>
-                        <input
-                          type="range"
-                          min={control.min} max={control.max}
-                          value={param.crf ?? control.default}
-                          onChange={(e) => setParam({ crf: Number(e.target.value) })}
-                          style={{ flex: 1 }}
-                        />
-                        <span style={{ fontSize: 11, width: 20, textAlign: "right" }}>{param.crf ?? control.default}</span>
-                      </div>
-                    </div>
-                  )}
-
-                  <button
-                    className="sceneSmallBtn primary"
-                    disabled={!!upscalingScenes[sc.id]}
-                    onClick={() => { onUpscaleScene(sc.id, modelId, param); setUpscaleOpen(p => ({ ...p, [sc.id]: false })); }}
-                    style={{ width: "100%" }}
-                  >
-                    Run upscale
-                  </button>
-
-                  {/* Keep-both semantics: draftMediaUrl/upscaledMediaUrl are
-                      both preserved once an upscale has run -- mediaUrl
-                      itself is never touched, so this is purely an informational
-                      link to compare, not a "which one is active" switch. */}
-                  {sc.upscaledMediaUrl && (
-                    <div style={{ fontSize: 11, opacity: 0.7, marginTop: 6 }}>
-                      Upscaled version ready — <a href={sc.upscaledMediaUrl} target="_blank" rel="noreferrer" style={{ color: "var(--onyx-cyan)" }}>view</a>
-                      {sc.draftMediaUrl && <> · <a href={sc.draftMediaUrl} target="_blank" rel="noreferrer" style={{ color: "var(--onyx-cyan)" }}>view original</a></>}
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
 
             {/* ── Duration ── */}
             {/* Renders from the selected model's real duration spec (see
@@ -796,7 +573,7 @@ export default function StoryboardPanel({
                         }}
                         style={{
                           width: 52, padding: "4px 6px", borderRadius: 6, fontSize: 12,
-                          border: "1px solid rgba(255,255,255,0.15)", background: "var(--onyx-bg)", color: "var(--onyx-text)",
+                          border: "1px solid var(--st-edge, rgba(255,255,255,0.12))", background: "var(--onyx-bg)", color: "var(--onyx-text)",
                         }}
                       />
                       <input
@@ -1056,7 +833,7 @@ export default function StoryboardPanel({
                       style={{
                         fontSize: 11, padding: "2px 7px", borderRadius: 999,
                         background: known ? "rgba(0,210,255,0.15)" : "rgba(248,113,113,0.15)",
-                        color: known ? "#00d2ff" : "#f87171",
+                        color: known ? "var(--st-acc, #00d2ff)" : "#f87171",
                         border: `1px solid ${known ? "rgba(0,210,255,0.35)" : "rgba(248,113,113,0.35)"}`,
                       }}
                     >
@@ -1093,7 +870,7 @@ export default function StoryboardPanel({
                           style={{
                             fontSize: 11, padding: "2px 7px", borderRadius: 999,
                             background: known ? "rgba(0,210,255,0.15)" : "rgba(248,113,113,0.15)",
-                            color: known ? "#00d2ff" : "#f87171",
+                            color: known ? "var(--st-acc, #00d2ff)" : "#f87171",
                             border: `1px solid ${known ? "rgba(0,210,255,0.35)" : "rgba(248,113,113,0.35)"}`,
                           }}
                         >
@@ -1123,7 +900,7 @@ export default function StoryboardPanel({
                         : `${regenOptions.find(o => o.id === regenModel)?.label || regenModel} doesn't support character reference images`}
                       style={{
                         fontSize: 11, padding: "3px 6px", borderRadius: 6,
-                        border: "1px solid rgba(255,255,255,0.12)",
+                        border: "1px solid var(--st-edge, rgba(255,255,255,0.12))",
                         background: "var(--onyx-bg)", color: "var(--onyx-text-faint)",
                         opacity: supportsRefs ? 1 : 0.4,
                       }}
@@ -1195,7 +972,7 @@ export default function StoryboardPanel({
                     padding: "8px 10px",
                     borderRadius: 8,
                     background: "var(--onyx-inset)",
-                    border: `1px solid ${(sc.sourceImageUrl || "").trim() ? "rgba(0,210,255,0.4)" : "rgba(255,255,255,0.08)"}`,
+                    border: `1px solid ${(sc.sourceImageUrl || "").trim() ? "rgba(0,210,255,0.4)" : "var(--st-edge, rgba(255,255,255,0.08))"}`,
                     opacity: supportsStartImage ? 1 : 0.65,
                   }}
                   onClick={(e) => e.stopPropagation()}
@@ -1249,7 +1026,7 @@ export default function StoryboardPanel({
                       width: "100%",
                       padding: "6px 8px",
                       borderRadius: 6,
-                      border: "1px solid rgba(255,255,255,0.1)",
+                      border: "1px solid var(--st-edge, rgba(255,255,255,0.12))",
                       background: "var(--onyx-bg)",
                       color: "var(--onyx-text)",
                       fontSize: 12,
@@ -1264,7 +1041,7 @@ export default function StoryboardPanel({
                     padding: "8px 10px",
                     borderRadius: 8,
                     background: "var(--onyx-inset)",
-                    border: `1px solid ${(sc.endImageUrl || "").trim() ? "rgba(0,210,255,0.4)" : "rgba(255,255,255,0.08)"}`,
+                    border: `1px solid ${(sc.endImageUrl || "").trim() ? "rgba(0,210,255,0.4)" : "var(--st-edge, rgba(255,255,255,0.08))"}`,
                     opacity: supportsEndFrame ? 1 : 0.65,
                   }}
                   onClick={(e) => e.stopPropagation()}
@@ -1281,7 +1058,7 @@ export default function StoryboardPanel({
                       width: "100%",
                       padding: "6px 8px",
                       borderRadius: 6,
-                      border: "1px solid rgba(255,255,255,0.1)",
+                      border: "1px solid var(--st-edge, rgba(255,255,255,0.12))",
                       background: "var(--onyx-bg)",
                       color: "var(--onyx-text)",
                       fontSize: 12,
@@ -1404,7 +1181,7 @@ export default function StoryboardPanel({
                       flex: 1,
                       padding: "6px 8px",
                       borderRadius: 6,
-                      border: "1px solid rgba(255,255,255,0.15)",
+                      border: "1px solid var(--st-edge, rgba(255,255,255,0.12))",
                       background: "var(--onyx-bg)",
                       color: "var(--onyx-text)",
                       fontSize: 12,
@@ -1543,9 +1320,221 @@ export default function StoryboardPanel({
               </span>
               {sc.voiceoverStale ? <span className="meta">Voiceover out of date</span> : null}
             </div>
+            <div className="onyx-scene-actions" onClick={e => e.stopPropagation()}>
+            {/* ── Upscale panel ── */}
+            {onUpscaleScene && ambF.upscale && upscaleOpen[sc.id] && (() => {
+              const modelId = upscaleModel[sc.id] || "topaz";
+              const cap = upscaleCapabilities[modelId];
+              const control = cap?.uiControl;
+              const param = upscaleParam[sc.id]?.[modelId] || {};
+              const setParam = (next) => setUpscaleParam(p => ({ ...p, [sc.id]: { ...(p[sc.id] || {}), [modelId]: { ...param, ...next } } }));
+
+              return (
+                <div
+                  style={{ marginBottom: 8, padding: 8, borderRadius: 8, border: "1px solid var(--st-edge, rgba(255,255,255,0.12))", background: "var(--st-well, rgba(255,255,255,0.03))" }}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <select
+                    value={modelId}
+                    onChange={(e) => setUpscaleModel(p => ({ ...p, [sc.id]: e.target.value }))}
+                    style={{ width: "100%", marginBottom: 6, padding: "4px 8px", borderRadius: 6, fontSize: 12, border: "1px solid var(--st-edge, rgba(255,255,255,0.12))", background: "var(--onyx-bg)", color: "var(--onyx-text)" }}
+                  >
+                    {Object.entries(upscaleCapabilities).map(([id, m]) => (
+                      <option key={id} value={id}>{m.label}</option>
+                    ))}
+                  </select>
+
+                  {/* Per-model control shape -- deliberately not a uniform
+                      dropdown across models (see 2026-08-07 resolution-param
+                      audit): Topaz is a continuous factor, SeedVR2/FlashVSR
+                      are a resolution enum (both always route to WaveSpeed
+                      today -- see routeProvider in routes/upscale.js -- so
+                      this shows WaveSpeed's own 720p/1080p/2k/4k labels
+                      directly, no translation needed for what's actually
+                      wired), Bria is a discrete 2x/4x choice, and Sima Lite
+                      has no resolution control at all -- only quality, shown
+                      with an explicit label so it doesn't read as a broken
+                      selector. */}
+                  {control?.type === "factor" && (
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                      <span style={{ fontSize: 11, opacity: 0.7 }}>Upscale factor:</span>
+                      <input
+                        type="range"
+                        min={control.min} max={control.max} step={control.step}
+                        value={param.upscaleFactor ?? control.default}
+                        onChange={(e) => setParam({ upscaleFactor: Number(e.target.value) })}
+                        style={{ flex: 1 }}
+                      />
+                      <span style={{ fontSize: 11, width: 28, textAlign: "right" }}>{param.upscaleFactor ?? control.default}×</span>
+                    </div>
+                  )}
+
+                  {control?.type === "resolution" && (
+                    <select
+                      value={param.resolution || control.default}
+                      onChange={(e) => setParam({ resolution: e.target.value })}
+                      style={{ width: "100%", marginBottom: 6, padding: "4px 8px", borderRadius: 6, fontSize: 12, border: "1px solid var(--st-edge, rgba(255,255,255,0.12))", background: "var(--onyx-bg)", color: "var(--onyx-text)" }}
+                    >
+                      {control.values.map((v) => <option key={v} value={v}>{v}</option>)}
+                    </select>
+                  )}
+
+                  {control?.type === "discreteFactor" && (
+                    <div style={{ display: "flex", gap: 6, marginBottom: 6 }}>
+                      {control.values.map((v) => (
+                        <button
+                          key={v}
+                          className="sceneSmallBtn"
+                          style={{ flex: 1, background: (param.desiredIncrease || control.default) === v ? "rgba(124,58,237,0.3)" : undefined }}
+                          onClick={() => setParam({ desiredIncrease: v })}
+                        >
+                          {v}×
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {control?.type === "quality" && (
+                    <div style={{ marginBottom: 6 }}>
+                      <div style={{ fontSize: 11, opacity: 0.7, marginBottom: 4 }}>
+                        No resolution control for this model — quality only
+                      </div>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <span style={{ fontSize: 11, opacity: 0.7 }}>Quality:</span>
+                        <input
+                          type="range"
+                          min={control.min} max={control.max}
+                          value={param.crf ?? control.default}
+                          onChange={(e) => setParam({ crf: Number(e.target.value) })}
+                          style={{ flex: 1 }}
+                        />
+                        <span style={{ fontSize: 11, width: 20, textAlign: "right" }}>{param.crf ?? control.default}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  <button
+                    className="sceneSmallBtn primary"
+                    disabled={!!upscalingScenes[sc.id]}
+                    onClick={() => { onUpscaleScene(sc.id, modelId, param); setUpscaleOpen(p => ({ ...p, [sc.id]: false })); }}
+                    style={{ width: "100%" }}
+                  >
+                    Run upscale
+                  </button>
+
+                  {/* Keep-both semantics: draftMediaUrl/upscaledMediaUrl are
+                      both preserved once an upscale has run -- mediaUrl
+                      itself is never touched, so this is purely an informational
+                      link to compare, not a "which one is active" switch. */}
+                  {sc.upscaledMediaUrl && (
+                    <div style={{ fontSize: 11, opacity: 0.7, marginTop: 6 }}>
+                      Upscaled version ready — <a href={sc.upscaledMediaUrl} target="_blank" rel="noreferrer" style={{ color: "var(--onyx-cyan)" }}>view</a>
+                      {sc.draftMediaUrl && <> · <a href={sc.draftMediaUrl} target="_blank" rel="noreferrer" style={{ color: "var(--onyx-cyan)" }}>view original</a></>}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+              {modelPicker}
+              <div className="onyx-scene-buttons">
+              {!isStock && ambF.regenerate && (
+                <button
+                  className="sceneSmallBtn primary"
+                  disabled={!!generatingScenes[sc.id] || (isPresenter && sc.id === activeScene && !!estimate?.presenter && !!estimate?.blocker)}
+                  title={isPresenter && sc.id === activeScene && estimate?.presenter && estimate?.blocker ? estimate.blocker : undefined}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    // Long scenes (HappyWan to 45s, MAGI-2 to 30s) cost a lot
+                    // more than the 5s default: confirm the price first.
+                    const seconds = sc.duration || durationSpec?.default || 5;
+                    if (!isPresenter && seconds > LONG_SCENE_SECONDS) {
+                      const cost = sc.id === activeScene && estimatedCredits != null ? `${estimatedCredits} credits` : "more than a short scene";
+                      if (!window.confirm(`This scene is ${seconds}s long. Generating it will cost ${cost}. Generate?`)) return;
+                    }
+                    onGenerateScene(sc.id);
+                  }}
+                >
+                  {generatingScenes[sc.id]?.status === "submitting"
+                    ? "Starting…"
+                    : generatingScenes[sc.id]?.status === "polling"
+                    ? "Generating…"
+                    // Create.jsx's initial pipeline poll can time out client-side
+                    // while the job is still likely running server-side, leaving a
+                    // scene marked generationPending with no media yet. Gated on
+                    // !(mediaUrl || url) rather than trusting the flag alone, so
+                    // this can never get stuck once real media actually lands via
+                    // any path (regenerate, stock swap, upload) -- none of those
+                    // paths explicitly clear the flag, so the flag alone isn't a
+                    // reliable signal once media exists.
+                    : sc.generationPending && !(sc.mediaUrl || sc.url)
+                    ? "Still generating…"
+                    : "Generate"}
+                </button>
+              )}
+
+              {/* Upscale button (build brief 2026-08-07) -- only meaningful
+                  once the scene has real media, since it operates video-in/
+                  video-out on the current mediaUrl. Toggles the inline
+                  per-model control panel below rather than submitting
+                  immediately, since every model's control shape differs
+                  (see upscaleCapabilities) and there's no single "just go"
+                  action that makes sense across all 5. Stays rendered (just
+                  disabled) when there's no media yet, rather than
+                  disappearing, so it doesn't read as random flicker while
+                  scrubbing between scenes. */}
+              {onUpscaleScene && ambF.upscale && (() => {
+                const hasMedia = !!(sc.mediaUrl || sc.url);
+                const disabled = !hasMedia || !!upscalingScenes[sc.id];
+                return (
+                  <button
+                    className="sceneSmallBtn"
+                    disabled={disabled}
+                    title={hasMedia ? undefined : "Generate this scene's media first"}
+                    onClick={(e) => { e.stopPropagation(); if (hasMedia) setUpscaleOpen(p => ({ ...p, [sc.id]: !p[sc.id] })); }}
+                  >
+                    {upscalingScenes[sc.id]?.status === "submitting"
+                      ? "Starting…"
+                      : upscalingScenes[sc.id]?.status === "polling"
+                      ? "Upscaling…"
+                      : "Upscale"}
+                  </button>
+                );
+              })()}
+
+              {/* Lip-sync button: syncs the scene's EXISTING video to its
+                  voiceover without regenerating it (EditorV2's lipSyncScene
+                  -> POST /api/lipsync/generate). Stays rendered but disabled,
+                  with the reason in its tooltip, when the scene isn't ready. */}
+              {onLipSyncScene && ambF.lipSync && (() => {
+                const busy = lipSyncingScenes[sc.id] || sc.lipSyncJobId;
+                const blocker = lipSyncBlocker(sc, !!generatingScenes[sc.id]);
+                const estimate = lipSyncCreditEstimate(sc);
+                return (
+                  <button
+                    className="sceneSmallBtn"
+                    disabled={!!blocker || !!busy}
+                    title={blocker || `Match mouth movement to this scene's voiceover (about ${estimate} credits, refunded if it fails)`}
+                    onClick={(e) => { e.stopPropagation(); if (!blocker && !busy) onLipSyncScene(sc.id); }}
+                  >
+                    {lipSyncingScenes[sc.id]?.status === "submitting"
+                      ? "Starting…"
+                      : busy
+                      ? "Lip-syncing…"
+                      : sc.lipSynced
+                      ? "Lip-synced ✓"
+                      : blocker
+                      ? "Lip-sync"
+                      : `Lip-sync · ~${estimate} cr`}
+                  </button>
+                );
+              })()}
+              </div>
+            </div>
           </div>
         );
       })}
+      </div>
       </div>
     </div>
   );
