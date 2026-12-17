@@ -1,8 +1,10 @@
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import SEO from "../components/SEO";
 import { staticPages } from "../data/staticPagesSeo";
-import PromptResultShowcase from "../components/PromptResultShowcase";
+import { LANDING_IDEA_KEY } from "../data/landingIdea";
 import "../style.css";
+import "../styles/landing.css";
 
 const R2_POSTER_BASE = "https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/content-pipeline/landing-showcase";
 
@@ -77,6 +79,33 @@ const steps = [
   { n: "4", title: "Export and post", desc: "Download your finished reel in any format, or auto-publish straight to YouTube and LinkedIn (more platforms coming soon)." },
 ];
 
+// The clips are matched to the four steps by position.
+const stepClips = steps.map((step, i) => ({ ...step, ...showcaseClips[i] }));
+
+const takeFurther = [
+  { title: "Voiceover", line: "Give every scene a voice.", img: "walk.jpg", pos: "50% 25%" },
+  { title: "Captions", line: "Words that land on the beat of the voice.", img: "designer.jpg", pos: "50% 45%" },
+  { title: "B-roll", line: "Cut away and keep them watching.", img: "city.jpg", pos: "50% 45%" },
+  { title: "Music", line: "Score it from a sentence.", img: "studio-portrait.jpg", pos: "50% 20%" },
+  { title: "Brand", line: "Your logo and colours, every time.", img: "presenter.jpg", pos: "50% 20%" },
+  { title: "Publish", line: "Out to your socials from one place.", img: "puppy.jpg", pos: "50% 30%" },
+];
+
+const filters = [
+  ["all", "All"], ["story", "Faceless story"], ["url", "URL to Video"], ["audio", "Audio to Video"], ["presenter", "Presenter"],
+];
+
+const makes = [
+  { cat: "presenter", tag: "Presenter", title: "Put a presenter on screen", img: "presenter.jpg", pos: "50% 20%" },
+  { cat: "story", tag: "Faceless story", title: "Tell a story in scenes", img: "puppy.jpg", pos: "50% 30%" },
+  { cat: "url", tag: "URL to Video", title: "Turn a web page into a reel", img: "city.jpg", pos: "50% 40%" },
+  { cat: "audio", tag: "Audio to Video", title: "Build a video around your audio", img: "walk.jpg", pos: "50% 25%" },
+  { cat: "url", tag: "URL to Video", title: "Turn an article into a short", img: "designer.jpg", pos: "50% 45%" },
+  { cat: "presenter", tag: "Presenter", title: "Speak straight to camera", img: "studio-portrait.jpg", pos: "50% 15%" },
+];
+
+const marquee = ["Text to video", "Voiceover", "Captions", "Music", "B-roll", "Brand", "Publish"];
+
 // Archived plan tiers (Student/Starter/Creator/Pro/Agency subscriptions)
 // were retired in Stripe when pricing moved to a single free tier +
 // one-time credit packs + add-ons -- see PricingPage.jsx, the real,
@@ -86,68 +115,176 @@ const steps = [
 // here was never enough on its own); it's collapsed to a plain summary
 // that just routes to PricingPage.jsx instead of duplicating its content.
 
+function LogoMark({ size = 22 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 1l11 11-11 11L1 12zM12 7l-5 5 5 5 5-5z" fill="currentColor" fillRule="evenodd" />
+    </svg>
+  );
+}
+
 export default function LandingPage({ session }) {
   const navigate = useNavigate();
   const authed = !!session;
+  const rootRef = useRef(null);
+  const [theme, setTheme] = useState(() => document.documentElement.getAttribute("data-theme") || "onyx");
+  const [idea, setIdea] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [step, setStep] = useState(0);
+  const [stageInView, setStageInView] = useState(false);
+  const [paused, setPaused] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const videoRefs = useRef([]);
+
+  function toggleTheme() {
+    const next = theme === "opal" ? "onyx" : "opal";
+    document.documentElement.setAttribute("data-theme", next);
+    localStorage.setItem("onyx-theme", next);
+    setTheme(next);
+  }
+
+  function makeReel(e) {
+    e.preventDefault();
+    const text = idea.trim();
+    if (text) sessionStorage.setItem(LANDING_IDEA_KEY, text);
+    navigate(authed ? "/create" : "/signup");
+  }
+
+  // Reveal the feature rows, follow the active step, and note when the
+  // video stage is on screen so clips only play while they can be seen.
+  useEffect(() => {
+    const root = rootRef.current;
+    root.classList.add("lp-js");
+    const reveal = new IntersectionObserver(
+      es => es.forEach(e => e.target.classList.toggle("on", e.isIntersecting)), { threshold: 0.2 });
+    root.querySelectorAll("[data-reveal]").forEach(el => reveal.observe(el));
+    const follow = new IntersectionObserver(
+      es => es.forEach(e => { if (e.isIntersecting) setStep(Number(e.target.dataset.step)); }),
+      { rootMargin: "-55% 0px -35% 0px" });
+    root.querySelectorAll("[data-step]").forEach(el => follow.observe(el));
+    const stage = new IntersectionObserver(es => es.forEach(e => setStageInView(e.isIntersecting)), { threshold: 0.3 });
+    stage.observe(root.querySelector(".lp-stage"));
+    return () => { reveal.disconnect(); follow.disconnect(); stage.disconnect(); };
+  }, []);
+
+  useEffect(() => {
+    videoRefs.current.forEach((v, i) => {
+      if (!v) return;
+      if (i === step && stageInView && !paused) v.play()?.catch(() => {});
+      else v.pause();
+    });
+  }, [step, stageInView, paused]);
 
   return (
-    <div className="landing">
+    <div ref={rootRef} className={paused ? "lp lp-paused" : "lp"}>
       <SEO {...staticPages.find(p => p.path === "/")} />
 
-      {/* NAV */}
-      <nav className="landing-nav">
-        <span className="landing-logo">
-          <svg width={18} height={18} viewBox="0 0 24 24" className="landing-logo-mark">
-            <defs>
-              <linearGradient id="landingNavMark" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#9eecff" />
-                <stop offset="55%" stopColor="#4dd0ff" />
-                <stop offset="100%" stopColor="#1d7da8" />
-              </linearGradient>
-            </defs>
-            <path d="M12 2L22 12L12 22L2 12Z" fill="url(#landingNavMark)" />
-            <path d="M12 2L22 12L12 22L2 12Z" fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth="0.5" />
-            <path d="M12 7L17 12L12 17L7 12Z" fill="rgba(8,12,20,0.5)" />
-          </svg>
-          ONYX
-        </span>
-        <div className="landing-nav-links">
+      <header className="lp-header">
+        <span className="lp-logo"><LogoMark />ONYX</span>
+        <nav className="lp-nav">
+          <a href="#features">Features</a>
           <a href="/pricing">Pricing</a>
+          <a href="/learn">Learn</a>
+        </nav>
+        <div className="lp-header-actions">
+          <button type="button" className="lp-btn lp-btn-quiet" onClick={toggleTheme}
+            aria-label={theme === "opal" ? "Switch to dark theme" : "Switch to light theme"}>
+            {theme === "opal" ? "Onyx" : "Opal"}
+          </button>
           {authed ? (
-            <button className="landing-btn-primary" onClick={() => navigate("/dashboard")}>Go to Dashboard</button>
+            <button type="button" className="lp-btn lp-btn-quiet" onClick={() => navigate("/dashboard")}>Go to Dashboard</button>
           ) : (
             <>
-              <a href="/login">Login</a>
-              <button className="landing-btn-primary" onClick={() => navigate("/signup")}>Get started</button>
+              <a className="lp-login" href="/login">Login</a>
+              <button type="button" className="lp-btn lp-btn-quiet" onClick={() => navigate("/signup")}>Get started</button>
             </>
           )}
         </div>
-      </nav>
+      </header>
 
-      {/* HERO */}
-      <section className="landing-hero">
-        <div className="landing-hero-inner">
-          <h1>The AI video editor that turns any idea into a scroll-stopping reel in minutes</h1>
-          <p className="landing-hero-sub">Onyx Reelz is the AI video editor built for creators, agents, marketers, and small businesses — generate AI scenes, avatars, voiceovers, captions, and music, then export ready-to-post reels without filming a single second.</p>
-          <div className="landing-hero-ctas">
-            <button className="landing-btn-primary landing-btn-lg" onClick={() => navigate("/signup")}>Get Started Free</button>
-            <button className="landing-btn-ghost landing-btn-lg" onClick={() => navigate("/pricing")}>See How It Works</button>
-          </div>
-          <p className="landing-trust">No card. No trial. No plan to pick.</p>
+      <section className="lp-hero">
+        <img className="lp-hero-img" src="/landing/hero.jpg" alt="Opal, the Onyx presenter, in a glass atrium at sunset" fetchPriority="high" />
+        <div className="lp-hero-scrim" />
+        <div className="lp-aura" aria-hidden="true"><i /><i /></div>
+        <div className="lp-hero-text">
+          <div className="lp-pill">Thousands of voices in many languages and accents</div>
+          <h1>
+            <span className="lp-rise">Stop the</span>
+            <span className="lp-rise lp-rise-late lp-accent">scroll.</span>
+            <span className="lp-sr-only"> Onyx Reelz, the AI video editor that turns any idea into a reel.</span>
+          </h1>
+          <p>Start with one sentence. Scenes, voiceover, captions and music, made and edited in one studio.</p>
+          <form className="lp-idea" onSubmit={makeReel}>
+            <input aria-label="Describe your reel" placeholder="A sunrise ad for my coffee shop..." value={idea} maxLength={2000}
+              onChange={e => setIdea(e.target.value)} />
+            <button type="submit" className="lp-btn lp-btn-main">Make my reel</button>
+          </form>
+          <p className="lp-trust">No card. No trial. No plan to pick.</p>
+          <a className="lp-more" href="#examples">or see what you can make →</a>
         </div>
       </section>
 
-      {/* SEE IT IN ACTION */}
-      <section className="landing-section">
-        <div className="landing-container">
-          <h2>See it in action</h2>
-          <p className="landing-section-sub">Real reels generated inside Onyx Reelz — no stock footage, no staged demo. Here's the exact prompt behind each clip.</p>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 20 }}>
-            {showcaseClips.map(c => (
-              <PromptResultShowcase key={c.label} label={c.label} videoUrl={c.videoUrl} prompt={c.prompt} />
+      <div className="lp-marquee" aria-hidden="true">
+        <div className="lp-run">
+          {[0, 1, 2, 3].map(n => marquee.map(word => (
+            <span key={`${n}-${word}`}>{word}<b>◆</b></span>
+          )))}
+        </div>
+      </div>
+
+      <section id="examples" className="lp-section">
+        <h2 className="lp-title">What you can make</h2>
+        <div className="lp-chips" role="group" aria-label="Filter by type">
+          {filters.map(([key, name]) => (
+            <button key={key} type="button" className="lp-chip" aria-pressed={filter === key} onClick={() => setFilter(key)}>{name}</button>
+          ))}
+        </div>
+        <div className="lp-gallery">
+          {makes.filter(m => filter === "all" || m.cat === filter).map(m => (
+            <article key={m.title} className="lp-card-media">
+              <img src={`/landing/${m.img}`} style={{ objectPosition: m.pos }} alt="" loading="lazy" />
+              <div>
+                <h3>{m.title}</h3>
+                <span>{m.tag}</span>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="lp-section">
+        <h2 className="lp-title">Your first reel,<br />start to finish</h2>
+        <p className="lp-lede">Real reels generated inside Onyx Reelz, with the exact prompt behind each clip.</p>
+        <div className="lp-story">
+          <div className="lp-stage">
+            {stepClips.map((c, i) => (
+              <video key={c.n} ref={el => { videoRefs.current[i] = el; }} src={c.videoUrl} poster={c.posterUrl}
+                className={i === step ? "now" : ""} muted loop playsInline preload="metadata" controls={paused && i === step} />
             ))}
           </div>
+          <ol className="lp-steps">
+            {stepClips.map((c, i) => (
+              <li key={c.n} data-step={i} className={i === step ? "now" : ""}>
+                <span className="lp-num">0{c.n}</span>
+                <h3>{c.title}</h3>
+                <p>{c.desc}</p>
+                <p className="lp-prompt"><b>Actual prompt used</b>"{c.prompt}"</p>
+              </li>
+            ))}
+          </ol>
         </div>
+      </section>
+
+      <section id="features" className="lp-section lp-band">
+        <h2 className="lp-title">Then take it further</h2>
+        {takeFurther.map(f => (
+          <article key={f.title} className="lp-row" data-reveal>
+            <div className="lp-row-media"><img src={`/landing/${f.img}`} style={{ objectPosition: f.pos }} alt="" loading="lazy" /></div>
+            <div className="lp-row-text">
+              <h3 className="lp-title">{f.title}</h3>
+              <p>{f.line}</p>
+            </div>
+          </article>
+        ))}
       </section>
 
       {/* PROBLEM */}
@@ -187,24 +324,6 @@ export default function LandingPage({ session }) {
                 <div key={p} className="landing-solution-point"><span className="landing-check">✓</span><span>{p}</span></div>
               ))}
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* HOW IT WORKS */}
-      <section className="landing-section">
-        <div className="landing-container">
-          <h2>How Onyx Reelz works</h2>
-          <div className="landing-steps">
-            {steps.map(s => (
-              <div key={s.n} className="landing-step">
-                <div className="landing-step-n">{s.n}</div>
-                <div>
-                  <h3>{s.title}</h3>
-                  <p>{s.desc}</p>
-                </div>
-              </div>
-            ))}
           </div>
         </div>
       </section>
@@ -282,12 +401,12 @@ export default function LandingPage({ session }) {
       </section>
 
       {/* FINAL CTA */}
-      <section className="landing-section landing-final-cta">
-        <div className="landing-container landing-container-narrow">
-          <h2>Start creating reels that actually get watched</h2>
-          <p>Join creators, agencies, and businesses already using Onyx Reelz to turn ideas into finished content in minutes.</p>
-          <button className="landing-btn-primary landing-btn-lg" onClick={() => navigate("/signup")}>Get Started Free</button>
-          <p className="landing-final-sub">No card. No trial. No plan to pick.</p>
+      <section className="lp-final">
+        <div className="lp-final-img"><img src="/landing/studio-portrait.jpg" alt="" loading="lazy" /></div>
+        <div className="lp-final-text">
+          <h2 className="lp-title">Your turn<br />to direct.</h2>
+          <p>The studio is free to open.</p>
+          <button type="button" className="lp-btn lp-btn-main" onClick={() => navigate(authed ? "/create" : "/signup")}>Get started free</button>
         </div>
       </section>
 
@@ -298,13 +417,13 @@ export default function LandingPage({ session }) {
             <span className="landing-logo">
               <svg width={20} height={20} viewBox="0 0 24 24" className="landing-logo-mark">
                 <defs>
-                  <linearGradient id="landingFooterMark" x1="0" y1="0" x2="1" y2="1">
+                  <linearGradient id="lpFooterMark" x1="0" y1="0" x2="1" y2="1">
                     <stop offset="0%" stopColor="#9eecff" />
                     <stop offset="55%" stopColor="#4dd0ff" />
                     <stop offset="100%" stopColor="#1d7da8" />
                   </linearGradient>
                 </defs>
-                <path d="M12 2L22 12L12 22L2 12Z" fill="url(#landingFooterMark)" />
+                <path d="M12 2L22 12L12 22L2 12Z" fill="url(#lpFooterMark)" />
                 <path d="M12 2L22 12L12 22L2 12Z" fill="none" stroke="rgba(255,255,255,0.4)" strokeWidth="0.5" />
                 <path d="M12 7L17 12L12 17L7 12Z" fill="rgba(8,12,20,0.5)" />
               </svg>
@@ -339,7 +458,7 @@ export default function LandingPage({ session }) {
         </div>
       </footer>
 
-
+      <button type="button" className="lp-btn lp-pause" onClick={() => setPaused(p => !p)}>{paused ? "Play motion" : "Pause motion"}</button>
     </div>
   );
 }
