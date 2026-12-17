@@ -1,4 +1,4 @@
-/* The editor "studio": floating glass panels on a soft colour wash, a lit
+/* The editor "studio": floating glass panels on a soft colour wash, a plain
    stage and a workspace switcher. Every colour here has a dark ("onyx") and a
    light ("opal") value, so each theme is consistent from top to bottom. Only
    the video frame itself stays dark in the light theme. */
@@ -10,7 +10,7 @@
   --st-edge: rgba(255, 255, 255, .12); --st-shine: rgba(255, 255, 255, .09);
   --st-well: rgba(255, 255, 255, .055); --st-shadow: 0 18px 40px rgba(0, 0, 0, .45);
   --st-acc: #4dd0ff; --st-onacc: #04121a; --st-vio: #c3a2ff; --st-amb: #ffb547;
-  --st-danger: #fca5a5; --st-menu: #161b2d; --st-glow-opacity: .55; --st-clip-text: #ffffff;
+  --st-danger: #fca5a5; --st-menu: #161b2d; --st-stage: radial-gradient(ellipse 65% 85% at 50% 45%, #12141b, #06070a 55%, #000000); --st-clip-text: #ffffff;
   --clip-video: #2b2a5e; --clip-broll: #1d3a6b; --clip-voiceover: #0f4a55; --clip-music: #57245c; --clip-sfx: #5c3d12; --clip-fx: #5c3d12;
   --onyx-bg: #05060c; --onyx-bg-2: #12172a; --onyx-text: #f3f6fd;
   --onyx-text-dim: #b9c2d6; --onyx-text-faint: #9aa4bb;
@@ -23,7 +23,7 @@
   --st-edge: rgba(40, 50, 100, .13); --st-shine: rgba(255, 255, 255, .9);
   --st-well: rgba(40, 50, 100, .055); --st-shadow: 0 14px 32px rgba(50, 60, 110, .14);
   --st-acc: #075a7d; --st-onacc: #ffffff; --st-vio: #553a9e; --st-amb: #7a4a08;
-  --st-danger: #a11d1d; --st-menu: #ffffff; --st-glow-opacity: .45; --st-clip-text: #141827;
+  --st-danger: #a11d1d; --st-menu: #ffffff; --st-stage: radial-gradient(ellipse 65% 85% at 50% 45%, #ffffff, #eef0f4 55%, #e2e4ea); --st-clip-text: #141827;
   --clip-video: #d9d6ff; --clip-broll: #d3e4ff; --clip-voiceover: #c9f1ea; --clip-music: #f3d6f6; --clip-sfx: #ffe6c2; --clip-fx: #ffe6c2;
   --onyx-bg: #eef0f8; --onyx-bg-2: #f7f8fd; --onyx-text: #141827;
   --onyx-text-dim: #424a68; --onyx-text-faint: #525a76;
@@ -111,10 +111,8 @@
 /* ── Stage ── */
 .onyx-stage-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .onyx-stage { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; overflow: hidden; color: var(--onyx-text); container-type: size; }
-.onyx-glow { position: absolute; left: 50%; top: 50%; width: 46%; height: 100%; object-fit: cover; transform: translate(-50%, -50%) scale(1.25);
-  filter: blur(60px) saturate(1.7); opacity: var(--st-glow-opacity); pointer-events: none; animation: onyxBreathe 9s ease-in-out infinite; }
-@keyframes onyxBreathe { 50% { transform: translate(-50%, -50%) scale(1.4); } }
-@media (prefers-reduced-motion: reduce) { .onyx-glow { animation: none; } }
+/* A plain backdrop, a shade apart from the panels, so the video stands out. */
+.onyx-stage { background: var(--st-stage); }
 .onyx-frame-area { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 8px 84px; position: relative; z-index: 1; }
 .onyx-float { position: absolute; z-index: 4; display: flex; gap: 2px; padding: 6px; border-radius: 18px; background: var(--st-glass); border: 1px solid var(--st-edge); box-shadow: inset 0 1px 0 var(--st-shine), var(--st-shadow); }
 .onyx-float-left, .onyx-float-right { top: 50%; transform: translateY(-50%); flex-direction: column; max-height: calc(100% - 16px); overflow-y: auto; scrollbar-width: none; }
@@ -141,7 +139,7 @@
   .onyx-stage-tall .onyx-float-right { top: calc(50% - 30px); }
 }
 /* Full screen: the stage covers the window and only the player stays. */
-.onyx-stage-full { position: fixed; inset: 0; z-index: 9000; border-radius: 0; border: 0; background: var(--st-bg); }
+.onyx-stage-full { position: fixed; inset: 0; z-index: 9000; border-radius: 0; border: 0; }
 .onyx-stage-full .onyx-float-right, .onyx-stage-full .onyx-float-left > :not(:last-child) { display: none; }
 .onyx-stage-full .onyx-float-left { top: 12px; left: auto; right: 12px; transform: none; }
 .onyx-stage-full .onyx-play { position: absolute; left: 50%; right: auto; bottom: 16px; transform: translateX(-50%); margin: 0; }

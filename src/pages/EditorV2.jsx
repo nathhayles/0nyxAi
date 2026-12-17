@@ -478,14 +478,6 @@ function Sidebar({ open, activeTab, setActiveTab, children }) {
   );
 }
 
-// A still picture for the soft glow behind the preview: the scene's own
-// thumbnail, or the picture itself for an image scene.
-function sceneStill(sc) {
-  if (!sc) return null;
-  const src = sc.thumbnail || sc.stockThumb || (sc.mediaType === "image" ? sc.mediaUrl : null);
-  return src || null;
-}
-
 // Full screen for the preview. The frame keeps its layout size and is scaled
 // up, so captions, text and drag positions stay exactly as they export.
 function useStageFullscreen(stageRef) {
@@ -547,7 +539,6 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
   const scene = scenes[activeIdx >= 0 ? activeIdx : 0] || null;
   const stageRef = useRef(null);
   const { full, toggleFull } = useStageFullscreen(stageRef);
-  const glowSrc = sceneStill(scene);
 
   // Caption scene — derived from playhead position, not activeScene (which lags during playback)
   const captionScene = React.useMemo(() => {
@@ -819,7 +810,6 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
 
   return (
     <div ref={stageRef} className={`onyx-stage${full ? " onyx-stage-full" : ""}`}>
-      {glowSrc && <img className="onyx-glow" src={glowSrc} alt="" aria-hidden="true" />}
       {/* Frame area — takes all space above dock */}
       <div className="onyx-frame-area">
         {/* Preview frame — constrained by both axes */}
