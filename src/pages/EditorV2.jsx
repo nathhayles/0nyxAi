@@ -14,6 +14,7 @@ import { renderStroke } from "../utils/paintBrush.js";
 import { TRANSITION_CATALOG } from "../utils/transitions.js";
 import { applyTransition } from "../utils/transitionPreview.js";
 import "../styles/editor.css";
+import "../styles/editorPolish.css";
 
 import SequencerPanel   from "../components/SequencerPanel.jsx";
 import StoryboardPanel, { previousSceneVideoUrl } from "../components/StoryboardPanel.jsx";
@@ -39,6 +40,7 @@ import Toast from "../components/Toast.jsx";
 import { useToast } from "../state/useToast.jsx";
 import { bucketFilesByAssetType } from "../utils/mediaType.js";
 import SafeZoneOverlay from "../components/SafeZoneOverlay.jsx";
+import { PLATFORM_SAFE_ZONES, SAFE_ZONE_PLATFORMS } from "../data/platformSafeZones.js";
 import { musicRequestFields } from "../utils/musicPlacement.js";
 import { envelopeLocalTime, sourceAudioVolumeAt } from "../utils/clipTiming.js";
 import { resolveCaptionPosition, captionPreviewPosition, captionPreviewMaxWidth, captionPreviewBoxSizing, captionBoxPreviewStyles } from "../utils/captionPlacement.js";
@@ -181,6 +183,15 @@ const SIDEBAR_TABS = [
   { key: "paint",       label: "Paint",        icon: "paint"       },
 ];
 
+// The 13 tools, grouped into four workspaces shown in the header.
+const WORKSPACES = [
+  { key: "create",    label: "Create",    icon: "film",  tools: ["storyboard", "visuals", "library", "broll"] },
+  { key: "sound",     label: "Sound",     icon: "music", tools: ["voiceover", "audio", "sfx"] },
+  { key: "style",     label: "Style",     icon: "text",  tools: ["text", "elements", "transitions", "paint", "branding"] },
+  { key: "presenter", label: "Presenter", icon: "user",  tools: ["avatar"] },
+];
+const workspaceOf = tool => WORKSPACES.find(w => w.tools.includes(tool)) || WORKSPACES[0];
+
 const EDITOR_ICONS = {
   storyboard:  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>`,
   media:       `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 9 5 3-5 3V9z"/></svg>`,
@@ -222,6 +233,13 @@ function Glyph({ name, size, color, stroke }) {
     music:   "M9 18V6l11-2v12M6 18a3 3 0 100-6 3 3 0 000 6zM17 16a3 3 0 100-6 3 3 0 000 6z",
     save:    "M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2zM17 21v-8H7v8M7 3v5h8",
     grade:   "M12 2a10 10 0 100 20A10 10 0 0012 2zM12 2v20",
+    type:    "M5 7V4h14v3M12 4v16M9 20h6",
+    user:    "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0",
+    caption: "M3 5h18v14H3zM10 10a2 2 0 100 4M17 10a2 2 0 100 4",
+    shield:  "M4 5h16v14H4zM8 9h8v6H8z",
+    expand:  "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
+    shrink:  "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5",
+    help:    "M9 9a3 3 0 114 2.8c-.7.3-1 .9-1 1.7M12 17h.01",
     folder:  "M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z",
   };
   if (name === "play") return React.createElement("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: color, stroke: "none" }, React.createElement("path", { d: "M7 5l12 7-12 7V5z" }));
@@ -249,11 +267,25 @@ function OnyxMark() {
 }
 
 // ── Toolbar ───────────────────────────────────────────────────────────────────
-function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags, onTagsChange, saved, theme, onThemeToggle, onExport, onMagicResize, onShare, onPublish, onSave, onAddScene, toast, brandId }) {
+function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags, onTagsChange, saved, theme, onThemeToggle, onExport, onMagicResize, onShare, onPublish, onSave, onAddScene, toast, brandId, activeTab, onTab, onToggleTheme }) {
   const [editing, setEditing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadDragging, setUploadDragging] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [menu, setMenu] = useState(null); // "share" | "help" | null
+  const { ambassador } = useAmbassador();
+  // Ambassador accounts don't get avatars (HeyGen; server-enforced), so the
+  // Presenter workspace isn't offered to them.
+  const spaces = WORKSPACES.filter(w => w.key !== "presenter" || ambassadorFeatures(ambassador).avatars);
+  const activeSpace = workspaceOf(activeTab).key;
+  useEffect(() => {
+    if (!menu) return;
+    const close = e => { if (!e.target.closest?.(".onyx-menu-wrap")) setMenu(null); };
+    const esc = e => { if (e.key === "Escape") setMenu(null); };
+    document.addEventListener("mousedown", close);
+    window.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); window.removeEventListener("keydown", esc); };
+  }, [menu]);
   const [tagsInput, setTagsInput] = useState((tags || []).join(", "));
   const uploadInputRef = useRef(null);
 
@@ -284,14 +316,7 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
   };
 
   return (
-    <div style={{
-      height: 52, flexShrink: 0, display: "flex", alignItems: "center",
-      padding: "0 14px", gap: 10,
-      borderBottom: "0.5px solid var(--onyx-hairline-strong, rgba(255,255,255,0.14))",
-      background: "var(--toolbar-bg, rgba(6,9,15,0.85))",
-      backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
-      position: "relative", zIndex: 100,
-    }}>
+    <div className="onyx-header onyx-card">
       <button data-tip="editor.back" aria-label="Back to dashboard" onClick={() => { window.location.href = '/dashboard'; }} style={{ background: "none", border: "none", color: "var(--onyx-text-dim,rgba(241,245,251,0.62))", cursor: "pointer", padding: 4, borderRadius: 6, display: "flex" }}>
         <Glyph name="arrowL" size={15}/>
       </button>
@@ -369,7 +394,16 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
         </button>
       </TipWrap>
 
-      <div style={{ flex: 1 }}/>
+      <div className="onyx-spaces-wrap">
+        <nav className="onyx-spaces" aria-label="Workspaces">
+          {spaces.map(w => (
+            <button key={w.key} className={`onyx-space${activeSpace === w.key ? " active" : ""}`} aria-current={activeSpace === w.key ? "page" : undefined}
+              onClick={() => onTab(activeSpace === w.key ? activeTab : w.tools[0])}>
+              <Glyph name={w.icon === "text" ? "type" : w.icon} size={15}/><span>{w.label}</span>
+            </button>
+          ))}
+        </nav>
+      </div>
 
       {/* Theme toggle -- lowest emphasis, a preference not an action */}
       <button data-tip="editor.theme" onClick={onThemeToggle} className="btn-ghost" style={{ padding: "5px 10px", fontSize: 11, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 5 }}>
@@ -382,22 +416,18 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
         <Glyph name="save" size={13} color="var(--onyx-cyan,#4dd0ff)"/> Save
       </button>
 
-      {/* Share */}
-      <button data-tip="editor.share" onClick={onShare} className="btn-secondary" style={{ padding: "6px 13px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6 }}>
-        <Glyph name="share" size={13} color="var(--onyx-cyan,#4dd0ff)"/> Share
-      </button>
-
-      {/* Publish */}
-      <button data-tip="editor.publish" onClick={onPublish} className="btn-secondary" style={{ padding: "6px 13px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6 }}>
-        <Glyph name="upload" size={13} color="var(--onyx-cyan,#4dd0ff)"/> Publish
-      </button>
-
-      {/* Magic Resize v1 -- batch multi-format export of the already-rendered
-          reel, secondary to the main Export action (which is what actually
-          produces the reel content in the first place). */}
-      <button data-tip="editor.magicResize" onClick={onMagicResize} className="btn-secondary" style={{ padding: "6px 13px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6 }} aria-label="Other formats">
-        <Glyph name="download" size={13} color="var(--onyx-cyan,#4dd0ff)"/> Other formats
-      </button>
+      <div className="onyx-menu-wrap">
+        <button className="btn-secondary onyx-hbtn" aria-haspopup="menu" aria-expanded={menu === "share"} onClick={() => setMenu(m => m === "share" ? null : "share")}>
+          <Glyph name="share" size={13} color="var(--onyx-cyan,#4dd0ff)"/> Share ▾
+        </button>
+        {menu === "share" && (
+          <div className="onyx-menu" role="menu">
+            <button role="menuitem" data-tip="editor.share" onClick={() => { setMenu(null); onShare(); }}><Glyph name="share" size={14}/> Copy share link</button>
+            <button role="menuitem" data-tip="editor.publish" onClick={() => { setMenu(null); onPublish(); }}><Glyph name="upload" size={14}/> Publish</button>
+            <button role="menuitem" data-tip="editor.magicResize" onClick={() => { setMenu(null); onMagicResize(); }}><Glyph name="download" size={14}/> Other formats</button>
+          </div>
+        )}
+      </div>
 
       {/* Export -- the one true primary action in this toolbar: the actual
           end-goal a user is working toward. */}
@@ -405,6 +435,15 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
         <Glyph name="download" size={13} color="var(--btn-primary-text,#06121b)"/> Export
       </button>
       <HelpTooltip topic="export" />
+      <div className="onyx-menu-wrap">
+        <button className="btn-secondary onyx-hbtn" aria-label="Help and feedback" aria-haspopup="menu" aria-expanded={menu === "help"} onClick={() => setMenu(m => m === "help" ? null : "help")}>Help</button>
+        {menu === "help" && (
+          <div className="onyx-menu" role="menu">
+            <button role="menuitem" onClick={() => { setMenu(null); window.dispatchEvent(new CustomEvent("onyx-open-chat")); }}>Chat with support</button>
+            <button role="menuitem" onClick={() => { setMenu(null); window.dispatchEvent(new CustomEvent("onyx-open-feedback")); }}>Send feedback</button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -418,34 +457,77 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
 // regardless of how many of the 12 tabs there are. That vertical-clipping
 // risk (not a horizontal one) was the original reason always-visible labels
 // were deferred; this layout sidesteps it instead of accepting the risk.
-const RAIL_WIDTH = 136;
-
 function Sidebar({ open, activeTab, setActiveTab, children }) {
-  // Ambassador accounts don't get avatars (HeyGen; server-enforced), so the
-  // tab isn't offered.
-  const { ambassador } = useAmbassador();
-  const ambF = ambassadorFeatures(ambassador);
-  const tabs = SIDEBAR_TABS.filter((t) => t.key !== "avatar" || ambF.avatars);
+  const space = workspaceOf(activeTab);
+  const tabs = space.tools.map(k => SIDEBAR_TABS.find(t => t.key === k)).filter(Boolean);
   return (
-    <div style={{ width: open ? RAIL_WIDTH + 320 : RAIL_WIDTH, flexShrink: 0, borderRight: "0.5px solid var(--onyx-hairline-strong,rgba(255,255,255,0.14))", background: "var(--panel-bg,rgba(6,9,15,0.5))", display: "flex", flexDirection: "column", transition: "width 0.2s ease", overflow: "hidden", position: "relative", zIndex: 10 }}>
-      {/* Icon rail */}
-      <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: RAIL_WIDTH, display: "flex", flexDirection: "column", alignItems: "stretch", paddingTop: 8, paddingLeft: 6, paddingRight: 6, gap: 2, borderRight: open ? "0.5px solid var(--onyx-hairline,rgba(255,255,255,0.07))" : "none" }}>
-        {tabs.map((t, idx) => (
-          <button key={t.key} onClick={() => setActiveTab(t.key)} aria-label={t.label} data-tip={`editor.tab.${t.key}`}
-            className={activeTab === t.key ? "btn-ghost active" : "btn-ghost"}
-            style={{ height: 34, border: "0.5px solid transparent", cursor: "pointer", display: "flex", flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 8, fontSize: 14 }}>
-            <EditorIcon name={t.icon} />
-            <span style={{ fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.label}</span>
-          </button>
-        ))}
-      </div>
-      {open && <div style={{ marginLeft: RAIL_WIDTH, width: `calc(100% - ${RAIL_WIDTH}px)`, overflowY: "auto", overflowX: "hidden" }}>{children}</div>}
+    <div className={`onyx-panel${open ? "" : " closed"}${activeTab === "storyboard" ? " wide" : ""}`}>
+      {open && <>
+        <div className="onyx-pills" role="tablist" aria-label={`${space.label} tools`}>
+          {tabs.map(t => (
+            <button key={t.key} role="tab" aria-selected={activeTab === t.key} aria-label={t.label} data-tip={`editor.tab.${t.key}`}
+              className={`onyx-pill${activeTab === t.key ? " active" : ""}`} onClick={() => setActiveTab(t.key)}>
+              <EditorIcon name={t.icon} />
+              <span>{t.label}</span>
+            </button>
+          ))}
+        </div>
+        <div className="onyx-panel-body">{children}</div>
+      </>}
     </div>
   );
 }
 
+// Full screen for the preview. The frame keeps its layout size and is scaled
+// up, so captions, text and drag positions stay exactly as they export.
+function useStageFullscreen(stageRef) {
+  const [full, setFull] = useState(false);
+  const lockedRef = useRef(null); // the frame's size on the editor stage
+  const toggleFull = () => {
+    if (full) {
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+      setFull(false);
+      return;
+    }
+    const el = stageRef.current?.querySelector("#onyx-preview-frame");
+    if (el) lockedRef.current = { width: el.offsetWidth, height: el.offsetHeight };
+    setFull(true);
+    stageRef.current?.requestFullscreen?.().catch(() => {});
+  };
+  useEffect(() => {
+    if (!full) return;
+    const stage = stageRef.current;
+    const frame = stage?.querySelector("#onyx-preview-frame");
+    // Hold the frame at its editor size while it is scaled up.
+    const before = frame && { width: frame.style.width, height: frame.style.height, flexShrink: frame.style.flexShrink, maxWidth: frame.style.maxWidth, maxHeight: frame.style.maxHeight };
+    if (frame && lockedRef.current) {
+      Object.assign(frame.style, { width: `${lockedRef.current.width}px`, height: `${lockedRef.current.height}px`, flexShrink: "0", maxWidth: "none", maxHeight: "none" });
+    }
+    const fit = () => {
+      if (!frame?.offsetWidth) return;
+      const scale = Math.min((stage.clientWidth - 40) / frame.offsetWidth, (stage.clientHeight - 100) / frame.offsetHeight);
+      frame.style.transform = `translateY(-30px) scale(${scale})`;
+    };
+    const onFsChange = () => { if (!document.fullscreenElement) setFull(false); };
+    const onKey = e => { if (e.key === "Escape") setFull(false); };
+    const ro = new ResizeObserver(fit);
+    ro.observe(stage);
+    if (frame) ro.observe(frame);
+    document.addEventListener("fullscreenchange", onFsChange);
+    window.addEventListener("keydown", onKey);
+    fit();
+    return () => {
+      ro.disconnect();
+      document.removeEventListener("fullscreenchange", onFsChange);
+      window.removeEventListener("keydown", onKey);
+      if (frame) Object.assign(frame.style, before, { transform: "" });
+    };
+  }, [full, stageRef]);
+  return { full, toggleFull };
+}
+
 // ── Preview canvas ────────────────────────────────────────────────────────────
-function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePlayheadRef, checkpointPlayhead, totalSec, onSeek, onPlayPause, ratio, captionsVisible, brand, tracks, onFxUpdate, onFxDragEnd, onBrollUpdate, onBrollDragEnd, selectedClipId, onSelectClip, uploadImgRef, uploadVideoRef, uploadImgRef2, uploadVideoRef2, uploadSlotARef, uploadSlotBRef, brollImgRef, brollVideoRef, brollWrapperRef, theme, safeZonePlatform, onSplit, onOpenVoiceOver, onOpenMusic, onOpenAI, paintActive, paintMode, paintBrushSize, paintColor, paintBrushType, paintOpacity, paintErasing, paintStrokes, setPaintStrokes, paintCanvasRef, paintMaskImgRef }) {
+function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePlayheadRef, checkpointPlayhead, totalSec, onSeek, onPlayPause, ratio, captionsVisible, brand, tracks, onFxUpdate, onFxDragEnd, onBrollUpdate, onBrollDragEnd, selectedClipId, onSelectClip, uploadImgRef, uploadVideoRef, uploadImgRef2, uploadVideoRef2, uploadSlotARef, uploadSlotBRef, brollImgRef, brollVideoRef, brollWrapperRef, theme, safeZonePlatform, onSplit, onOpenVoiceOver, onOpenMusic, onOpenAI, paintActive, paintMode, paintBrushSize, paintColor, paintBrushType, paintOpacity, paintErasing, paintStrokes, setPaintStrokes, paintCanvasRef, paintMaskImgRef, onRatioChange, onCaptionsToggle, onSafeZoneToggle, onSafeZonePlatformChange }) {
   // Live 60fps value during playback (see usePlayheadTicker) -- reads
   // livePlayheadRef, which EditorV2's master rAF clock updates every frame.
   // timelineState.playhead itself is now only updated at checkpoints
@@ -455,6 +537,8 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
   const playhead = usePlayheadTicker(livePlayheadRef, isPlaying, checkpointPlayhead);
   const activeIdx = scenes.findIndex(s => s.id === activeScene);
   const scene = scenes[activeIdx >= 0 ? activeIdx : 0] || null;
+  const stageRef = useRef(null);
+  const { full, toggleFull } = useStageFullscreen(stageRef);
 
   // Caption scene — derived from playhead position, not activeScene (which lags during playback)
   const captionScene = React.useMemo(() => {
@@ -492,7 +576,7 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
   // 2026-08-30: switching 16:9 -> 9:16 no longer flashes oversized captions).
   const [frameWidth, setFrameWidth] = useState(300);
   useLayoutEffect(() => {
-    const w = frameRef.current?.getBoundingClientRect().width;
+    const w = frameRef.current?.offsetWidth;
     if (w) setFrameWidth(w);
   }, [ratio]);
   const fxDragRef    = useRef(null); // { type:"move"|"resize", clipId, startX, startY, startXPct, startYPct, startSizePct }
@@ -581,7 +665,7 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
 
   function fxSizePct(clip) {
     if (clip.sizePct != null) return clip.sizePct;
-    const canvasW = frameRef.current?.getBoundingClientRect().width || 300;
+    const canvasW = frameRef.current?.offsetWidth || 300;
     const px = clip.elementType === "emoji" ? (clip.size || 48) : (clip.size || 80);
     return Math.max(3, (px / canvasW) * 100);
   }
@@ -725,23 +809,9 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
   }, [paintActive, paintStrokes]);
 
   return (
-    <div style={{
-      flex: 1, minWidth: 0, display: "flex", flexDirection: "column",
-      background: theme === "opal" ? "linear-gradient(180deg,#e8f4fb,#f5faff,#eaf1f8)" : "#010306",
-      overflow: "hidden", position: "relative",
-    }}>
-      {/* Ambient glow */}
-      <div style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 0,
-        background: theme === "opal"
-          ? "radial-gradient(ellipse 55% 55% at 50% 42%, rgba(77,208,255,0.08), transparent 70%)"
-          : "radial-gradient(ellipse 55% 55% at 50% 42%, rgba(77,208,255,0.05), transparent 70%)" }}/>
-
+    <div ref={stageRef} className={`onyx-stage${full ? " onyx-stage-full" : ""}`}>
       {/* Frame area — takes all space above dock */}
-      <div style={{
-        flex: 1, minHeight: 0, display: "flex",
-        alignItems: "center", justifyContent: "center",
-        padding: "12px 24px 8px", position: "relative", zIndex: 1,
-      }}>
+      <div className="onyx-frame-area">
         {/* Preview frame — constrained by both axes */}
         <div
           id="onyx-preview-frame"
@@ -1232,8 +1302,8 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
               const xPct     = clip.xPct      ?? gx;
               const yPct     = clip.yPct      ?? gy;
               const sizePct  = fxSizePct(clip);
-              const canvasW  = frameRef.current?.getBoundingClientRect().width  || 300;
-              const canvasH  = frameRef.current?.getBoundingClientRect().height || 500;
+              const canvasW  = frameRef.current?.offsetWidth  || 300;
+              const canvasH  = frameRef.current?.offsetHeight || 500;
               const pxSize   = (sizePct / 100) * canvasW;
               const isSelected = clip.id === selectedClipId;
 
@@ -1349,17 +1419,25 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
       </div>
 
       {/* Transport dock — normal flow, never overlaps video */}
-      <div style={{
-        flexShrink: 0, display: "flex", justifyContent: "center",
-        padding: "6px 0 10px", position: "relative", zIndex: 1,
-      }}>
-        {(() => {
-          const isOpal = theme === "opal";
-          const dockBg = isOpal ? "rgba(240,248,255,0.92)" : "var(--onyx-surface,rgba(20,26,38,0.85))";
-          const dockBorder = isOpal ? "0.5px solid rgba(0,0,0,0.12)" : "0.5px solid var(--onyx-hairline-strong,rgba(255,255,255,0.14))";
-          const timeColor = isOpal ? "rgba(0,0,0,0.6)" : "rgba(241,245,251,0.6)";
-          const dividerColor = isOpal ? "rgba(0,0,0,0.15)" : "rgba(255,255,255,0.1)";
-          const hoverBg = isOpal ? "rgba(0,0,0,0.06)" : "rgba(255,255,255,0.06)";
+      <div className="onyx-float onyx-float-left">
+        {["9:16", "1:1", "16:9"].map(r => (
+          <button key={r} className={`onyx-orb${ratio === r ? " active" : ""}`} onClick={() => onRatioChange?.(r)} aria-label={`Frame shape ${r}`}>{r}</button>
+        ))}
+        <select className="onyx-orb-select" aria-label="More frame shapes" value={["9:16", "1:1", "16:9"].includes(ratio) ? "" : ratio} onChange={e => e.target.value && onRatioChange?.(e.target.value)}>
+          <option value="" disabled>More</option>
+          {Object.keys(RATIOS).filter(r => !["9:16", "1:1", "16:9"].includes(r)).map(r => <option key={r} value={r}>{r}</option>)}
+        </select>
+        <div className="onyx-float-rule"/>
+        <button className={`onyx-orb${captionsVisible ? " on" : ""}`} onClick={onCaptionsToggle} aria-pressed={captionsVisible}><Glyph name="caption" size={17}/>CC</button>
+        <button className={`onyx-orb${safeZonePlatform ? " on" : ""}`} onClick={onSafeZoneToggle} aria-pressed={!!safeZonePlatform}><Glyph name="shield" size={17}/>Safe zone</button>
+        {safeZonePlatform && (
+          <select className="onyx-orb-select" aria-label="Safe zone platform" value={safeZonePlatform} onChange={e => onSafeZonePlatformChange?.(e.target.value)}>
+            {SAFE_ZONE_PLATFORMS.map(p => <option key={p} value={p}>{PLATFORM_SAFE_ZONES[p].label}</option>)}
+          </select>
+        )}
+        <button className="onyx-orb" onClick={toggleFull} aria-label={full ? "Exit full screen" : "Full screen preview"}><Glyph name={full ? "shrink" : "expand"} size={17}/>{full ? "Close" : "Full"}</button>
+      </div>
+      {(() => {
           // These 4 buttons were pure decoration until 2026-08-17 (found
           // during the tool tutorial campaign: no onClick at all, silent
           // no-op) -- now wired to real actions. Split mirrors the
@@ -1368,32 +1446,29 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
           // no longer a second control that looks the same but does
           // nothing.
           const toolBtns = [
-            { icon: "scissors", label: "Split", color: isOpal ? "rgba(0,0,0,0.55)" : "rgba(241,245,251,0.55)", onClick: onSplit, disabled: !selectedClipId },
-            { icon: "mic",      label: "VO",    color: isOpal ? "rgba(0,0,0,0.55)" : "rgba(241,245,251,0.55)", onClick: onOpenVoiceOver },
-            { icon: "music",    label: "Music", color: "#b48dff", onClick: onOpenMusic },
-            { icon: "sparkle",  label: "AI",    color: "#ffb547", onClick: onOpenAI },
+            { icon: "scissors", label: "Split", tone: "", onClick: onSplit, disabled: !selectedClipId },
+            { icon: "mic",      label: "Voice", tone: "cyan", onClick: onOpenVoiceOver },
+            { icon: "music",    label: "Music", tone: "violet", onClick: onOpenMusic },
+            { icon: "sparkle",  label: "AI",    tone: "amber", onClick: onOpenAI },
           ];
           return (
-            <div style={{ background: dockBg, backdropFilter: "blur(28px) saturate(140%)", WebkitBackdropFilter: "blur(28px) saturate(140%)", border: dockBorder, boxShadow: isOpal ? "0 4px 20px rgba(0,0,0,0.15)" : "0 8px 32px rgba(0,0,0,0.5)", borderRadius: 14, padding: "4px 6px", display: "flex", alignItems: "center", gap: 2 }}>
-              <button onClick={() => { document.activeElement?.blur(); onPlayPause(); }} style={{ width: 34, height: 34, borderRadius: 9, border: "none", cursor: "pointer", background: isPlaying ? "rgba(77,208,255,0.12)" : "transparent", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <Glyph name={isPlaying ? "pause" : "play"} size={16} color="#4dd0ff"/>
-              </button>
-              <span style={{ fontSize: 11, fontFamily: "monospace", color: timeColor, padding: "0 8px", minWidth: 88, textAlign: "center" }}>
-                {fmtTime(playhead)} / {fmtTime(totalSec)}
-              </span>
-              <div style={{ width: 0.5, height: 20, background: dividerColor }}/>
-              {toolBtns.map(t => (
-                <button key={t.label} onClick={() => { document.activeElement?.blur(); t.onClick?.(); }} disabled={t.disabled}
-                  style={{ height: 34, padding: "0 9px", borderRadius: 9, border: "none", cursor: t.disabled ? "not-allowed" : "pointer", background: "transparent", color: t.color, opacity: t.disabled ? 0.4 : 1, display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, fontFamily: "inherit" }}
-                  onMouseEnter={e => { if (!t.disabled) e.currentTarget.style.background = hoverBg; }}
-                  onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
-                  <Glyph name={t.icon} size={13} color={t.color}/>{t.label}
+            <>
+              <div className="onyx-float onyx-float-right">
+                {toolBtns.map(t => (
+                  <button key={t.label} className={`onyx-orb ${t.tone}`} disabled={t.disabled} onClick={() => { document.activeElement?.blur(); t.onClick?.(); }}>
+                    <Glyph name={t.icon} size={17}/>{t.label}
+                  </button>
+                ))}
+              </div>
+              <div className="onyx-float onyx-play">
+                <button className="onyx-play-btn" aria-label={isPlaying ? "Pause" : "Play"} onClick={() => { document.activeElement?.blur(); onPlayPause(); }}>
+                  <Glyph name={isPlaying ? "pause" : "play"} size={16} color="#10142a"/>
                 </button>
-              ))}
-            </div>
+                <span className="onyx-time">{fmtTime(playhead)} <em>/ {fmtTime(totalSec)}</em></span>
+              </div>
+            </>
           );
-        })()}
-      </div>
+      })()}
     </div>
   );
 }
@@ -4858,7 +4933,7 @@ export default function EditorV2() {
   }
 
   return (
-    <div id="editor-v2" data-theme={theme} style={{ width: "100vw", height: "100vh", display: "flex", flexDirection: "column", background: "var(--onyx-bg-2,#0b0f17)", color: "var(--onyx-text,#f1f5fb)", fontFamily: "var(--onyx-font,-apple-system,system-ui,sans-serif)", overflow: "hidden", overscrollBehaviorX: "none" }}>
+    <div id="editor-v2" className="onyx-studio" data-theme={theme} style={{ width: "100vw", height: "100vh", display: "flex", flexDirection: "column", color: "var(--onyx-text,#f1f5fb)", fontFamily: "var(--onyx-font,-apple-system,system-ui,sans-serif)", overflow: "hidden", overscrollBehaviorX: "none" }}>
       {/* BG streaks */}
       <div className="onyx-bg-streaks" style={{ position: "fixed", inset: 0, pointerEvents: "none", zIndex: 0 }}/>
 
@@ -4899,8 +4974,10 @@ export default function EditorV2() {
         </div>
       )}
 
-      <div style={{ position: "relative", zIndex: 1, display: "flex", flexDirection: "column", height: "100%" }}>
+      <div className="onyx-shell">
         <Toolbar
+          activeTab={activeMenu}
+          onTab={key => { setActiveMenu(key); setSidebarOpen(true); }}
           brandId={selectedBrandId}
           title={title} onTitleChange={setTitle}
           description={reelDescription} onDescriptionChange={setReelDescription}
@@ -5177,7 +5254,7 @@ export default function EditorV2() {
             }}
         />
 
-        <div style={{ flex: 1, display: "flex", minHeight: 0, overflow: "hidden" }}>
+        <div className="onyx-middle">
           {/* Sidebar */}
           <Sidebar open={sidebarOpen} activeTab={activeMenu} setActiveTab={setActiveMenu}>
             {activeMenu==="storyboard" && <Safe name="StoryboardPanel"><StoryboardPanel brandId={selectedBrandId} scenes={scenes} activeScene={activeScene} setActiveScene={setActiveScene} updateScenes={handleSetScenes} onSaveScene={() => { saveNow(); saveSceneToAiStudio(activeScene); }} onDeleteScene={deleteScene} onGenerateScene={regenerateScene} generatingScenes={generatingScenes} onAddScene={addScene} regenModel={regenModel} onRegenModelChange={setRegenModel} supportsRefs={supportsRefs} supportsEndFrame={supportsEndFrame} supportsStartImage={supportsStartImage} durationSpec={durationSpec} supports1080pUpgrade={supports1080pUpgrade} resolutionOptions={resolutionOptions} aspectRatio={ratio} onUpscaleScene={upscaleScene} upscalingScenes={upscalingScenes} onLipSyncScene={lipSyncScene} lipSyncingScenes={lipSyncingScenes} upscaleCapabilities={upscaleCapabilities} onReorder={moveScene} timelineState={timelineState} dispatch={dispatchWithHistory}/></Safe>}
@@ -5260,8 +5337,8 @@ export default function EditorV2() {
                     <button key={k} onClick={() => setBrandTab(k)} style={{
                       flex: 1, padding: "8px 2px", fontSize: 10, fontWeight: 700, cursor: "pointer",
                       border: "none", background: "transparent",
-                      color: brandTab === k ? "#7de0ff" : "#475569",
-                      borderBottom: brandTab === k ? "2px solid #4dd0ff" : "2px solid transparent",
+                      color: brandTab === k ? "var(--st-acc, #7de0ff)" : "var(--onyx-text-dim, #475569)",
+                      borderBottom: brandTab === k ? "2px solid var(--st-acc, #4dd0ff)" : "2px solid transparent",
                       fontFamily: "inherit",
                     }}>{l}</button>
                   ))}
@@ -5377,18 +5454,12 @@ export default function EditorV2() {
           </Sidebar>
 
           {/* Sidebar collapse tab */}
-          <div onClick={() => setSidebarOpen(p => !p)} style={{
-            width: 16, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
-            cursor: "pointer", background: "var(--panel-bg,rgba(6,9,15,0.5))",
-            borderRight: "0.5px solid var(--onyx-hairline-strong,rgba(255,255,255,0.14))",
-            color: "var(--onyx-text-faint,rgba(241,245,251,0.40))", fontSize: 10,
-            userSelect: "none",
-          }} title={sidebarOpen ? "Collapse sidebar ([)" : "Expand sidebar ([)"}>
+          <button className="onyx-collapse" onClick={() => setSidebarOpen(p => !p)} aria-label={sidebarOpen ? "Collapse panel" : "Expand panel"} title={sidebarOpen ? "Collapse sidebar ([)" : "Expand sidebar ([)"}>
             {sidebarOpen ? "‹" : "›"}
-          </div>
+          </button>
 
           {/* Preview */}
-          <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+          <div className="onyx-stage-wrap">
             <PreviewCanvas
               scenes={scenes} activeScene={activeScene} setActiveScene={setActiveScene}
               isPlaying={isPlaying} livePlayheadRef={livePlayheadRef} checkpointPlayhead={playhead} totalSec={totalSec||1}
@@ -5432,6 +5503,10 @@ export default function EditorV2() {
               paintMaskImgRef={paintMaskImgRef}
               theme={theme}
               safeZonePlatform={safeZoneEnabled ? safeZonePlatform : null}
+              onRatioChange={setRatio}
+              onCaptionsToggle={() => setCaptionsVisible(p => !p)}
+              onSafeZoneToggle={() => setSafeZoneEnabled(p => !p)}
+              onSafeZonePlatformChange={setSafeZonePlatform}
               onSplit={() => {
                 if (!timelineState.selected) return;
                 const atTime = isPlaying ? livePlayheadRef.current : playhead;
@@ -5456,7 +5531,7 @@ export default function EditorV2() {
         </div>
 
         {/* Sequencer */}
-        <div data-theme={theme} style={{ touchAction: "pan-y" }}>
+        <div className="onyx-timeline" style={{ touchAction: "pan-y" }}>
           <Safe name="SequencerPanel">
             <SequencerPanel
               timelineState={timelineState} dispatch={dispatchWithHistory}
@@ -5472,17 +5547,12 @@ export default function EditorV2() {
               loopEnabled={loopEnabled} onLoopEnabledChange={setLoopEnabled}
               loopIn={loopIn} loopOut={loopOut}
               onLoopChange={(a, b) => { setLoopIn(a); setLoopOut(b); }}
-              ratio={ratio} onRatioChange={setRatio}
+              ratio={ratio}
               onUndo={undoTimeline} onRedo={redoTimeline}
               onSnapToBeat={() => setBeatSheetOpen(true)}
               canSnapToBeat={!!timelineState.tracks.find(t => t.key === "music")?.clips?.[0]?.src && (timelineState.tracks.find(t => t.key === "video")?.clips?.length || 0) >= 2}
               onUpdateActiveScene={(changes) => updateScene(activeScene, changes)}
               captionsVisible={captionsVisible}
-              onCaptionsToggle={() => setCaptionsVisible(p => !p)}
-              safeZoneEnabled={safeZoneEnabled}
-              onSafeZoneToggle={() => setSafeZoneEnabled(p => !p)}
-              safeZonePlatform={safeZonePlatform}
-              onSafeZonePlatformChange={setSafeZonePlatform}
               onDeleteScene={deleteScene}
               onReplaceMusic={applyLibraryMusic}
               onReplaceSceneMedia={applyMediaToScene}
@@ -5537,7 +5607,7 @@ export default function EditorV2() {
           }}
         />
       )}
-      <ChatBot />
+      <ChatBot placement="editor" />
       <Toast toast={toast.toast} />
     </div>
   );

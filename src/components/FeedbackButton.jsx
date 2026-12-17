@@ -34,6 +34,11 @@ export default function FeedbackButton() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [sent, setSent] = useState(false);
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener("onyx-open-feedback", show);
+    return () => window.removeEventListener("onyx-open-feedback", show);
+  }, []);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data?.session ?? null));

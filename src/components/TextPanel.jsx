@@ -241,7 +241,7 @@ export default function TextPanel({ dispatch, playhead, selectedClip, brand }) {
 
         </div>
       ) : (
-        <div style={{ padding: "24px 16px", textAlign: "center", color: "var(--onyx-text-mute)", fontSize: 12 }}>
+        <div style={{ padding: "24px 16px", textAlign: "center", color: "var(--onyx-text-dim)", fontSize: 12 }}>
           Click <strong style={{ color: "#a78bfa" }}>+ Add Text</strong> to place a text overlay on the FX track at the current playhead.<br /><br />
           Click a text clip on the preview to edit it here.
         </div>

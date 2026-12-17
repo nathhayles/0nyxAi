@@ -65,7 +65,8 @@ export default function Studio() {
   const { ambassador } = useAmbassador();
   // Ambassadors don't get AI music generation (server-enforced); don't offer it.
   const features = ambassadorFeatures(ambassador);
-  const tools = TOOLS.filter((t) => t.id !== "text-to-music" || features.musicGeneration);
+  // 360° to Reel is only part built, so it is not offered in the Studio yet.
+  const tools = TOOLS.filter((t) => t.id !== "reframe360" && (t.id !== "text-to-music" || features.musicGeneration));
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
