@@ -435,6 +435,7 @@ export default function Music() {
   const [reels, setReels] = useState([]);
   const [pendingApplyTrack, setPendingApplyTrack] = useState(null);
   const [reelSearch, setReelSearch] = useState('');
+  const [reelsLoading, setReelsLoading] = useState(false);
   const [appliedReelId, setAppliedReelId] = useState(null);
 
   useEffect(() => {
@@ -687,11 +688,13 @@ export default function Music() {
   // ===========================
 
   const loadReels = async () => {
+    setReelsLoading(true);
     try {
       const res = await fetch("/api/reels", { headers: await getAuthHeaders() });
       const data = await res.json().catch(() => []);
       setReels(Array.isArray(data) ? data : []);
     } catch (_) { setReels([]); }
+    finally { setReelsLoading(false); }
   };
 
   function applyTrack(track) {
@@ -1563,7 +1566,10 @@ export default function Music() {
                 style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: 10, marginBottom: 12, border: "1px dashed rgba(77,208,255,0.4)", borderRadius: 10, background: "rgba(77,208,255,0.08)", color: "#7de0ff", cursor: (creatingProject || appliedReelId) ? "default" : "pointer", fontSize: 13, fontWeight: 600 }}>
                 <span style={{ fontSize: 16 }}>＋</span> {creatingProject ? "Creating project…" : "Create New Project"}
               </button>
-              {reels.length === 0 && (
+              {reelsLoading && reels.length === 0 && (
+                <div style={{ textAlign: "center", padding: "32px 0", color: "var(--onyx-text-faint)", fontSize: 13 }}>Loading your reels…</div>
+              )}
+              {!reelsLoading && reels.length === 0 && (
                 <div style={{ textAlign: "center", padding: "32px 0", color: "var(--onyx-text-faint)", fontSize: 13 }}>No existing reels. Create a new project above, or create a reel in the Editor first.</div>
               )}
               <div style={{ display: "grid", gap: 8 }}>
