@@ -117,7 +117,7 @@ export default function Signup() {
           />
         )}
 
-        <label style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 14, fontSize: 13, lineHeight: 1.4, color: "rgba(255,255,255,0.75)", cursor: "pointer" }}>
+        <label style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 14, fontSize: 13, lineHeight: 1.4, color: "var(--a-mute)", cursor: "pointer" }}>
           <input
             type="checkbox"
             checked={marketingOptIn}
@@ -135,9 +135,9 @@ export default function Signup() {
           {loading ? "Creating account…" : "Create Account"}
         </button>
 
-        <p style={{ textAlign: "center", color: "rgba(255,255,255,0.6)", fontSize: 13, marginTop: 16 }}>
+        <p className="auth-switch" style={{ textAlign: "center", marginTop: 16 }}>
           Already have an account?{" "}
-          <a href="/login" style={{ color: "var(--onyx-cyan, #4dd0ff)", textDecoration: "none" }}>Sign in</a>
+          <a href="/login">Sign in</a>
         </p>
       </div>
     </AuthShell>

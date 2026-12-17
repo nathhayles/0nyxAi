@@ -34,3 +34,10 @@
 .pcc__item b { display: block; margin-bottom: 4px; font-size: 14px; }
 .pcc__item span { font-size: 13px; line-height: 1.45; color: var(--pcc-muted); }
 @media (max-width: 640px) { .pcc__grid { grid-template-columns: 1fr; } .pcc { padding: 28px 20px; } }
+
+/* Light theme: white card and darker colours so nothing is pale on white. */
+html[data-theme="opal"] .pcc {
+  --pcc-card: #ffffff; --pcc-text: #141827; --pcc-muted: #424a68;
+  --pcc-opal: linear-gradient(120deg, #075a7d 0%, #553a9e 45%, #a82a68 75%, #11663c 100%);
+}
+html[data-theme="opal"] .pcc__eyebrow { color: #ffffff; }

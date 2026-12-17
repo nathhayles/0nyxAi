@@ -28,7 +28,6 @@ export function OnyxMark({ size = 22 }) {
 export default function AuthShell({ children }) {
   return (
     <div className="auth-shell">
-      <div className="auth-shell-grid" />
       <div className="auth-shell-nav">
         <a href="/" className="auth-shell-logo">
           <OnyxMark size={18} />
