@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../supabaseClient.js";
 import { getAuthHeaders } from "../utils/auth.js";
+import { applyMusicToReel } from "../utils/applyMusicToReel.js";
 import HelpTooltip from "../components/HelpTooltip.jsx";
 import { storeSafeMessage } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
@@ -102,20 +103,6 @@ function formatDuration(secs) {
   const m = Math.floor(n / 60);
   const s = n % 60;
   return m > 0 ? `${m}:${String(s).padStart(2, "0")}` : `${s}s`;
-}
-
-function applyTrackToEditor(track, reelKey = "onyx_editor_autosave_v2") {
-  try {
-    const raw = localStorage.getItem(reelKey);
-    const existing = raw ? JSON.parse(raw) : {};
-    localStorage.setItem(reelKey, JSON.stringify({
-      ...existing,
-      globalMusicUrl: track.url,
-      globalMusicName: track.name || track.title || "",
-      musicVolume: existing.musicVolume ?? 60,
-      savedAt: new Date().toISOString(),
-    }));
-  } catch {}
 }
 
 const STEM_META = {
@@ -793,8 +780,12 @@ export default function Music() {
       }
       return;
     }
-    const reelKey = `onyx_editor_autosave_${reel.id}`;
-    applyTrackToEditor(pendingApplyTrack, reelKey);
+    try {
+      await applyMusicToReel(reel.id, pendingApplyTrack, await getAuthHeaders());
+    } catch (e) {
+      alert(`Couldn't add the music: ${e.message}`);
+      return;
+    }
     setAppliedId(pendingApplyTrack.id || pendingApplyTrack.url);
     setAppliedReelId(reel.id);
     setApplyMsg(`"${pendingApplyTrack.name || pendingApplyTrack.title || "Track"}" applied to "${reel.title || "Reel"}" — open the Editor to use it.`);

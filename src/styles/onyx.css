@@ -22,6 +22,8 @@
 
   /* Surfaces — cool navy, layered */
   --onyx-bg:        #06080d;
+  --banner-accent:  #fbbf24;
+  --banner-ok:      #4ade80;
   --onyx-bg-2:      #0b0f17;
   --onyx-surface:   rgba(20, 26, 38, 0.72);
   --onyx-surface-2: rgba(28, 36, 52, 0.85);
@@ -88,6 +90,8 @@
 
   /* Milky pearl surfaces — soft, never flat grey */
   --onyx-bg:        #f7f7fb;
+  --banner-accent:  #855500;
+  --banner-ok:      #11663c;
   --onyx-bg-2:      #f1f2f8;
   --onyx-surface:   rgba(255, 255, 255, 0.82);
   --onyx-surface-2: rgba(255, 255, 255, 0.92);
