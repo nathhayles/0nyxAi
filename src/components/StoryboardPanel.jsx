@@ -1265,7 +1265,7 @@ export default function StoryboardPanel({
                     borderRadius: 8,
                     background: "var(--onyx-inset)",
                     border: `1px solid ${(sc.endImageUrl || "").trim() ? "rgba(0,210,255,0.4)" : "rgba(255,255,255,0.08)"}`,
-                    opacity: supportsEndFrame ? 1 : 0.4,
+                    opacity: supportsEndFrame ? 1 : 0.65,
                   }}
                   onClick={(e) => e.stopPropagation()}
                   title={supportsEndFrame ? undefined : `${regenOptions.find(o => o.id === regenModel)?.label || regenModel} doesn't support an end frame`}
