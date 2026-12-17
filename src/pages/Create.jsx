@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
+import { LANDING_IDEA_KEY } from "../data/landingIdea";
 import { Navigate, Link, useNavigate } from "react-router-dom";
 import HelpTooltip from "../components/HelpTooltip.jsx";
 import { generateStoryboardFromScript } from "../lib/createStoryboard";
@@ -162,7 +163,9 @@ export default function CreatePage() {
   const { balance: credits, refreshCredits } = useCredits();
 
   // Form state
-  const [script, setScript] = useState("");
+  // Pre-filled with whatever was typed on the landing page, once.
+  const [script, setScript] = useState(() => sessionStorage.getItem(LANDING_IDEA_KEY) || "");
+  useEffect(() => { sessionStorage.removeItem(LANDING_IDEA_KEY); }, []);
   // "write": the AI writes the narration for `writtenScenes` scenes.
   // "verbatim": the narration is the script's own words. Selected from the
   // script (writingModeFor) unless the user clicks the other one.
