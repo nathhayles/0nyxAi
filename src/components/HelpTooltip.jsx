@@ -106,7 +106,7 @@ const CONTENT = {
   music: {
     title: "Music Studio Guide",
     sections: [
-      { heading: "Stock music", body: "Free Pixabay tracks. Search by mood or genre, preview, then click Apply to add to your reel's MUSIC track." },
+      { heading: "Stock music", body: "Free stock tracks. Search by mood or genre, preview, then click Apply to add to your reel's MUSIC track." },
       { heading: "AI-generated music", body: "Powered by Google Lyria. Generate a track matched to your reel's mood. The price is shown on the Generate button." },
       { heading: "Volume", body: "Use the Music Volume slider in the Audio panel to balance music against voiceover. 20–40% is usually right when voiceover is present." },
     ],

@@ -154,23 +154,23 @@ function MobileBanner() {
   if (!isMobile || dismissed) return null;
 
   return (
-    <div style={{ background: "linear-gradient(135deg, #1a0a2e, #0f2040)", borderBottom: "2px solid rgba(251,191,36,0.4)", padding: "14px 20px", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, fontSize: 13, color: "#e2e8f0", textAlign: "center", position: "relative" }}>
-      <button onClick={dismiss} style={{ position: "absolute", top: 4, right: 4, width: 40, height: 40, background: "none", border: "none", color: "#94a3b8", fontSize: 18, cursor: "pointer", lineHeight: 1 }}>×</button>
+    <div style={{ background: "var(--onyx-bg-2)", borderBottom: "2px solid var(--banner-accent)", padding: "14px 20px", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, fontSize: 13, color: "var(--onyx-text)", textAlign: "center", position: "relative" }}>
+      <button onClick={dismiss} style={{ position: "absolute", top: 4, right: 4, width: 40, height: 40, background: "none", border: "none", color: "var(--onyx-text-dim)", fontSize: 18, cursor: "pointer", lineHeight: 1 }}>×</button>
       <span style={{ fontSize: 20 }}>💻</span>
       <p style={{ margin: 0, lineHeight: 1.5 }}>
-        <strong style={{ color: "#fbbf24" }}>Best on desktop.</strong> This app is optimised for larger screens — some features may be limited on mobile. You can still sign up and access your account here.
+        <strong style={{ color: "var(--banner-accent)" }}>Best on desktop.</strong> This app is optimised for larger screens — some features may be limited on mobile. You can still sign up and access your account here.
       </p>
       {!showEmailForm && !submitted && (
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "center" }}>
           <button
             onClick={() => setShowEmailForm(true)}
-            style={{ padding: "10px 16px", minHeight: 40, borderRadius: 6, border: "1px solid #fbbf24", background: "rgba(251,191,36,0.15)", color: "#fbbf24", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+            style={{ padding: "10px 16px", minHeight: 40, borderRadius: 6, border: "1px solid var(--banner-accent)", background: "transparent", color: "var(--banner-accent)", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
           >
             Notify me when mobile launches
           </button>
           <button
             onClick={dismiss}
-            style={{ padding: "10px 16px", minHeight: 40, borderRadius: 6, border: "1px solid rgba(148,163,184,0.4)", background: "transparent", color: "#94a3b8", fontSize: 12, cursor: "pointer" }}
+            style={{ padding: "10px 16px", minHeight: 40, borderRadius: 6, border: "1px solid var(--onyx-hairline-strong)", background: "transparent", color: "var(--onyx-text-dim)", fontSize: 12, cursor: "pointer" }}
           >
             Continue anyway
           </button>
@@ -184,17 +184,17 @@ function MobileBanner() {
             onChange={e => setEmail(e.target.value)}
             placeholder="your@email.com"
             required
-            style={{ padding: "7px 12px", borderRadius: 6, border: "1px solid rgba(251,191,36,0.4)", background: "rgba(255,255,255,0.07)", color: "#e2e8f0", fontSize: 13, minWidth: 200 }}
+            style={{ padding: "7px 12px", borderRadius: 6, border: "1px solid var(--banner-accent)", background: "var(--onyx-bg)", color: "var(--onyx-text)", fontSize: 13, minWidth: 200 }}
           />
-          <button type="submit" style={{ padding: "7px 14px", borderRadius: 6, border: "none", background: "#fbbf24", color: "#0f172a", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+          <button type="submit" style={{ padding: "7px 14px", borderRadius: 6, border: "none", background: "var(--banner-accent)", color: "var(--onyx-bg)", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
             Notify me
           </button>
-          <button type="button" onClick={dismiss} style={{ padding: "7px 12px", borderRadius: 6, border: "1px solid rgba(148,163,184,0.3)", background: "transparent", color: "#94a3b8", fontSize: 12, cursor: "pointer" }}>
+          <button type="button" onClick={dismiss} style={{ padding: "7px 12px", borderRadius: 6, border: "1px solid var(--onyx-hairline-strong)", background: "transparent", color: "var(--onyx-text-dim)", fontSize: 12, cursor: "pointer" }}>
             Skip
           </button>
         </form>
       )}
-      {submitted && <p style={{ margin: 0, color: "#4ade80", fontWeight: 600 }}>You're on the list! We'll let you know when mobile launches.</p>}
+      {submitted && <p style={{ margin: 0, color: "var(--banner-ok)", fontWeight: 600 }}>You're on the list! We'll let you know when mobile launches.</p>}
     </div>
   );
 }
