@@ -117,8 +117,8 @@ export default function Login({ goHome }) {
           </button>
 
         </form>
-        <p style={{ marginTop: 20, fontSize: 13, color: "rgba(255,255,255,0.6)" }}>
-          Don't have an account? <a href="/signup" style={{ color: "var(--onyx-cyan, #4dd0ff)" }}>Create one</a>
+        <p className="auth-switch">
+          Don't have an account? <a href="/signup">Create one</a>
         </p>
 
         <button
@@ -133,7 +133,7 @@ export default function Login({ goHome }) {
         </div>
 
         <button
-          onClick={()=>goHome && goHome()}
+          onClick={()=>goHome ? goHome() : navigate("/")}
           className="auth-btn ghost"
         >
           Back

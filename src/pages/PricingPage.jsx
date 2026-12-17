@@ -131,10 +131,10 @@ const CHECKLIST_ITEMS = [
 
 const Checklist = ({ style }) => (
   <div style={{ display:"flex", flexDirection:"column", gap:12, padding:"20px 24px", borderRadius:14,
-    background:"rgba(255,255,255,.04)", border:"1px solid rgba(255,255,255,.08)", ...style }}>
+    background:"var(--onyx-surface)", border:"1px solid var(--onyx-hairline-strong)", ...style }}>
     {CHECKLIST_ITEMS.map(item => (
       <div key={item} style={{ display:"flex", alignItems:"center", gap:12, fontSize:14, lineHeight:1.4, color:"var(--onyx-text)" }}>
-        <span style={{ color:"#7fe7ff", fontWeight:800, fontSize:15, flexShrink:0 }}>✓</span> {item}
+        <span style={{ color:"var(--onyx-cyan)", fontWeight:800, fontSize:15, flexShrink:0 }}>✓</span> {item}
       </div>
     ))}
   </div>
@@ -163,11 +163,6 @@ export default function PricingPage() {
   return (
     <div style={{ minHeight:"100vh", color:"var(--onyx-text)",
       fontFamily:"-apple-system, BlinkMacSystemFont, system-ui, sans-serif",
-      background:
-        "radial-gradient(ellipse 55% 45% at 18% 0%, rgba(77,208,255,0.16), transparent 60%)," +
-        "radial-gradient(ellipse 50% 40% at 85% 5%, rgba(255,181,71,0.12), transparent 60%)," +
-        "radial-gradient(ellipse 60% 45% at 75% 90%, rgba(180,141,255,0.14), transparent 60%)," +
-        "var(--bg-page, #06080d)",
     }}>
       <SEO {...staticPages.find(p => p.path === "/pricing")} />
       <div style={{ maxWidth:1120, margin:"0 auto", padding:"64px 24px 64px" }}>
@@ -177,8 +172,8 @@ export default function PricingPage() {
         {/* Hero — one free tier, no card required */}
         <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4, ease: EASE_OUT }}
           style={{ marginBottom:40 }}>
-          <h1 style={{ margin:"0 0 10px", textAlign:"center", fontSize:"clamp(2rem, 5vw, 2.75rem)", fontWeight:800,
-            letterSpacing:"-.02em", lineHeight:1.1, color:"var(--onyx-text)" }}>
+          <h1 style={{ margin:"0 0 10px", textAlign:"center", fontSize:"clamp(2.4rem, 6vw, 3.6rem)", fontWeight:400,
+            fontFamily:"'Onyx Display', Anton, Impact, 'Arial Narrow', sans-serif", textTransform:"uppercase", lineHeight:1.1, color:"var(--onyx-text)" }}>
             Onyx is free
           </h1>
           <p style={{ fontSize:16, lineHeight:1.5, color:"var(--onyx-text-dim)", margin:"0 0 24px", textAlign:"center" }}>
