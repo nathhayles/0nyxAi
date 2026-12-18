@@ -222,7 +222,6 @@ export const SECTIONS = [
       { q: "How do I earn free credits?", a: "Credits are bought as packs on the Pricing page. Referral rewards are being updated, so no free credits are awarded for referrals at the moment. You can still get your referral link at /earn." },
       { q: "What's included in the free plan vs. paid add-ons?", a: "There's one free plan: the full editor, standard voiceover and 1 brand, no card required. Credits (bought separately, never expire) pay for AI features and clean, watermark-free downloads. Two optional $15/month add-ons: Unlimited Brands, and Auto-posting (publish to YouTube and LinkedIn). See /pricing for credit packs." },
       { q: "How do I reset my password?", a: "Click 'Forgot password' on the login page. A reset link will be sent to your email from noreply@onyx-reelz.com." },
-      { q: "Is yearly billing available?", a: "Not at the moment — the yearly billing toggle has been removed for now. Only monthly pricing is currently available on the Pricing page." },
     ]
   },
   {
@@ -244,7 +243,7 @@ export const SECTIONS = [
       { q: "Export failed with an error", a: "Check that all scenes have valid media (not broken URLs). Try removing and re-adding problematic scenes. If using AI-generated clips, ensure they completed successfully in AI Studio." },
       { q: "My captions aren't appearing on export", a: "Ensure captions are enabled (CC button active), the scene has narration text, and 'Show captions on canvas' is checked in the scene panel." },
       { q: "The editor is running slowly", a: "Close other browser tabs. The editor is desktop-only and works best in Chrome. Reduce the number of FX clips if performance is an issue." },
-      { q: "I can't connect my social account", a: "Make sure you're using a Business/Creator account for Instagram. Personal accounts don't support API publishing. Try disconnecting and reconnecting under Account settings." },
+      { q: "I can't connect my social account", a: "Publishing is available for YouTube and LinkedIn. Try disconnecting and reconnecting under Account settings, and make sure you sign in to the right channel or page. TikTok and Instagram publishing are coming soon." },
     ]
   },
 ];
