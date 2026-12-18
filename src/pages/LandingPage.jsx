@@ -67,9 +67,9 @@ const benefits = [
   { title: "Look professional, instantly", desc: "AI-generated visuals, avatars, and voiceover give every reel a polished, on-brand finish — no filming required." },
   { title: "Save hours every week", desc: "What used to take a videographer or editor days now takes you minutes, inside one editor." },
   { title: "Stay consistent", desc: "Unlimited projects and saved brand presets mean every reel looks like it belongs to you." },
-  { title: "Scale your content", desc: "Generate as many reels as your plan allows — perfect for agencies, creators, and growing brands managing multiple accounts." },
+  { title: "Scale your content", desc: "Make as many reels as you like — perfect for agencies, creators, and growing brands managing multiple accounts." },
   { title: "No camera, no crew", desc: "AI avatars and voiceovers mean you never have to appear on screen if you don't want to." },
-  { title: "Affordable for every stage", desc: "From solo creators to full agencies, plans start at $7/month with credit-based AI features that scale with you." },
+  { title: "Affordable for every stage", desc: "Free to use, with no card needed. You only pay for the AI you use, with credit packs from $5 that never expire." },
 ];
 
 const steps = [
