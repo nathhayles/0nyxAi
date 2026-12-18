@@ -182,6 +182,7 @@ const MODEL_LABELS = {
   'seedance-2.5': 'Seedance 2.5',
   'happy-wan': 'HappyWan',
   'magi-2': 'MAGI-2',
+  'muse-video-2': 'Muse Video 2',
   'vidu-q3-pro': 'Vidu Q3 Pro',
   'vidu-q3-turbo': 'Vidu Q3 Turbo',
 };
