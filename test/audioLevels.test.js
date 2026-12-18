@@ -92,7 +92,8 @@ describe("wiring", () => {
   });
   test("the preview's audio loop passes the clip and its local time to previewGain, and SFX has its own volume ref", async () => {
     const src = await readFile(new URL("../src/pages/EditorV2.jsx", import.meta.url), "utf8");
-    assert.match(src, /previewGain\(\{[^}]*localTime/);
+    assert.match(src, /gainArgs = \{[^}]*localTime/);
+    assert.match(src, /previewGain\(gainArgs\)/);
     assert.match(src, /sfxVolumeRef/);
     assert.doesNotMatch(src, /\{ key: "sfx",\s+volRef: musicVolumeRef \}/);
   });

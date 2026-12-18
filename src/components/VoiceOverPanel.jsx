@@ -4,6 +4,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useVoiceoverEngine, STANDARD_VOICES, GOOGLE_LANGUAGES, normalizeNarrationText, isSceneFullyCharacterVoiced, sceneCharacterVoiceNames } from "../hooks/useVoiceoverEngine.js";
 import { getAuthHeaders } from "../utils/auth.js";
+import { normalizeVoiceVolume } from "../utils/voiceVolume.js";
 import HelpTooltip from "./HelpTooltip.jsx";
 import { voiceIsInVideo } from "../utils/lipSyncState.js";
 import ReportOutputButton from "./ReportOutputButton.jsx";
@@ -150,10 +151,13 @@ export default function VoiceOverPanel({
 
   // Remembers the volume level to restore on unmute -- voiceoverVolume itself
   // becomes 0 while muted, so this is the only place the pre-mute level lives.
-  const lastVoiceoverVolumeRef = useRef(voiceoverVolume > 0 ? voiceoverVolume : 100);
+  // The slider, its label, the icon and the preview all read this one normalised value (utils/voiceVolume.js).
+  const voiceVol = normalizeVoiceVolume(voiceoverVolume);
+  const voiceMuted = voiceVol === 0;
+  const lastVoiceoverVolumeRef = useRef(voiceVol > 0 ? voiceVol : 100);
   useEffect(() => {
-    if (voiceoverVolume > 0) lastVoiceoverVolumeRef.current = voiceoverVolume;
-  }, [voiceoverVolume]);
+    if (voiceVol > 0) lastVoiceoverVolumeRef.current = voiceVol;
+  }, [voiceVol]);
 
   // Favorites
   const [favorites, setFavorites] = useState(new Set()); // Set of "provider:voice_id"
@@ -444,26 +448,26 @@ export default function VoiceOverPanel({
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <button
             type="button"
-            onClick={() => setVoiceoverVolume(voiceoverVolume > 0 ? 0 : lastVoiceoverVolumeRef.current)}
-            title={voiceoverVolume > 0 ? "Mute narration" : "Unmute narration"}
+            onClick={() => setVoiceoverVolume(voiceMuted ? lastVoiceoverVolumeRef.current : 0)}
+            title={voiceMuted ? "Unmute narration" : "Mute narration"}
             style={{
               width: 26, height: 26, flexShrink: 0, borderRadius: 6, cursor: "pointer",
               display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13,
-              background: voiceoverVolume > 0 ? "var(--onyx-surface)" : "var(--onyx-amber-soft)",
-              border: `1px solid ${voiceoverVolume > 0 ? "var(--onyx-hairline-strong)" : "var(--onyx-amber)"}`,
-              color: voiceoverVolume > 0 ? "var(--onyx-text-dim)" : "var(--onyx-amber)",
+              background: !voiceMuted ? "var(--onyx-surface)" : "var(--onyx-amber-soft)",
+              border: `1px solid ${!voiceMuted ? "var(--onyx-hairline-strong)" : "var(--onyx-amber)"}`,
+              color: !voiceMuted ? "var(--onyx-text-dim)" : "var(--onyx-amber)",
             }}
           >
-            {voiceoverVolume > 0 ? "🔊" : "🔇"}
+            {!voiceMuted ? "🔊" : "🔇"}
           </button>
           <input
             type="range" min="0" max="100" step="1"
-            value={voiceoverVolume ?? 100}
+            value={voiceVol}
             onChange={e => setVoiceoverVolume(Number(e.target.value))}
             style={{ flex: 1 }}
           />
           <span style={{ fontSize: 11, color: "var(--onyx-text-dim)", fontVariantNumeric: "tabular-nums", width: 34, textAlign: "right", flexShrink: 0 }}>
-            {voiceoverVolume ?? 100}%
+            {voiceVol}%
           </span>
         </div>
 
