@@ -151,7 +151,8 @@ function MobileBanner() {
     setTimeout(dismiss, 1800);
   };
 
-  if (!isMobile || dismissed) return null;
+  // Inside the store app the phone IS the product, so "best on desktop / notify me when mobile launches" makes no sense there.
+  if (!isMobile || dismissed || isNative()) return null;
 
   return (
     <div style={{ background: "var(--onyx-bg-2)", borderBottom: "2px solid var(--banner-accent)", padding: "14px 20px", display: "flex", flexDirection: "column", alignItems: "center", gap: 10, fontSize: 13, color: "var(--onyx-text)", textAlign: "center", position: "relative" }}>

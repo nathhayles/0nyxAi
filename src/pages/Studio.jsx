@@ -103,7 +103,7 @@ export default function Studio() {
         </div>
 
         {/* Tool grid */}
-        <div style={{ display:"grid", gridTemplateColumns:"repeat(3, 1fr)", gap:20 }}>
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap:20 }}>
           {tools.map(tool => (
             <div
               key={tool.id}

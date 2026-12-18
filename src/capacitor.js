@@ -10,6 +10,7 @@ import { StatusBar, Style } from "@capacitor/status-bar";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { Browser } from "@capacitor/browser";
 import { App as CapacitorApp } from "@capacitor/app";
+import { watchThemeChrome } from "./utils/themeChrome.js";
 
 export function isNative() {
   return Capacitor.isNativePlatform();
@@ -23,20 +24,25 @@ export function isNative() {
 const PRODUCTION_ORIGIN = "https://onyx-reelz.com";
 
 export async function initNativeShell() {
-  if (!Capacitor.isNativePlatform()) return;
+  // Meta theme-color follows the theme on the web too; the native status bar
+  // only exists inside the app.
+  if (!Capacitor.isNativePlatform()) { watchThemeChrome(); return; }
 
+  // The status bar follows the site theme (dark bar with light icons on the
+  // dark theme, light bar with dark icons on the light one). Capacitor's
+  // naming is the inverse of what it sounds like: Style.Dark means light
+  // icons for a dark background.
+  const bar = {
+    setStyle: (s) => StatusBar.setStyle({ style: s === "DARK" ? Style.Dark : Style.Light }).catch(() => {}),
+    setBackgroundColor: (color) => StatusBar.setBackgroundColor({ color }).catch(() => {}),
+  };
   try {
-    // Dark content, matching the app's own dark theme (--onyx-bg #06080d,
-    // same color already used for the PWA manifest and this native splash
-    // screen) -- Style.Dark means dark BACKGROUND with light icons/text,
-    // Capacitor's naming is the inverse of what it sounds like at a glance.
-    await StatusBar.setStyle({ style: Style.Dark });
-    await StatusBar.setBackgroundColor({ color: "#06080d" });
     // overlaysWebView(false): the status bar reserves its own space rather
     // than floating on top of the web content -- simpler and safer than
     // teaching every page's top padding about a native status bar height
     // that doesn't exist in the web/PWA build at all.
     await StatusBar.setOverlaysWebView({ overlay: false });
+    watchThemeChrome(bar);
   } catch (err) {
     // StatusBar can throw on platforms/OS versions with restricted APIs --
     // never let a cosmetic failure block the app from loading.
