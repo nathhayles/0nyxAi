@@ -283,7 +283,7 @@ export default function Account() {
   const { balance: credits, refreshCredits } = useCredits();
   const [voUsed, setVoUsed]           = useState(0);
   const [voLimit, setVoLimit]         = useState(400);
-  const [plan, setPlan]               = useState("starter");
+  const [plan, setPlan]               = useState("free");
   const [isTrial, setIsTrial]         = useState(false);
   const [trialExpired, setTrialExpired] = useState(false);
   const [daysRemaining, setDaysRemaining] = useState(0);
@@ -318,7 +318,7 @@ export default function Account() {
       ]);
       if (reelsRes.count !== null) setReelCount(reelsRes.count);
       if (voRes.ok) { const d = await voRes.json(); setVoUsed(d.used || 0); setVoLimit(d.limit || 400); }
-      if (planRes.ok) { const d = await planRes.json(); setPlan(d.plan || "starter"); }
+      if (planRes.ok) { const d = await planRes.json(); setPlan(d.plan || "free"); }
       if (meRes.ok) {
         const d = await meRes.json();
         setIsTrial(d.is_trial || false);
