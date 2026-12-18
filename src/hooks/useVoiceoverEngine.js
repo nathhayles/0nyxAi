@@ -10,6 +10,7 @@ import { voiceFitDuration, isImageScene } from "../utils/voiceGap.js";
 import { premiumVoicesUrl, mergeVoicePage } from "../utils/premiumVoiceQuery.js";
 import { voiceoverReplacedChanges } from "../utils/lipSyncState.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
+import { voiceVolumeLevel01 } from "../utils/voiceVolume.js";
 import { batchWordTimings, needsTranscribeWords, appliedVoiceFields, transcribeWordsBody } from "../utils/voiceoverWords.js";
 
 // OpenAI voices are no longer offered: OpenAI shuts down its speech models
@@ -580,7 +581,7 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
       : `/api/tts/voice-preview-standard?voice=${encodeURIComponent(voice.id)}`;
     // Create and start audio immediately to preserve user gesture context.
     const audio = new Audio();
-    audio.volume = Math.max(0, Math.min(1, (voiceoverVolume || 100) / 100));
+    audio.volume = voiceVolumeLevel01(voiceoverVolume); // 0 stays 0: a muted narration must not preview at 100%
     previewAudioRef.current = audio;
     audio.onended = () => { setPlayingPreviewId(null); previewAudioRef.current = null; };
     audio.onerror = () => { setPlayingPreviewId(null); setPreviewLoadingId(null); previewAudioRef.current = null; };

@@ -49,7 +49,7 @@ import BeatSnapSheet from "../components/BeatSnapSheet.jsx";
 import { createHistory, newGestureId } from "../utils/historyStack.js";
 import { mergeVoiceoverSettings } from "../utils/timelineReload.js";
 import { voicePiecesForVideoClip, karaokeFileTime } from "../utils/voiceoverExport.js";
-import { previewGain } from "../utils/previewGain.js";
+import { previewGain, explainSilentGain } from "../utils/previewGain.js";
 import { trackLevel, clipFadeSeconds } from "../utils/audioLevels.js";
 import { queueNotice, applyQueueNotice, requestCancel, pollRenderJob, calmEnd, CANCELLED_TEXT } from "../utils/largeReelQueue.js";
 import { stripNarrationTags } from "../utils/narrationTags.js";
@@ -60,6 +60,9 @@ import { voiceFitDuration, planTightenGaps, isImageScene, planLengthFromProbe } 
 import { checkOwnRecording, applyOwnRecording } from "../utils/ownRecording.js";
 import { probeAudioSeconds, fetchWordTimings } from "../utils/ownRecordingNet.js";
 import { shouldHoldForVoiceover } from "../utils/voiceoverStartGate.js";
+import { voiceVolumeLevel01 } from "../utils/voiceVolume.js";
+import { playClipElement, clearPlayFailed, makeWarnOnce } from "../utils/previewPlay.js";
+
 import { purchasesAllowed, NO_CREDITS_TEXT } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
 import useAmbassador from "../hooks/useAmbassador.js";
@@ -69,6 +72,8 @@ import { defaultVideoModelFor } from "../utils/defaultVideoModel.js";
 import { sceneResolution } from "../utils/videoResolution.js";
 import TipWrap from "../components/TipWrap.js";
 import { previewBg, clampAlpha } from "../utils/captionBg.js";
+
+const previewWarnOnce = makeWarnOnce(); // "why is this clip silent", once per clip per page session
 
 // ── Error boundary ────────────────────────────────────────────────────────────
 class Safe extends React.Component {
@@ -2150,7 +2155,7 @@ export default function EditorV2() {
   const sfxVolumeRef       = useRef(80);
   const hasStemTracks      = useRef(false);
   useEffect(() => { musicVolumeRef.current     = musicVolume / 100;     }, [musicVolume]);
-  useEffect(() => { voiceoverVolumeRef.current = voiceoverVolume / 100; }, [voiceoverVolume]);
+  useEffect(() => { voiceoverVolumeRef.current = voiceVolumeLevel01(voiceoverVolume); }, [voiceoverVolume]);
   useEffect(() => { sfxVolumeRef.current = sfxVolume / 100; }, [sfxVolume]);
   const loopEnabledRef = useRef(false);
   const loopInRef      = useRef(0);
@@ -3201,6 +3206,7 @@ export default function EditorV2() {
       playheadAtStart:  timelineState.playhead ?? 0,
     };
     voiceoverGateRef.current = { since: performance.now() / 1000 };
+    clearPlayFailed(audioElementsRef.current); // the user pressed play: give every clip a fresh try (a remembered failure must not last until reload)
     livePlayheadRef.current = timelineState.playhead ?? 0;
 
     // Debug: log first stem clip src so we can verify URLs are populated
@@ -3709,14 +3715,14 @@ export default function EditorV2() {
             ? evalVolumeEnvelope(clip.volumePoints, envelopeLocalTime(clip, newPH))
             : 100;
           // the voice track also multiplies in the CLIP's own volume slider and mute (utils/previewGain.js); music/SFX unchanged
-          el.volume = previewGain({ key, sliderVol: volRef.current, trackVol: track.volume ?? 100, trackMuted: !!track.muted, envelopeV, ceiling: ceilingMultiplier, clip, localTime: newPH - clip.startTime });
+          const gainArgs = { key, sliderVol: volRef.current, trackVol: track.volume ?? 100, trackMuted: !!track.muted, envelopeV, ceiling: ceilingMultiplier, clip, localTime: newPH - clip.startTime };
+          el.volume = previewGain(gainArgs);
+          // A silent preview says why, once per clip per session (which input made the gain 0).
+          if (el.volume === 0 && inRange) { const why = explainSilentGain(gainArgs); if (why) previewWarnOnce(clip.id, `silent: ${why}`); }
           if (inRange) {
             if (Math.abs(el.currentTime - sourceTime) > 0.25) el.currentTime = sourceTime;
             if (el.paused && !el.dataset.playFailed) {
-              el.play().catch(err => {
-                el.dataset.playFailed = "1";
-                console.error(`[preview] play() failed for audio track "${key}" (clip ${clip.id}, src ${clip.src}):`, err);
-              });
+              playClipElement(el, { clipId: clip.id, src: clip.src });
             }
           } else {
             if (!el.paused) el.pause();
