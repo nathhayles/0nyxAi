@@ -6,18 +6,21 @@ export const FAVOURITES_PAGE_SIZE = 200;
 
 // language: the Language picker's value ("es-ES"); the server reads the language part and prefers a locale match.
 // ids: a list of voice ids = exactly those voices (the user's favourites), wherever they are in the library; the
-// language and gender are then left out, so a favourite is found whatever language is picked.
-export function premiumVoicesUrl({ language = "", q = "", gender = "", offset = 0, limit, ids = null } = {}) {
+// language is then left out, so a favourite is found whatever language is picked. Gender and accent still narrow them.
+export function premiumVoicesUrl({ language = "", q = "", gender = "", accent = "", offset = 0, limit, ids = null } = {}) {
   if (limit === undefined) limit = Array.isArray(ids) ? FAVOURITES_PAGE_SIZE : PREMIUM_PAGE_SIZE;
   const p = new URLSearchParams({ provider: "elevenlabs", library: "1", limit: String(limit), offset: String(offset) });
   if (Array.isArray(ids)) {
     p.set("ids", ids.join(","));
     if (String(q).trim()) p.set("q", String(q).trim());
+    if (gender && gender !== "all") p.set("gender", gender);
+    if (accent && accent !== "all") p.set("accent", accent);
     return `/api/tts/voices?${p.toString()}`;
   }
   if (language && language !== "all") p.set("language", language);
   if (String(q).trim()) p.set("q", String(q).trim());
   if (gender && gender !== "all") p.set("gender", gender);
+  if (accent && accent !== "all") p.set("accent", accent);
   return `/api/tts/voices?${p.toString()}`;
 }
 

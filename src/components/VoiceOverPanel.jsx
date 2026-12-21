@@ -2,6 +2,7 @@
 // Per-scene voiceover panel with full browsable voice catalog, filters, and preview.
 // Keeps the scene list + apply-to-scene/apply-to-all actions from the original panel.
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { accentOptions, VOICE_GENDERS } from "../utils/voiceAccents.js";
 import { useVoiceoverEngine, STANDARD_VOICES, GOOGLE_LANGUAGES, normalizeNarrationText, isSceneFullyCharacterVoiced, sceneCharacterVoiceNames } from "../hooks/useVoiceoverEngine.js";
 import { getAuthHeaders } from "../utils/auth.js";
 import { normalizeVoiceVolume } from "../utils/voiceVolume.js";
@@ -259,14 +260,17 @@ export default function VoiceOverPanel({
   const favoriteIdsKey = showFavOnly ? favoriteLibraryIds.join(",") : "";
   useEffect(() => {
     if (voiceTier !== "premium") return;
-    if (showFavOnly) fetchPremiumVoices({ ids: favoriteLibraryIds, q: premiumQuery });
-    else fetchPremiumVoices({ language: googleLanguage, q: premiumQuery, gender: filterGender });
-  }, [voiceTier, googleLanguage, premiumQuery, filterGender, showFavOnly, favoriteIdsKey]);
+    if (showFavOnly) fetchPremiumVoices({ ids: favoriteLibraryIds, q: premiumQuery, gender: filterGender, accent: filterAccent });
+    else fetchPremiumVoices({ language: googleLanguage, q: premiumQuery, gender: filterGender, accent: filterAccent });
+  }, [voiceTier, googleLanguage, premiumQuery, filterGender, filterAccent, showFavOnly, favoriteIdsKey]);
 
   // Refetch Google Chirp3-HD when language changes while on premium tier
   useEffect(() => {
     if (voiceTier === "premium") fetchGooglePremiumVoices(googleLanguage);
   }, [googleLanguage, voiceTier]);
+
+  // An accent from the old language's list may not exist in the new one: back to "all".
+  useEffect(() => { setFilterAccent("all"); }, [googleLanguage]);
 
   // Reset sub-filters when tier changes
   useEffect(() => {
@@ -306,14 +310,14 @@ export default function VoiceOverPanel({
     return [...STANDARD_VOICES, ...googleVoices];
   }, [voiceTier, premiumVoices, googlePremiumVoices, googleVoices]);
 
-  const availableGenders = useMemo(() =>
-    Array.from(new Set(fullCatalog.map(v => String(v.gender || "").toLowerCase()).filter(Boolean))).sort(),
-    [fullCatalog]
-  );
-  const availableAccents = useMemo(() =>
-    Array.from(new Set(fullCatalog.map(v => String(v.accent || "")).filter(Boolean))).sort(),
-    [fullCatalog]
-  );
+  // A fixed list: reading it off the voices on screen left only the chosen gender to choose from.
+  const availableGenders = VOICE_GENDERS;
+  const availableAccents = useMemo(() => {
+    const seen = fullCatalog.map(v => String(v.accent || ""));
+    // Premium: only the accents that belong to the picked English region (see voiceAccents.js). Standard voices
+    // carry the language code as their accent, so they are listed as they are.
+    return voiceTier === "premium" ? accentOptions(googleLanguage, seen, filterAccent) : Array.from(new Set(seen.filter(Boolean))).sort();
+  }, [fullCatalog, voiceTier, googleLanguage, filterAccent]);
   const availableLanguages = useMemo(() =>
     Array.from(new Set(fullCatalog.map(v => String(v.language || "")).filter(Boolean))).sort(),
     [fullCatalog]
@@ -323,7 +327,7 @@ export default function VoiceOverPanel({
     return fullCatalog.filter(voice => {
       // ElevenLabs library voices were already filtered by language, gender and search on the server
       const fromLibrary = voiceTier === "premium" && voiceProvider(voice) === "elevenlabs";
-      if (!fromLibrary && filterGender !== "all" && String(voice.gender || "").toLowerCase() !== filterGender) return false;
+      if (filterGender !== "all" && String(voice.gender || "").toLowerCase() !== filterGender) return false;
       if (filterAccent !== "all" && String(voice.accent || "") !== filterAccent) return false;
       if (!fromLibrary && filterLanguage !== "all" && String(voice.language || "") !== filterLanguage) return false;
       if (showFavOnly && !favorites.has(`${voiceProvider(voice)}:${voice.id}`)) return false;
@@ -669,7 +673,7 @@ export default function VoiceOverPanel({
           )}
           {voiceTier === "premium" && premiumTotal != null && premiumVoices.length < premiumTotal && (
             <button type="button" disabled={premiumVoicesLoading}
-              onClick={() => fetchPremiumVoices({ ...(showFavOnly ? { ids: favoriteLibraryIds, q: premiumQuery } : { language: googleLanguage, q: premiumQuery, gender: filterGender }), offset: premiumVoices.length, append: true })}
+              onClick={() => fetchPremiumVoices({ ...(showFavOnly ? { ids: favoriteLibraryIds, q: premiumQuery, gender: filterGender, accent: filterAccent } : { language: googleLanguage, q: premiumQuery, gender: filterGender, accent: filterAccent }), offset: premiumVoices.length, append: true })}
               style={{ fontSize: 11, padding: "7px 10px", borderRadius: 6, cursor: "pointer", background: "var(--chip-bg)", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text-dim)" }}>
               {premiumVoicesLoading ? "Loading…" : `Load more voices (${premiumVoices.length} of ${premiumTotal})`}
             </button>

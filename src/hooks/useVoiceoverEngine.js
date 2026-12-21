@@ -242,13 +242,13 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
   // The ElevenLabs library, a page at a time: voices for `language`, matching the search `q`. `append` adds the
   // next page (offset = how many are showing); otherwise the list is replaced. A slow answer for an older search
   // is dropped, and while the server is still building its index the request is retried every few seconds.
-  const fetchPremiumVoices = async ({ language = "", q = "", gender = "", offset = 0, append = false, ids = null } = {}) => {
+  const fetchPremiumVoices = async ({ language = "", q = "", gender = "", accent = "", offset = 0, append = false, ids = null } = {}) => {
     const request = ++premiumRequestRef.current;
     clearTimeout(premiumRetryRef.current);
     setPremiumVoicesLoading(true);
     setPremiumVoicesError("");
     try {
-      const res = await fetchVoicesWithRetry(premiumVoicesUrl({ language, q, gender, offset, ids }));
+      const res = await fetchVoicesWithRetry(premiumVoicesUrl({ language, q, gender, accent, offset, ids }));
       const data = await res.json().catch(() => ({}));
       if (request !== premiumRequestRef.current) return;
       if (!res.ok) throw new Error(data?.error || `Premium voices request failed (${res.status})`);
@@ -261,7 +261,7 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
       // The server says why when the full library could not be built (it then sends the standard premium voices):
       // show it instead of a list that quietly lacks most voices, and ask again in a minute.
       if (data?.error) setPremiumVoicesError(data.error);
-      const again = () => fetchPremiumVoices({ language, q, gender, offset, append, ids });
+      const again = () => fetchPremiumVoices({ language, q, gender, accent, offset, append, ids });
       if (data?.indexing) premiumRetryRef.current = setTimeout(again, 5000);
       else if (data?.error) premiumRetryRef.current = setTimeout(again, 60000);
     } catch (err) {
