@@ -55,7 +55,7 @@ import { trackLevel, clipFadeSeconds } from "../utils/audioLevels.js";
 import { queueNotice, applyQueueNotice, requestCancel, pollRenderJob, calmEnd, CANCELLED_TEXT } from "../utils/largeReelQueue.js";
 import { stripNarrationTags } from "../utils/narrationTags.js";
 import { TALKING_PRESENTER, PRESENTER_CAPABILITIES, presenterSceneBody } from "../utils/talkingPresenter.js";
-import { voiceoverReplacedChanges, resyncedChanges, voiceInVideoSceneIds } from "../utils/lipSyncState.js";
+import { voiceoverReplacedChanges, resyncedChanges, voiceInVideoSceneIds, mediaReplacedChanges } from "../utils/lipSyncState.js";
 import { fitSceneDuration, anchorVoiceoverClips } from "../utils/sceneAutoFit.js";
 import { voiceFitDuration, planTightenGaps, isImageScene, planLengthFromProbe } from "../utils/voiceGap.js";
 import { checkOwnRecording, applyOwnRecording } from "../utils/ownRecording.js";
@@ -3859,7 +3859,9 @@ export default function EditorV2() {
     const newThumb = item.thumbnail || item.thumb || fullUrl;
     const mediaType = item.mediaType || item.type
       || (/\.(mp4|webm|mov|m4v)(\?|$)/i.test(fullUrl) ? 'video' : 'image');
-    updateSceneRef.current(sceneId, { mediaUrl: fullUrl, url: fullUrl, thumbnail: newThumb, stockThumb: newThumb, mediaType });
+    // A lip-synced scene's voice was in its old video: new footage must not keep that flag (utils/lipSyncState.js).
+    const replaced = mediaReplacedChanges((scenesRef.current || []).find(sc => sc.id === sceneId), fullUrl);
+    updateSceneRef.current(sceneId, { mediaUrl: fullUrl, url: fullUrl, thumbnail: newThumb, stockThumb: newThumb, mediaType, ...replaced });
     if (mediaType !== "video") return;
     const videoDuration = await probeVideoDuration(fullUrl);
     // Still this scene's media? (another Apply/drop may have replaced it while probing)

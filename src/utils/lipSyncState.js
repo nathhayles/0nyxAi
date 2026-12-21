@@ -45,3 +45,13 @@ export function voiceIsInVideo(scene) {
 export function voiceInVideoSceneIds(scenes) {
   return new Set((scenes || []).filter(voiceIsInVideo).map((s) => String(s.id)));
 }
+
+// Changes to merge when a scene's media is REPLACED with different footage (Library Apply, or a drop on the timeline). A lip-synced scene's
+// voice lives in the old video's own audio, so the export and preview skip the scene's separate voiceover; the new footage has no such
+// voice, and the scene would play with none at all. Clearing the flag lets the voiceover play over the new footage again (the voiceover
+// itself is untouched). Does nothing for a scene that was not lip-synced, or when the media is the same.
+export function mediaReplacedChanges(scene, newMediaUrl) {
+  if (!scene?.lipSynced || !newMediaUrl) return {};
+  if (newMediaUrl === (scene.mediaUrl || scene.url)) return {};
+  return { lipSynced: false, needsBleedFade: false, lipSyncJobId: null, lipSyncSourceUrl: null };
+}
