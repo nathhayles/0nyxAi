@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import SEO from "../components/SEO";
 import { staticPages } from "../data/staticPagesSeo";
+import { homeDefinition, homeFaq } from "../data/homeFaq";
 import { LANDING_IDEA_KEY } from "../data/landingIdea";
 import "../style.css";
 import "../styles/landing.css";
@@ -129,12 +130,12 @@ export default function LandingPage({ session }) {
   const media = useMediaUrl(); // r2.dev is blocked on some networks: the same files from our own domain when that works here
   const authed = !!session;
   const rootRef = useRef(null);
-  const [theme, setTheme] = useState(() => document.documentElement.getAttribute("data-theme") || "onyx");
+  const [theme, setTheme] = useState(() => (typeof document !== "undefined" && document.documentElement.getAttribute("data-theme")) || "onyx");
   const [idea, setIdea] = useState("");
   const [filter, setFilter] = useState("all");
   const [step, setStep] = useState(0);
   const [stageInView, setStageInView] = useState(false);
-  const [paused, setPaused] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const [paused, setPaused] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
   const videoRefs = useRef([]);
 
   function toggleTheme() {
@@ -399,6 +400,21 @@ export default function LandingPage({ session }) {
               <div key={p} className="landing-solution-point"><span className="landing-check">✓</span><span>{p}</span></div>
             ))}
           </div>
+        </div>
+      </section>
+
+      {/* WHAT IS / FAQ -- plain-text answers, same data as the FAQPage JSON-LD */}
+      <section className="landing-section" id="faq">
+        <div className="landing-container landing-container-narrow">
+          <h2>What is Onyx Reelz?</h2>
+          <p className="landing-section-sub">{homeDefinition}</p>
+          <h2>Frequently asked questions</h2>
+          {homeFaq.slice(1).map(item => (
+            <div key={item.q}>
+              <h3>{item.q}</h3>
+              <p>{item.a}</p>
+            </div>
+          ))}
         </div>
       </section>
 
