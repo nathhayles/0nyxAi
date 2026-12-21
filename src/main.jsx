@@ -1,3 +1,4 @@
+import "./mediaHostInstall.js"; // first: wraps fetch before the Supabase client is created
 import "./styles/onyx.css";
 import React from "react";
 import ReactDOM from "react-dom/client";

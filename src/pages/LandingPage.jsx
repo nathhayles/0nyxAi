@@ -5,6 +5,7 @@ import { staticPages } from "../data/staticPagesSeo";
 import { LANDING_IDEA_KEY } from "../data/landingIdea";
 import "../style.css";
 import "../styles/landing.css";
+import { useMediaUrl } from "../hooks/useMediaUrl";
 
 const R2_POSTER_BASE = "https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/content-pipeline/landing-showcase";
 
@@ -125,6 +126,7 @@ function LogoMark({ size = 22 }) {
 
 export default function LandingPage({ session }) {
   const navigate = useNavigate();
+  const media = useMediaUrl(); // r2.dev is blocked on some networks: the same files from our own domain when that works here
   const authed = !!session;
   const rootRef = useRef(null);
   const [theme, setTheme] = useState(() => document.documentElement.getAttribute("data-theme") || "onyx");
@@ -257,7 +259,7 @@ export default function LandingPage({ session }) {
         <div className="lp-story">
           <div className="lp-stage">
             {stepClips.map((c, i) => (
-              <video key={c.n} ref={el => { videoRefs.current[i] = el; }} src={c.videoUrl} poster={c.posterUrl}
+              <video key={c.n} ref={el => { videoRefs.current[i] = el; }} src={media(c.videoUrl)} poster={media(c.posterUrl)}
                 className={i === step ? "now" : ""} muted loop playsInline preload="metadata" controls={paused && i === step} />
             ))}
           </div>
@@ -300,7 +302,7 @@ export default function LandingPage({ session }) {
           </div>
           <img
             className="landing-split-img"
-            src="https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/landing/problem-section-illustration.png"
+            src={media("https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/landing/problem-section-illustration.png")}
             alt="A creator overwhelmed juggling multiple disconnected apps and browser tabs to make one video"
             loading="lazy"
           />
@@ -312,7 +314,7 @@ export default function LandingPage({ session }) {
         <div className="landing-container landing-split landing-split-reverse">
           <img
             className="landing-split-img"
-            src="https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/landing/solution-section-illustration.png"
+            src={media("https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/landing/solution-section-illustration.png")}
             alt="A creator confidently using one unified Onyx Reelz editor with timeline and AI scenes"
             loading="lazy"
           />
