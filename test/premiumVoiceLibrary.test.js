@@ -45,11 +45,12 @@ test("the Premium tab: language drives the ElevenLabs list, the search box asks 
 import { normalizePremiumVoice, backendProviderFor } from "../src/hooks/useVoiceoverEngine.js";
 
 test("favourites: the request asks for exactly those voice ids, with no language or paging in the way", () => {
-  const u = premiumVoicesUrl({ ids: ["v1", "v2", "x y"], language: "es-ES", gender: "female", q: "warm" });
+  const u = premiumVoicesUrl({ ids: ["v1", "v2", "x y"], language: "es-ES", gender: "female", accent: "quebec", q: "warm" });
   const p = qs(u);
   assert.equal(p.ids, "v1,v2,x y");
   assert.equal(p.language, undefined, "a favourite is a favourite whatever language is picked");
-  assert.equal(p.gender, undefined);
+  assert.equal(p.gender, "female", "Favourites + Female must show only women");
+  assert.equal(p.accent, "quebec");
   assert.equal(p.q, "warm", "a search still narrows them");
   assert.equal(qs(premiumVoicesUrl({ ids: [] })).ids, "", "no favourites yet: an empty list, not the whole library");
 });
@@ -106,4 +107,27 @@ test("favourites ask for the server's whole page (200), not the library's 60; a 
 test("Load more keeps the favourites filter: it sends the same ids and the offset", () => {
   const panel = fs.readFileSync(new URL("../src/components/VoiceOverPanel.jsx", import.meta.url), "utf8");
   assert.match(panel, /showFavOnly\s*\?\s*\{\s*ids: favoriteLibraryIds/, "Load more passes ids while Favourites only is on");
+});
+
+import { accentOptions, VOICE_GENDERS } from "../src/utils/voiceAccents.js";
+
+test("gender choices are always Female, Male and Neutral, whatever voices are on screen", () => {
+  assert.deepEqual(VOICE_GENDERS, ["female", "male", "neutral"]);
+});
+
+test("accent: the library request carries the accent, and 'all' is no filter", () => {
+  assert.equal(qs(premiumVoicesUrl({ language: "en-GB", accent: "cockney" })).accent, "cockney");
+  assert.equal(qs(premiumVoicesUrl({ language: "en-GB", accent: "all" })).accent, undefined);
+});
+
+test("accent: English (US) lists American accents only, English (UK) the British ones", () => {
+  const seen = ["american", "en-cockney", "british", "indian", "swedish", "en-US", "us midwest", "australian", "polish", "slovak"];
+  assert.deepEqual(accentOptions("en-US", seen), ["american", "en-US", "us midwest"]);
+  assert.deepEqual(accentOptions("en-GB", seen), ["british", "en-cockney"]);
+});
+
+test("accent: other languages keep the accents their voices have, and a chosen accent never vanishes", () => {
+  assert.deepEqual(accentOptions("fr-FR", ["quebec", "", "french"]), ["french", "quebec"]);
+  assert.deepEqual(accentOptions("en-US", ["american"], "indian"), ["american"], "an accent outside the region drops out");
+  assert.deepEqual(accentOptions("fr-FR", [], "quebec"), ["quebec"]);
 });
