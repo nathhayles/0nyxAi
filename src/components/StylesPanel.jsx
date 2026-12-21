@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { FONTS } from "../data/fonts.js";
 import { previewBg, bgAlphaOf, clampAlpha } from "../utils/captionBg.js";
+import { chunkKaraokeWords, blockColourFor, withBlockColour, KARAOKE_BLOCK_PALETTE } from "../utils/captionBlocks.js";
 
 // Every theme's promptPrefix gets prepended to the scene's generation
 // prompt when applied (see applyTheme() below + EditorV2.jsx's regenerate
@@ -419,6 +420,7 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
         caption_karaoke: style.karaoke || false,
             caption_bg_alpha: null, // a new style starts from its own box: an opacity chosen earlier (even 0%) must not carry over
         caption_style: style.karaoke ? "karaoke" : (style.id || "normal"),
+        caption_block_auto: !!style.karaoke, // Karaoke starts with a different colour per block; other styles ignore block colours
         caption_tiktok: style.tiktok || false,
         caption_bubble: style.bubble || false,
         caption_typewriter: style.typewriter || false,
@@ -452,6 +454,17 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
     setScenes(next);
     onSave?.();
   }
+
+  // Karaoke block colours (Styles > Custom): edits go straight onto the scene being previewed, so the preview follows the picker.
+  // Saved when the picker closes (blur), not on every colour the drag passes through.
+  function patchActiveScene(patch, saveNow = false) {
+    if (!setScenes || !activeScene) return;
+    setScenes(scenes.map(s => (s.id === activeScene ? { ...s, ...patch } : s)));
+    if (saveNow) onSave?.();
+  }
+  const karaokeBlocks = activeSceneObj?.caption_style === "karaoke" && activeSceneObj?.word_timestamps?.length
+    ? chunkKaraokeWords(activeSceneObj.word_timestamps)
+    : null;
 
   const hasPending = pending !== null;
   // The slider shows the opacity chosen, else what the background colour already has (what the editor preview shows today).
@@ -654,6 +667,60 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
                 {customCaption.transparentBg ? "Turn off Transparent background to set the opacity." : "Applies to every caption style that has a background."}
               </div>
             </div>
+
+            {/* Karaoke block colours: each block of words has its own background box and its own colour. */}
+            {karaokeBlocks && (
+              <div style={{ marginBottom: 12 }} data-testid="karaoke-block-colours">
+                <div style={{ fontSize: 10, fontWeight: 700, color: "var(--onyx-text-faint)", textTransform: "uppercase", letterSpacing: "1px", marginBottom: 6 }}>Karaoke Block Colours</div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                  <input
+                    type="checkbox"
+                    id="blockAuto"
+                    checked={activeSceneObj.caption_block_auto === true}
+                    onChange={e => patchActiveScene({ caption_block_auto: e.target.checked }, true)}
+                    style={{ accentColor: "var(--onyx-cyan)", cursor: "pointer" }}
+                  />
+                  <label htmlFor="blockAuto" style={{ fontSize: 11, color: "#94a3b8", cursor: "pointer" }}>
+                    A different colour for each block
+                  </label>
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  {karaokeBlocks.map(b => {
+                    const picked = activeSceneObj.caption_block_colors?.[b.index];
+                    const shown = blockColourFor(activeSceneObj, b.index);
+                    // With no colour of its own and auto off, the block uses the single Background colour above.
+                    const fallback = customCaption.transparentBg ? "#000000" : (customCaption.bgColor.startsWith("rgba") ? "#000000" : customCaption.bgColor);
+                    return (
+                      <div key={b.index} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <input
+                          type="color"
+                          aria-label={`Block ${b.index + 1} background colour`}
+                          value={shown || fallback}
+                          onChange={e => patchActiveScene({ caption_block_colors: withBlockColour(activeSceneObj.caption_block_colors, b.index, e.target.value) })}
+                          onBlur={() => onSave?.()}
+                          style={{ width: 32, height: 26, borderRadius: 4, border: "1px solid #2b3442", background: "none", cursor: "pointer", padding: 2, flexShrink: 0 }}
+                        />
+                        <span style={{ flex: 1, minWidth: 0, fontSize: 11, color: "var(--onyx-text-dim)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {b.index + 1}. {b.words.map(w => w.word).join(" ")}
+                        </span>
+                        {picked && (
+                          <button
+                            type="button"
+                            onClick={() => patchActiveScene({ caption_block_colors: withBlockColour(activeSceneObj.caption_block_colors, b.index, null) }, true)}
+                            style={{ fontSize: 10, color: "#64748b", background: "none", border: "none", cursor: "pointer", padding: 0 }}
+                            title="Back to the automatic colour"
+                          >Reset</button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div style={{ fontSize: 10, color: "var(--onyx-text-faint)", marginTop: 4 }}>
+                  {customCaption.transparentBg ? "Turn off Transparent background above to see block colours. " : ""}
+                  The opacity slider above applies to every block. Automatic colours cycle through {KARAOKE_BLOCK_PALETTE.length} dark tones.
+                </div>
+              </div>
+            )}
 
             {/* Karaoke highlight colour */}
             <div style={{ marginBottom: 10 }}>
