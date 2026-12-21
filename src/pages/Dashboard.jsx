@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { supabase } from "../supabaseClient.js";
 import HelpTooltip from "../components/HelpTooltip.jsx";
 import { purchasesAllowed, storeSafeMessage } from "../utils/nativeApp.js";
+import { Plus, FolderPlus, Folder, FolderOpen, MoreHorizontal, Pencil, Type, Link2, Download, Send, Trash2, Search, Film } from "lucide-react";
+import "../styles/dashboard.css";
 
 const isMobileDevice = () =>
   window.innerWidth < 1024 ||
@@ -31,6 +33,7 @@ export default function Dashboard() {
   const [currentUser, setCurrentUser] = useState(null);
   const [loadError, setLoadError] = useState("");
   const [publishHistory, setPublishHistory] = useState({});
+  const [query, setQuery] = useState("");
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
@@ -108,98 +111,138 @@ export default function Dashboard() {
     setShowNewFolder(false);
   }
 
-  function copyShareLink(id) {
-    navigator.clipboard.writeText(`${window.location.origin}/editor?reelId=${id}`);
-    alert("Share link copied!");
+  // Loads the reel and renders it for a share link or a download.
+  async function renderReel(id, renderMode) {
     setMenuOpen(null);
+    const headers = await getHeaders();
+    const reelRes = await fetch(`/api/reels/${id}`, { headers });
+    const reel = await reelRes.json();
+    if (!reel.scenes || !reel.scenes.length) { alert("No scenes in this reel yet."); return null; }
+    const scenes = reel.scenes.filter(s => s.url || s.mediaUrl).map(s => ({ type: s.mediaType || "video", url: s.url || s.mediaUrl, duration: s.duration || 3, voiceoverUrl: s.voiceoverUrl || null }));
+    const renderRes = await fetch("/api/render", { method: "POST", headers, body: JSON.stringify({ scenes, renderMode }) });
+    return renderRes.json();
   }
 
-  const visibleReels = reels.filter(r => activeFolder ? r.folder_id === activeFolder : !r.folder_id);
+  async function shareReel(r) {
+    const data = await renderReel(r.id, "share");
+    if (!data) return;
+    if (!data.url) { alert("Share failed: " + (data.error || "unknown")); return; }
+    const rawUrl = data.url.startsWith("http") ? data.url : window.location.origin + data.url;
+    const encoded = btoa(rawUrl).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+    const shareUrl = `${window.location.origin}/preview/${encoded}?ref=nathhayles`;
+    await navigator.clipboard.writeText(shareUrl);
+    alert("Share link copied to clipboard");
+    window.open(shareUrl, "_blank");
+  }
 
-  if (loading) return <div style={{color:"var(--onyx-text)",padding:40}}>Loading...</div>;
+  async function downloadReel(r) {
+    const data = await renderReel(r.id, "download");
+    if (!data) return;
+    if (!data.url) { alert("Download failed: " + (data.error || "unknown error")); return; }
+    const a = document.createElement("a");
+    a.href = data.url;
+    a.download = (r.title || "reel") + ".mp4";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
+  const inFolder = reels.filter(r => activeFolder ? r.folder_id === activeFolder : !r.folder_id);
+  const needle = query.trim().toLowerCase();
+  const visibleReels = needle ? inFolder.filter(r => (r.title || "Untitled Reel").toLowerCase().includes(needle)) : inFolder;
+
+  if (loading) return <div className="db db-loading">Loading...</div>;
 
   return (
-    <div style={{minHeight:"100vh",color:"var(--onyx-text)",padding:"40px"}} onClick={() => setMenuOpen(null)}>
+    <div className="db" onClick={() => { setMenuOpen(null); setMovingReel(null); }}>
       {loadError && (
-        <div style={{padding:"12px 16px",borderRadius:8,marginBottom:20,background:"rgba(239,68,68,0.1)",border:"1px solid rgba(239,68,68,0.3)",color:"#f87171",fontSize:14}}>
-          {storeSafeMessage(loadError)} {purchasesAllowed() && loadError.toLowerCase().includes("trial") && <a href="/pricing" style={{color:"#f87171",textDecoration:"underline"}}>Upgrade now</a>}
+        <div className="db-error" role="alert">
+          {storeSafeMessage(loadError)} {purchasesAllowed() && loadError.toLowerCase().includes("trial") && <a href="/pricing">Upgrade now</a>}
         </div>
       )}
-      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:24}}>
+
+      <div className="db-head">
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <h1 className="page-title">Your Projects</h1>
+          <div className="db-title-row">
+            <h1>Your projects</h1>
             <HelpTooltip topic="dashboard" />
           </div>
-          <p style={{margin:"6px 0 0",color:"var(--onyx-text-faint)",fontSize:13}}>Drafts, scheduled videos, and published reels.</p>
+          <p>Drafts, scheduled videos, and published reels.</p>
         </div>
-        <button onClick={() => window.location.href="/studio"} style={{background:"linear-gradient(180deg,#5edcff,#2db8ee)",color:"var(--btn-primary-text)",border:"none",borderRadius:8,padding:"10px 20px",cursor:"pointer",fontSize:14,fontWeight:600}}>+ New Reel</button>
+        <button type="button" className="db-new" onClick={() => window.location.href="/studio"}><Plus size={18} /> New reel</button>
       </div>
 
-      {/* Folder tabs */}
-      <div style={{display:"flex",gap:8,marginBottom:24,flexWrap:"wrap",alignItems:"center"}}>
-        <button onClick={() => setActiveFolder(null)} style={{padding:"6px 14px",minHeight:36,borderRadius:20,border:"1px solid var(--onyx-hairline-strong)",background:!activeFolder?"linear-gradient(180deg,#5edcff,#2db8ee)":"transparent",color:!activeFolder?"var(--btn-primary-text)":"var(--onyx-text-dim)",cursor:"pointer",fontSize:13}}>All Reels</button>
-        {folders.map(f => (
-          <button key={f.id} onClick={() => setActiveFolder(f.id)} style={{padding:"6px 14px",minHeight:36,borderRadius:20,border:"1px solid var(--onyx-hairline-strong)",background:activeFolder===f.id?"linear-gradient(180deg,#5edcff,#2db8ee)":"transparent",color:activeFolder===f.id?"var(--btn-primary-text)":"var(--onyx-text-dim)",cursor:"pointer",fontSize:13}}>📁 {f.name}</button>
-        ))}
-        {showNewFolder
-          ? <span style={{display:"flex",gap:6}}><input autoFocus value={newFolderName} onChange={e=>setNewFolderName(e.target.value)} onKeyDown={e=>e.key==="Enter"&&createFolder()} placeholder="Folder name" style={{background:"var(--input-bg)",color:"var(--onyx-text)",border:"1px solid var(--onyx-hairline-strong)",borderRadius:6,padding:"4px 10px",fontSize:13}} /><button onClick={createFolder} style={{background:"linear-gradient(180deg,#5edcff,#2db8ee)",color:"var(--btn-primary-text)",border:"none",borderRadius:6,padding:"4px 10px",cursor:"pointer",fontSize:13}}>Add</button></span>
-          : <button onClick={() => setShowNewFolder(true)} style={{padding:"6px 14px",minHeight:36,borderRadius:20,border:"1px dashed var(--onyx-hairline-strong)",background:"transparent",color:"var(--onyx-text-faint)",cursor:"pointer",fontSize:13}}>+ New Folder</button>}
+      <div className="db-bar">
+        <div className="db-folders">
+          <button type="button" className="db-chip" aria-pressed={!activeFolder} onClick={() => setActiveFolder(null)}>All reels</button>
+          {folders.map(f => (
+            <button type="button" key={f.id} className="db-chip" aria-pressed={activeFolder===f.id} onClick={() => setActiveFolder(f.id)}><Folder size={14} />{f.name}</button>
+          ))}
+          {showNewFolder
+            ? <span className="db-newfolder">
+                <input autoFocus aria-label="Folder name" value={newFolderName} onChange={e=>setNewFolderName(e.target.value)} onKeyDown={e=>e.key==="Enter"&&createFolder()} placeholder="Folder name" />
+                <button type="button" className="db-chip" onClick={createFolder}>Add</button>
+              </span>
+            : <button type="button" className="db-chip db-chip-new" onClick={() => setShowNewFolder(true)}><FolderPlus size={14} />New folder</button>}
+        </div>
+        <label className="db-search">
+          <Search size={16} aria-hidden="true" />
+          <input type="search" aria-label="Search reels by title" placeholder="Search reels" value={query} onChange={e => setQuery(e.target.value)} />
+        </label>
       </div>
 
-      {/* Reels grid */}
-      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))",gap:20}}>
+      {!visibleReels.length && !loadError && (
+        <div className="db-empty">
+          <Film size={34} aria-hidden="true" />
+          <h2>{needle ? "No reels match your search" : activeFolder ? "This folder is empty" : "No reels here yet"}</h2>
+          {!needle && <p>{activeFolder ? "Move a reel here from its menu." : "Start one in the studio and it will appear here."}</p>}
+        </div>
+      )}
+
+      <div className="db-grid">
         {visibleReels.map(r => (
-          <div key={r.id} style={{background:"var(--onyx-surface)",borderRadius:12,border:"1px solid var(--onyx-hairline-strong)",position:"relative"}} onClick={e=>e.stopPropagation()}>
-            <div onClick={() => openReel(r.id)} style={{cursor:"pointer"}}>
-              <div style={{height:120,background:"var(--input-bg)",display:"flex",alignItems:"center",justifyContent:"center",borderRadius:"12px 12px 0 0",overflow:"hidden"}}>
-                {r.thumbnail_url ? <img src={r.thumbnail_url} style={{width:"100%",height:"100%",objectFit:"cover"}} onError={e=>{e.target.style.display="none";e.target.nextSibling&&(e.target.nextSibling.style.display="flex");}} /> : <span style={{color:"var(--onyx-text-faint)",fontSize:12}}>No preview</span>}
-              </div>
-              <div style={{padding:"12px 14px 4px"}}>
+          <article key={r.id} className="db-card" onClick={e=>e.stopPropagation()}>
+            <button type="button" className="db-thumb" onClick={() => openReel(r.id)} aria-label={`Open ${r.title||"Untitled Reel"}`}>
+              <span className="db-noimg"><Film size={28} aria-hidden="true" />No preview</span>
+              {r.thumbnail_url && <img src={r.thumbnail_url} alt="" loading="lazy" onError={e=>{e.target.style.display="none";}} />}
+            </button>
+            <div className="db-meta">
+              <div className="db-meta-text">
                 {renaming===r.id
-                  ? <input autoFocus value={renameVal} onChange={e=>setRenameVal(e.target.value)} onKeyDown={e=>e.key==="Enter"&&renameReel(r.id)} onClick={e=>e.stopPropagation()} style={{background:"var(--input-bg)",color:"var(--onyx-text)",border:"1px solid var(--onyx-hairline-strong)",borderRadius:4,padding:"4px 8px",width:"100%",fontSize:14}} />
-                  : <div style={{fontWeight:600,fontSize:14,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",color:"var(--onyx-text)"}}>{r.title||"Untitled Reel"}</div>}
-                <div style={{fontSize:11,color:"var(--onyx-text-faint)",marginTop:4}}>{new Date(r.updated_at).toLocaleDateString()}</div>
-                {(() => {
-                  const history = publishHistory[r.id];
-                  if (!history || !history.length) return null;
-                  const icons = { youtube: "▶", instagram: "📸", tiktok: "♪", facebook: "f" };
-                  return (
-                    <div style={{display:"flex",gap:4,marginTop:6,flexWrap:"wrap"}}>
-                      {history.map(h => (
-                        <span key={h.platform} title={`${h.platform}: ${h.status}`} style={{fontSize:10,fontWeight:700,padding:"2px 6px",borderRadius:4,background: h.status==="published" ? "rgba(34,197,94,0.15)" : "rgba(99,102,241,0.15)",color: h.status==="published" ? "#4ade80" : "#818cf8",border:`1px solid ${h.status==="published" ? "rgba(34,197,94,0.3)" : "rgba(99,102,241,0.3)"}`,textTransform:"uppercase",letterSpacing:"0.5px"}}>
-                          {icons[h.platform] || "📤"} {h.platform}
-                        </span>
-                      ))}
-                    </div>
-                  );
-                })()}
+                  ? <input autoFocus aria-label="Reel title" value={renameVal} onChange={e=>setRenameVal(e.target.value)} onKeyDown={e=>{ if (e.key==="Enter") renameReel(r.id); if (e.key==="Escape") setRenaming(null); }} />
+                  : <h3 title={r.title||"Untitled Reel"}>{r.title||"Untitled Reel"}</h3>}
+                <time>{new Date(r.updated_at).toLocaleDateString()}</time>
               </div>
+              <button type="button" className="db-more" aria-label="Reel actions" aria-expanded={menuOpen===r.id} onClick={e=>{e.stopPropagation();setMovingReel(null);setMenuOpen(menuOpen===r.id?null:r.id);}}><MoreHorizontal size={20} /></button>
             </div>
-            <div style={{padding:"4px 14px 12px",display:"flex",justifyContent:"flex-end"}}>
-              <button onClick={e=>{e.stopPropagation();setMenuOpen(menuOpen===r.id?null:r.id);}} style={{background:"none",border:"none",color:"var(--onyx-text-dim)",cursor:"pointer",fontSize:18,width:36,height:36,padding:0}}>⋯</button>
-            </div>
-            {menuOpen===r.id && (
-              <div style={{position:"absolute",bottom:"44px",right:"10px",background:"var(--onyx-surface)",border:"1px solid var(--onyx-hairline-strong)",borderRadius:8,zIndex:999,minWidth:170,boxShadow:"0 4px 20px rgba(0,0,0,0.15)"}}>
-                <div onClick={()=>openReel(r.id)} style={{padding:"10px 16px",cursor:"pointer",fontSize:13,color:"var(--onyx-text)"}}>✏️ Edit</div>
-                <div onClick={()=>{setRenaming(r.id);setRenameVal(r.title||"");setMenuOpen(null);}} style={{padding:"10px 16px",cursor:"pointer",fontSize:13,color:"var(--onyx-text)"}}>🔤 Rename</div>
-                <div onClick={()=>setMovingReel(r.id)} style={{padding:"10px 16px",cursor:"pointer",fontSize:13,color:"var(--onyx-text)"}}>📁 Move to Folder</div>
-                <div onClick={async ()=>{ setMenuOpen(null); const headers = await getHeaders(); const reelRes = await fetch(`/api/reels/${r.id}`, { headers }); const reel = await reelRes.json(); if (!reel.scenes || !reel.scenes.length) { alert("No scenes in this reel yet."); return; } const renderRes = await fetch("/api/render", { method: "POST", headers: { ...(await getHeaders()), "Content-Type": "application/json" }, body: JSON.stringify({ scenes: reel.scenes.filter(s=>s.url||s.mediaUrl).map(s=>({ type: s.mediaType||"video", url: s.url||s.mediaUrl, duration: s.duration||3, voiceoverUrl: s.voiceoverUrl||null })), renderMode: "share" }) }); const data = await renderRes.json(); if (data.url) { const rawUrl = data.url.startsWith("http") ? data.url : window.location.origin + data.url; const encoded = btoa(rawUrl).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, ''); const shareUrl = `${window.location.origin}/preview/${encoded}?ref=nathhayles`; await navigator.clipboard.writeText(shareUrl); alert("Share link copied to clipboard"); window.open(shareUrl, "_blank"); } else { alert("Share failed: " + (data.error||"unknown")); }}} style={{padding:"10px 16px",cursor:"pointer",fontSize:13,color:"var(--onyx-text)"}}>🔗 Copy Share Link</div>
-                <div onClick={async ()=>{ setMenuOpen(null); const headers = await getHeaders(); const reelRes = await fetch(`/api/reels/${r.id}`, { headers }); const reel = await reelRes.json(); if (!reel.scenes || !reel.scenes.length) { alert("No scenes in this reel yet."); return; } const renderRes = await fetch("/api/render", { method: "POST", headers: {...headers, "Content-Type": "application/json"}, body: JSON.stringify({ scenes: reel.scenes.filter(s=>s.url||s.mediaUrl).map(s=>({ type: s.mediaType||"video", url: s.url||s.mediaUrl, duration: s.duration||3, voiceoverUrl: s.voiceoverUrl||null })), renderMode: "download" }) }); const data = await renderRes.json(); if (data.url) { const a=document.createElement("a"); a.href=data.url; a.download=(r.title||"reel")+".mp4"; document.body.appendChild(a); a.click(); document.body.removeChild(a); } else { alert("Download failed: " + (data.error||"unknown error")); }}} style={{padding:"10px 16px",cursor:"pointer",fontSize:13,color:"var(--onyx-text)"}}>⬇️ Download</div>
-                <div onClick={()=>{ setMenuOpen(null); window.location.href=`/publish?reelId=${r.id}`; }} style={{padding:"10px 16px",cursor:"pointer",fontSize:13,color:"var(--onyx-text)"}}>📤 Publish</div>
-                <div onClick={()=>deleteReel(r.id)} style={{padding:"10px 16px",cursor:"pointer",fontSize:13,color:"#ef4444"}}>🗑️ Delete</div>
-              </div>
-            )}
-            {movingReel===r.id && (
-              <div style={{position:"absolute",bottom:"44px",right:"10px",background:"var(--onyx-surface)",border:"1px solid var(--onyx-hairline-strong)",borderRadius:8,zIndex:1000,minWidth:170,boxShadow:"0 4px 20px rgba(0,0,0,0.15)"}}>
-                <div style={{padding:"8px 16px",fontSize:11,color:"var(--onyx-text-faint)",borderBottom:"1px solid var(--onyx-hairline)"}}>Move to folder</div>
-                <div onClick={()=>moveToFolder(r.id,null)} style={{padding:"10px 16px",cursor:"pointer",fontSize:13,color:"var(--onyx-text)"}}>📂 No folder</div>
-                {folders.map(f=>(
-                  <div key={f.id} onClick={()=>moveToFolder(r.id,f.id)} style={{padding:"10px 16px",cursor:"pointer",fontSize:13,color:"var(--onyx-text)"}}>📁 {f.name}</div>
+            {!!publishHistory[r.id]?.length && (
+              <div className="db-badges">
+                {publishHistory[r.id].map(h => (
+                  <span key={h.platform} title={`${h.platform}: ${h.status}`} className={h.status==="published" ? "live" : ""}>{h.platform}</span>
                 ))}
               </div>
             )}
-          </div>
+            {menuOpen===r.id && (
+              <div className="db-menu">
+                <button type="button" onClick={()=>openReel(r.id)}><Pencil size={15} />Edit</button>
+                <button type="button" onClick={()=>{setRenaming(r.id);setRenameVal(r.title||"");setMenuOpen(null);}}><Type size={15} />Rename</button>
+                <button type="button" onClick={()=>{setMovingReel(r.id);setMenuOpen(null);}}><FolderOpen size={15} />Move to folder</button>
+                <button type="button" onClick={()=>shareReel(r)}><Link2 size={15} />Copy share link</button>
+                <button type="button" onClick={()=>downloadReel(r)}><Download size={15} />Download</button>
+                <button type="button" onClick={()=>{ setMenuOpen(null); window.location.href=`/publish?reelId=${r.id}`; }}><Send size={15} />Publish</button>
+                <button type="button" className="danger" onClick={()=>deleteReel(r.id)}><Trash2 size={15} />Delete</button>
+              </div>
+            )}
+            {movingReel===r.id && (
+              <div className="db-menu">
+                <span>Move to folder</span>
+                <button type="button" onClick={()=>moveToFolder(r.id,null)}><FolderOpen size={15} />No folder</button>
+                {folders.map(f=>(
+                  <button type="button" key={f.id} onClick={()=>moveToFolder(r.id,f.id)}><Folder size={15} />{f.name}</button>
+                ))}
+              </div>
+            )}
+          </article>
         ))}
       </div>
     </div>

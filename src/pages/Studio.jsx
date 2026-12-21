@@ -1,3 +1,4 @@
+import { Clapperboard, FileText, Video, Megaphone, Music, Link2, Mic, Presentation, MonitorPlay, Camera, Flame, Scale, Globe } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { supabase } from "../supabaseClient.js";
@@ -6,19 +7,23 @@ import { ambassadorFeatures } from "../utils/ambassador.js";
 import { AmbassadorUsagePanel } from "../components/AmbassadorBadge.jsx";
 
 const TOOLS = [
-  { id:"blank-editor", icon:"🎬", label:"Blank Editor", desc:"Skip AI generation and templates — start with an empty timeline and build your reel from scratch", route:"/editor", color:"#94a3b8", available:true },
-  { id:"text-to-video", icon:"📝", label:"Text to Video", desc:"Turn your script or idea into a full reel with stock visuals, voiceover and music", route:"/create", color:"var(--btn-primary-grad)", available:true },
-  { id:"video-to-reel", icon:"📹", label:"Video to Reel", desc:"Upload your footage and turn it into a polished short-form reel with AI editing, captions and music", route:"/video-to-reel", color:"var(--btn-primary-grad)", available:true, badge:"New" },
-  { id:"campaign", icon:"📢", label:"Campaign Generator", desc:"Generate 5–10 reels from one brief — perfect for social media campaigns", route:"/campaign", color:"#4dd0ff", available:true, badge:"New" },
-  { id:"text-to-music", icon:"🎵", label:"Text to Music", desc:"Generate original background music or full tracks from a text prompt", route:"/music", color:"#ec4899", available:true, badge:"New" },
-  { id:"url-to-video", icon:"🔗", label:"URL to Video", desc:"Paste a URL and we'll turn the content into a reel automatically", route:"/url-to-video", color:"#10b981", available:true, badge:"New" },
-  { id:"audio-to-video", icon:"🎙️", label:"Audio to Video", desc:"Upload audio or a podcast clip and get a video reel with matched visuals", route:"/audio-to-video", color:"#f59e0b", available:true, badge:"New" },
-  { id:"ppt-to-video", icon:"📊", label:"PPT to Video", desc:"Convert your presentation slides into an animated video reel", route:"/ppt-to-video", color:"#ef4444", available:true, badge:"New" },
-  { id:"screen-recorder", icon:"🖥️", label:"Screen Recording", desc:"Record your screen and turn it into a video reel with AI voiceover and captions.", route:"/screen-recorder", color:"#0ea5e9", available:true, badge:"New" },
-  { id:"webcam-recorder", icon:"📷", label:"Webcam Recording", desc:"Record yourself to camera and get a polished reel with AI captions and music.", route:"/webcam-recorder", color:"#6366f1", available:true, badge:"New" },
-  { id:"viral-hooks", icon:"🔥", label:"Viral Hooks", desc:"Generate 10 scroll-stopping opening lines using proven viral frameworks. Turn any hook into a reel in one click.", route:"/viral-hooks", color:"#ec4899", available:true, badge:"New" },
-  { id:"reframe360", icon:"🌐", label:"360° to Reel", desc:"Upload equirectangular footage from a GoPro Max or Insta360 — Onyx auto-tracks the person in frame and crops it into a normal reel.", route:"/reframe360", color:"#b48dff", available:false, badge:"Beta" },
+  { id:"blank-editor", icon:Clapperboard, label:"Blank Editor", desc:"Skip AI generation and templates — start with an empty timeline and build your reel from scratch", route:"/editor", color:"#94a3b8", available:true },
+  { id:"text-to-video", icon:FileText, label:"Text to Video", desc:"Turn your script or idea into a full reel with stock visuals, voiceover and music", route:"/create", color:"var(--btn-primary-grad)", available:true },
+  { id:"video-to-reel", icon:Video, label:"Video to Reel", desc:"Upload your footage and turn it into a polished short-form reel with AI editing, captions and music", route:"/video-to-reel", color:"var(--btn-primary-grad)", available:true, badge:"New" },
+  { id:"campaign", icon:Megaphone, label:"Campaign Generator", desc:"Generate 5–10 reels from one brief — perfect for social media campaigns", route:"/campaign", color:"#4dd0ff", available:true, badge:"New" },
+  { id:"text-to-music", icon:Music, label:"Text to Music", desc:"Generate original background music or full tracks from a text prompt", route:"/music", color:"#ec4899", available:true, badge:"New" },
+  { id:"url-to-video", icon:Link2, label:"URL to Video", desc:"Paste a URL and we'll turn the content into a reel automatically", route:"/url-to-video", color:"#10b981", available:true, badge:"New" },
+  { id:"audio-to-video", icon:Mic, label:"Audio to Video", desc:"Upload audio or a podcast clip and get a video reel with matched visuals", route:"/audio-to-video", color:"#f59e0b", available:true, badge:"New" },
+  { id:"ppt-to-video", icon:Presentation, label:"PPT to Video", desc:"Convert your presentation slides into an animated video reel", route:"/ppt-to-video", color:"#ef4444", available:true, badge:"New" },
+  { id:"screen-recorder", icon:MonitorPlay, label:"Screen Recording", desc:"Record your screen and turn it into a video reel with AI voiceover and captions.", route:"/screen-recorder", color:"#0ea5e9", available:true, badge:"New" },
+  { id:"webcam-recorder", icon:Camera, label:"Webcam Recording", desc:"Record yourself to camera and get a polished reel with AI captions and music.", route:"/webcam-recorder", color:"#6366f1", available:true, badge:"New" },
+  { id:"viral-hooks", icon:Flame, label:"Viral Hooks", desc:"Generate 10 scroll-stopping opening lines using proven viral frameworks. Turn any hook into a reel in one click.", route:"/viral-hooks", color:"#ec4899", available:true, badge:"New" },
+  { id:"compare", icon:Scale, label:"Model Compare", desc:"Run one prompt on 2–3 video models and compare the clips side by side. You see the exact price before anything is charged.", route:"/compare", color:"#b48dff", available:true, badge:"New" },
+  { id:"reframe360", icon:Globe, label:"360° to Reel", desc:"Upload equirectangular footage from a GoPro Max or Insta360 — Onyx auto-tracks the person in frame and crops it into a normal reel.", route:"/reframe360", color:"#b48dff", available:false, badge:"Beta" },
 ];
+
+// Card colours are bright accents; blend them toward the text colour so they stay readable on white and on dark.
+const readable = (c) => c.startsWith("var(") ? "var(--onyx-text)" : `color-mix(in srgb, ${c} 60%, var(--onyx-text))`;
 
 function usageColor(used, quota) {
   if (quota === null) return "#10b981";
@@ -64,7 +69,8 @@ export default function Studio() {
   const { ambassador } = useAmbassador();
   // Ambassadors don't get AI music generation (server-enforced); don't offer it.
   const features = ambassadorFeatures(ambassador);
-  const tools = TOOLS.filter((t) => t.id !== "text-to-music" || features.musicGeneration);
+  // 360° to Reel is only part built, so it is not offered in the Studio yet.
+  const tools = TOOLS.filter((t) => t.id !== "reframe360" && (t.id !== "text-to-music" || features.musicGeneration));
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -97,7 +103,7 @@ export default function Studio() {
         </div>
 
         {/* Tool grid */}
-        <div style={{ display:"grid", gridTemplateColumns:"repeat(3, 1fr)", gap:20 }}>
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap:20 }}>
           {tools.map(tool => (
             <div
               key={tool.id}
@@ -118,22 +124,22 @@ export default function Studio() {
                   position:"absolute", top:16, right:16,
                   padding:"3px 10px", borderRadius:20, fontSize:10, fontWeight:700,
                   background:tool.available ? tool.color+"20" : "var(--chip-bg)",
-                  color:tool.available ? tool.color : "var(--onyx-text-faint)",
+                  color:tool.available ? readable(tool.color) : "var(--onyx-text-faint)",
                   border:`1px solid ${tool.available ? tool.color+"40" : "var(--onyx-hairline-strong)"}`,
                   textTransform:"uppercase", letterSpacing:"0.5px",
                 }}>{tool.badge}</div>
               )}
               <div style={{
                 width:52, height:52, borderRadius:14,
-                background:tool.color+"15",
+                background:"var(--chip-bg)",
                 display:"flex", alignItems:"center", justifyContent:"center",
-                fontSize:24, marginBottom:16,
-                border:`1px solid ${tool.color}30`,
-              }}>{tool.icon}</div>
+                marginBottom:16, color:"var(--onyx-cyan)",
+                border:"1px solid var(--onyx-hairline-strong)",
+              }}><tool.icon size={24} strokeWidth={1.75} aria-hidden="true" /></div>
               <div style={{ fontSize:17, fontWeight:700, color:"var(--onyx-text)", marginBottom:8 }}>{tool.label}</div>
               <div style={{ fontSize:13, color:"var(--onyx-text-dim)", lineHeight:1.5 }}>{tool.desc}</div>
               {tool.available && (
-                <div style={{ marginTop:20, fontSize:12, color:tool.color, fontWeight:600 }}>Get started →</div>
+                <div style={{ marginTop:20, fontSize:12, color:readable(tool.color), fontWeight:600 }}>Get started →</div>
               )}
             </div>
           ))}

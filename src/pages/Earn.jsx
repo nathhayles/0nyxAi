@@ -1,29 +1,12 @@
 import { useEffect, useState } from "react"
 import { supabase } from "../supabaseClient"
 import SEO from "../components/SEO"
-
-const TIERS = [
-  { plan: "Starter", credits: 50, color: "#60a5fa" },
-  { plan: "Creator", credits: 150, color: "#7de0ff" },
-  { plan: "Pro / Agency", credits: 400, color: "#f59e0b" },
-]
+import "../styles/earn.css"
 
 const STEPS = [
-  {
-    num: 1,
-    title: "Create a reel on Onyx Reelz",
-    desc: "Build any reel using the Onyx editor — no special setup needed.",
-  },
-  {
-    num: 2,
-    title: "Share it — your affiliate link is embedded automatically",
-    desc: "When you share a reel, your unique referral code is attached. Anyone who clicks gets tagged to you.",
-  },
-  {
-    num: 3,
-    title: "Someone signs up and pays their first month",
-    desc: "The moment they complete their first subscription payment, credits land in your account.",
-  },
+  { num: 1, title: "Copy your link", desc: "Your personal link is below once you're signed in." },
+  { num: 2, title: "Share it", desc: "Send it to other creators or add it to your bio." },
+  { num: 3, title: "Sign-ups are recorded", desc: "When someone creates an account through your link, it is saved as your referral." },
 ]
 
 function generateCode(uid) {
@@ -40,7 +23,6 @@ export default function Earn() {
   const [user, setUser] = useState(null)
   const [refLink, setRefLink] = useState("")
   const [clicks, setClicks] = useState(null)
-  const [referrals, setReferrals] = useState(null)
   const [credits, setCredits] = useState(null)
   const [copied, setCopied] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -92,12 +74,6 @@ export default function Earn() {
           .select("*")
           .eq("ref_code", link.ref_code)
         setClicks(clickRows?.length ?? 0)
-
-        const { data: refRows } = await supabase
-          .from("users")
-          .select("id")
-          .eq("referred_by", link.ref_code)
-        setReferrals(refRows?.length ?? 0)
       }
 
       const { data: rewardRows } = await supabase
@@ -123,169 +99,50 @@ export default function Earn() {
   }
 
   return (
-    <div data-theme="onyx" style={{ minHeight: "100vh", background: "var(--onyx-bg)", color: "var(--onyx-text)", fontFamily: "Arial, Helvetica, sans-serif" }}>
+    <div className="earn">
       <SEO
-        title="Earn Credits - Affiliate Program"
-        description="Refer friends to Onyx Reelz and earn AI credits when they subscribe. Track your referral clicks and conversions from your dashboard."
+        title="Referral links"
+        description="Share your Onyx Reelz link and see how many people click it. Referral rewards are being updated."
         path="/earn"
       />
-      <div style={{ maxWidth: 900, margin: "0 auto", padding: "80px 24px" }}>
+      <div className="earn-wrap">
+        <header className="earn-hero">
+          <h1>Share Onyx Reelz</h1>
+          <p>Get your own link and see how many people click it.</p>
+          <p className="earn-note">Referral rewards are being updated, so no credits are being awarded for referrals at the moment.</p>
+        </header>
 
-        {/* Hero */}
-        <div style={{ textAlign: "center", marginBottom: 80 }}>
-          <h1 style={{ fontSize: "clamp(32px, 5vw, 52px)", fontWeight: 800, lineHeight: 1.1, marginBottom: 20, letterSpacing: "-0.02em" }}>
-            Earn free credits
-            <br />
-            <span style={{ background: "linear-gradient(90deg, #7de0ff, #60a5fa)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
-              by sharing your reels
-            </span>
-          </h1>
-          <p style={{ fontSize: 18, color: "rgba(255,255,255,0.5)", maxWidth: 540, margin: "0 auto", lineHeight: 1.65 }}>
-            Share your Onyx Reelz content and earn credits automatically every time
-            someone signs up and pays through your link — no extra work required.
-          </p>
-          {!loading && !user && (
-            <div style={{ marginTop: 36 }}>
-              <a
-                href="/login"
-                style={{
-                  display: "inline-block", padding: "14px 38px", borderRadius: 10,
-                  background: "linear-gradient(135deg, #4dd0ff, #3b82f6)", color: "#fff",
-                  fontWeight: 700, fontSize: 16, textDecoration: "none",
-                  boxShadow: "0 0 40px rgba(77,208,255,0.3)",
-                }}
-              >
-                Sign up to get your link →
-              </a>
+        <div className="earn-steps">
+          {STEPS.map(step => (
+            <div key={step.num} className="earn-card">
+              <span className="earn-num">{step.num}</span>
+              <h2>{step.title}</h2>
+              <p>{step.desc}</p>
             </div>
-          )}
+          ))}
         </div>
 
-        {/* How it works */}
-        <div style={{ marginBottom: 72 }}>
-          <h2 style={{ fontSize: 26, fontWeight: 700, marginBottom: 32, textAlign: "center", color: "rgba(255,255,255,0.85)" }}>
-            How it works
-          </h2>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 18 }}>
-            {STEPS.map((step) => (
-              <div key={step.num} style={{ background: "var(--onyx-bg-2)", border: "1px solid rgba(255,255,255,0.06)", borderRadius: 14, padding: "28px 24px" }}>
-                <div style={{
-                  width: 34, height: 34, borderRadius: "50%", background: "rgba(77,208,255,0.15)",
-                  border: "1px solid rgba(77,208,255,0.35)", display: "flex", alignItems: "center",
-                  justifyContent: "center", fontWeight: 700, color: "#7de0ff", marginBottom: 18, fontSize: 14,
-                }}>
-                  {step.num}
-                </div>
-                <h3 style={{ fontSize: 15, fontWeight: 700, marginBottom: 10, lineHeight: 1.35, color: "#fff" }}>
-                  {step.title}
-                </h3>
-                <p style={{ fontSize: 13, color: "rgba(255,255,255,0.4)", lineHeight: 1.65, margin: 0 }}>
-                  {step.desc}
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Reward tiers */}
-        <div style={{ marginBottom: 72 }}>
-          <h2 style={{ fontSize: 26, fontWeight: 700, marginBottom: 32, textAlign: "center", color: "rgba(255,255,255,0.85)" }}>
-            Reward tiers
-          </h2>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 18 }}>
-            {TIERS.map((tier) => (
-              <div key={tier.plan} style={{
-                background: "var(--onyx-bg-2)", border: `1px solid ${tier.color}25`,
-                borderRadius: 14, padding: "32px 24px", textAlign: "center",
-              }}>
-                <div style={{ fontSize: 12, fontWeight: 700, color: tier.color, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 14 }}>
-                  {tier.plan} plan
-                </div>
-                <div style={{ fontSize: 48, fontWeight: 800, color: "#fff", lineHeight: 1, marginBottom: 6 }}>
-                  {tier.credits}
-                </div>
-                <div style={{ fontSize: 13, color: "rgba(255,255,255,0.35)" }}>credits per referral</div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* User section */}
         {loading ? (
-          <div style={{ textAlign: "center", color: "rgba(255,255,255,0.25)", padding: "40px 0" }}>Loading…</div>
+          <p className="earn-loading">Loading…</p>
         ) : user ? (
           <>
-            {/* Affiliate link */}
-            <div style={{ background: "var(--onyx-bg-2)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: 14, padding: "28px 28px", marginBottom: 20 }}>
-              <h3 style={{ fontSize: 17, fontWeight: 700, margin: "0 0 18px" }}>Your affiliate link</h3>
-              <div style={{ display: "flex", gap: 10 }}>
-                <input
-                  readOnly
-                  value={refLink}
-                  style={{
-                    flex: 1, background: "var(--onyx-bg)", border: "1px solid rgba(255,255,255,0.09)",
-                    borderRadius: 8, padding: "11px 14px", color: "rgba(255,255,255,0.7)",
-                    fontSize: 14, outline: "none", minWidth: 0,
-                  }}
-                />
-                <button
-                  onClick={handleCopy}
-                  style={{
-                    padding: "11px 24px", borderRadius: 8,
-                    background: copied ? "#10b981" : "rgba(77,208,255,0.75)",
-                    color: "#fff", fontWeight: 700, fontSize: 14, border: "none",
-                    cursor: "pointer", whiteSpace: "nowrap", transition: "background 0.15s", flexShrink: 0,
-                  }}
-                >
-                  {copied ? "Copied!" : "Copy link"}
-                </button>
+            <div className="earn-card">
+              <h2>Your referral link</h2>
+              <div className="earn-link">
+                <input readOnly value={refLink} aria-label="Your referral link" />
+                <button type="button" className="earn-btn" onClick={handleCopy}>{copied ? "Copied!" : "Copy link"}</button>
               </div>
-              <p style={{ fontSize: 12, color: "rgba(255,255,255,0.25)", margin: "12px 0 0" }}>
-                Credits are awarded automatically when a referred user completes their first subscription payment.
-              </p>
             </div>
-
-            {/* Stats */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 18 }}>
-              <div style={{ background: "var(--onyx-bg-2)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: 14, padding: "28px" }}>
-                <div style={{ fontSize: 11, color: "rgba(255,255,255,0.35)", marginBottom: 10, textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 700 }}>
-                  Total Clicks
-                </div>
-                <div style={{ fontSize: 44, fontWeight: 800 }}>{clicks ?? "—"}</div>
-              </div>
-              <div style={{ background: "var(--onyx-bg-2)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: 14, padding: "28px" }}>
-                <div style={{ fontSize: 11, color: "rgba(255,255,255,0.35)", marginBottom: 10, textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 700 }}>
-                  Total Referrals
-                </div>
-                <div style={{ fontSize: 44, fontWeight: 800 }}>{referrals ?? "—"}</div>
-              </div>
-              <div style={{ background: "var(--onyx-bg-2)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: 14, padding: "28px" }}>
-                <div style={{ fontSize: 11, color: "rgba(255,255,255,0.35)", marginBottom: 10, textTransform: "uppercase", letterSpacing: "0.08em", fontWeight: 700 }}>
-                  Credits Earned
-                </div>
-                <div style={{ fontSize: 44, fontWeight: 800 }}>{credits ?? "—"}</div>
-              </div>
+            <div className="earn-stats">
+              <div className="earn-card"><span>Link clicks</span><strong>{clicks ?? "—"}</strong></div>
+              <div className="earn-card"><span>Credits earned</span><strong>{credits ?? "—"}</strong></div>
             </div>
           </>
         ) : (
-          <div style={{ background: "var(--onyx-bg-2)", border: "1px solid rgba(255,255,255,0.07)", borderRadius: 14, padding: "56px 24px", textAlign: "center" }}>
-            <h3 style={{ fontSize: 22, fontWeight: 700, marginBottom: 12 }}>Get your affiliate link</h3>
-            <p style={{ color: "rgba(255,255,255,0.4)", marginBottom: 30, fontSize: 15, lineHeight: 1.6 }}>
-              Create a free account to receive your unique referral link
-              <br />
-              and start earning credits from every referral.
-            </p>
-            <a
-              href="/login"
-              style={{
-                display: "inline-block", padding: "14px 38px", borderRadius: 10,
-                background: "linear-gradient(135deg, #4dd0ff, #3b82f6)", color: "#fff",
-                fontWeight: 700, fontSize: 16, textDecoration: "none",
-                boxShadow: "0 0 40px rgba(77,208,255,0.25)",
-              }}
-            >
-              Sign up for free →
-            </a>
+          <div className="earn-card earn-cta">
+            <h2>Get your link</h2>
+            <p>Create a free account to receive your referral link.</p>
+            <a className="earn-btn" href="/signup">Sign up for free</a>
           </div>
         )}
       </div>

@@ -108,16 +108,18 @@ code { background: #11131a; padding: 2px 6px; border-radius: 6px; border: 1px so
 
 /* ── GLOBAL BACKGROUND ───────────────────────────────────────── */
 body.has-bg {
-  background: url("/background.jpg") center center / cover no-repeat fixed;
+  background:
+    radial-gradient(ellipse 55% 45% at 8% 0%, rgba(150,110,255,0.14), transparent 70%),
+    radial-gradient(ellipse 50% 45% at 96% 8%, rgba(60,190,255,0.10), transparent 70%),
+    #06080d;
+  background-attachment: fixed;
 }
 
 [data-theme="opal"] body.has-bg {
   background:
-    radial-gradient(ellipse 70% 60% at 15% 20%, rgba(150,222,235,0.18), transparent 60%),
-    radial-gradient(ellipse 60% 50% at 85% 80%, rgba(206,192,255,0.15), transparent 60%),
-    radial-gradient(ellipse 50% 40% at 80% 15%, rgba(255,205,228,0.15), transparent 60%),
-    linear-gradient(165deg, #fbfbff 0%, #f4f5fb 48%, #f7f4fa 100%);
-  background-color: #f7f7fb;
+    radial-gradient(ellipse 55% 45% at 8% 0%, rgba(122,86,214,0.10), transparent 70%),
+    radial-gradient(ellipse 50% 45% at 96% 8%, rgba(30,150,200,0.09), transparent 70%),
+    #f7f7fb;
   background-attachment: fixed;
 }
 

@@ -24,7 +24,14 @@ import { STYLE_PRESETS } from "../config/stylePresets.js";
 import { voiceIsInVideo } from "../utils/lipSyncState.js";
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures, AMBASSADOR_RATIOS } from "../utils/ambassador.js";
-import { trimStartBy, trimEndBy } from "../utils/clipTiming.js";
+import { trimStartActions, trimEndBy } from "../utils/clipTiming.js";
+import { newGestureId, createGestureTracker } from "../utils/historyStack.js";
+import { rulerDrag, secondsAtX } from "../utils/rulerGesture.js";
+import { duckPoints, voiceSpans, DUCK_LEVELS } from "../utils/musicDuck.js";
+
+// The clip-volume slider: one drag = one undo step.
+const volumeSliderGesture = createGestureTracker();
+import TipWrap from "./TipWrap.js";
 
 // ─── constants ────────────────────────────────────────────────────────────────
 const TRACK_H       = 48;   // px per track row
@@ -245,7 +252,7 @@ function RulerBase({ zoom, scrollLeft, totalSec, onScrub, livePlayheadRef, isPla
     const sc   = ref.current?.closest('[data-sequencer-scroll]');
     const rect = (sc ?? ref.current)?.getBoundingClientRect();
     const sl   = sc ? sc.scrollLeft : 0;
-    return Math.max(0, Math.min(totalSec, (clientX - (rect?.left ?? 0) + sl) / zoom));
+    return secondsAtX({ clientX, left: rect?.left ?? 0, scrollLeft: sl, zoom, totalSec });
   }
 
   function handleMouseDown(e) {
@@ -319,18 +326,13 @@ function RulerBase({ zoom, scrollLeft, totalSec, onScrub, livePlayheadRef, isPla
     // loop-region rubber-band updated during the drag itself; the preview
     // never moved until mouseup, and even then only if you HADN'T moved).
     const startSec = clickSec;
-    let moved = false;
+    const shiftKey = e.shiftKey; // only Shift+drag sets a loop region (utils/rulerGesture.js)
     const scrubber = createRafScrubber(onScrub);
     onScrub(startSec);
     function onMove(ev) {
-      if (Math.abs(ev.clientX - startX) > 4) moved = true;
-      const endSec = getCanvasSec(ev.clientX);
-      scrubber.onMove(endSec);
-      if (moved) {
-        const a = Math.min(startSec, endSec);
-        const b = Math.max(startSec, endSec);
-        onLoopChange(a, b > a ? b : a + 0.5);
-      }
+      const { scrubTo, loop } = rulerDrag({ startSec, endSec: getCanvasSec(ev.clientX), movedPx: ev.clientX - startX, shiftKey });
+      scrubber.onMove(scrubTo);
+      if (loop) onLoopChange(loop[0], loop[1] > loop[0] ? loop[1] : loop[0] + 0.5);
     }
     function onUp() {
       window.removeEventListener("mousemove", onMove);
@@ -349,7 +351,7 @@ function RulerBase({ zoom, scrollLeft, totalSec, onScrub, livePlayheadRef, isPla
     <div ref={ref} onMouseDown={handleMouseDown} style={{
       position: "sticky", top: 0, zIndex: 10,
       height: RULER_H, overflow: "hidden", cursor: "col-resize",
-      borderBottom: "0.5px solid rgba(255,255,255,0.08)", userSelect: "none", flexShrink: 0,
+      borderBottom: "0.5px solid var(--st-edge, rgba(255,255,255,0.1))", userSelect: "none", flexShrink: 0,
       background: "var(--panel-bg)",
     }}>
       <svg width="100%" height={RULER_H} style={{ display: "block", overflow: "visible" }}>
@@ -538,8 +540,8 @@ function VolumeEnvelope({ clip, w, dispatch, trackKey, trackVolume }) {
       : [{ x: 0, y: baselineY }, { x: w, y: baselineY }];
   const polylineStr = lineXY.map(p => `${p.x},${p.y}`).join(" ");
 
-  function commit(nextPoints) {
-    dispatch({ type: "SET_VOLUME_POINTS", clipId: clip.id, points: nextPoints });
+  function commit(nextPoints, gesture) {
+    dispatch({ type: "SET_VOLUME_POINTS", clipId: clip.id, points: nextPoints, gesture });
   }
 
   // Double-click the line itself (not a handle) → insert a point at the
@@ -571,6 +573,7 @@ function VolumeEnvelope({ clip, w, dispatch, trackKey, trackVolume }) {
     const svgEl = e.currentTarget.closest('[data-clip-envelope]');
     const minT = idx > 0 ? sorted[idx - 1].t + 0.01 : 0;
     const maxT = idx < sorted.length - 1 ? sorted[idx + 1].t - 0.01 : clipDuration;
+    const gesture = newGestureId(); // dragging a point is one undo step
     setDragging(true);
 
     function onMove(ev) {
@@ -581,7 +584,7 @@ function VolumeEnvelope({ clip, w, dispatch, trackKey, trackVolume }) {
       const t = clamp((x / w) * clipDuration, minT, Math.max(minT, maxT));
       const v = yToValue(y);
       const next = sorted.map((p, i) => (i === idx ? { t, v } : p));
-      commit(next);
+      commit(next, gesture);
     }
     function onUp() {
       setDragging(false);
@@ -688,9 +691,10 @@ function ClipBlock({ clip, zoom, selected, onSelect, onTrimStart, onTrimEnd, onD
         opacity: voiceInVideo ? 0.45 : 1,
         background: selected
           ? `linear-gradient(180deg, ${trackColor}cc, ${trackColor}88)`
-          : `linear-gradient(180deg, ${trackDimColor}, rgba(0,0,0,0.25))`,
+          : `var(--clip-${trackKey}, linear-gradient(180deg, ${trackDimColor}, rgba(0,0,0,0.25)))`,
+        ...(clip.thumbnail && !isAudio ? { backgroundImage: `url("${clip.thumbnail}")`, backgroundSize: "auto 100%", backgroundRepeat: "repeat-x" } : null),
         border: selected
-          ? `1px solid ${trackColor}`
+          ? `2px solid var(--st-acc, ${trackColor})`
           : `0.5px solid ${trackColor}55`,
         cursor: "grab",
         overflow: "hidden",
@@ -716,15 +720,12 @@ function ClipBlock({ clip, zoom, selected, onSelect, onTrimStart, onTrimEnd, onD
         flex: 1, minWidth: 0, padding: "0 10px 0 10px",
         display: "flex", alignItems: "center", gap: 4, overflow: "hidden",
       }}>
-        {clip.thumbnail && !isAudio && w > 40 && (
-          <img src={clip.thumbnail} alt="" style={{
-            height: 30, width: 22, objectFit: "cover", borderRadius: 3,
-            flexShrink: 0, opacity: 0.85,
-          }}/>
-        )}
         {w > 50 && (
           <span style={{
-            fontSize: 9.5, fontWeight: 600, color: "rgba(255,255,255,0.9)",
+            fontSize: 9.5, fontWeight: 700,
+            color: clip.thumbnail && !isAudio ? "#fff" : "var(--st-clip-text, #fff)",
+            background: clip.thumbnail && !isAudio ? "rgba(5,6,12,0.72)" : "transparent",
+            padding: clip.thumbnail && !isAudio ? "1px 6px" : 0, borderRadius: 6, position: "relative",
             overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
             letterSpacing: "0.02em",
           }}>
@@ -801,7 +802,7 @@ function ClipBlock({ clip, zoom, selected, onSelect, onTrimStart, onTrimEnd, onD
 // (SequencerPanel) re-rendering on every playback tick.
 function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
                     onScrub, onDrop, dispatch, snapEnabled, snapTgts, onDeleteScene,
-                    scenes, setCtxMenu, updateScene, setActiveScene, onOpenTransitionPanel }) {
+                    scenes, setCtxMenu, updateScene, setActiveScene, onOpenTransitionPanel, videoTrack }) {
   const meta = trackMeta(track);
   const trackRef = useRef(null);
   const [rejectFlash, setRejectFlash] = useState(false);
@@ -819,6 +820,7 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
     e.preventDefault();
     const startX    = e.clientX;
     const startTime = clip.startTime;
+    const gesture   = newGestureId(); // the whole drag is one undo step
 
     function onMove(ev) {
       const dx       = ev.clientX - startX;
@@ -834,7 +836,7 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
         if (distL <= distR && snapL !== null) newStart = snapL;
         else if (snapR !== null)              newStart = Math.max(0, snapR - dur);
       }
-      dispatch({ type: "MOVE_CLIP", clipId: clip.id, startTime: newStart });
+      dispatch({ type: "MOVE_CLIP", clipId: clip.id, startTime: newStart, gesture });
     }
     function onUp() {
       window.removeEventListener("mousemove", onMove);
@@ -848,16 +850,12 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
   const onTrimStart = useCallback((e, clip) => {
     e.preventDefault();
     const startX     = e.clientX;
-    const origStart  = clip.startTime;
+    const gesture    = newGestureId(); // the whole trim is one undo step
 
     function onMove(ev) {
-      const dx   = ev.clientX - startX;
-      const dSec = dx / zoom;
-      // utils/clipTiming.js: moves the source start by dSec * speed (it used
-      // to move it by dSec, wrong for any clip not at 1x).
-      const { trimStart, trimEnd, shift } = trimStartBy(clip, dSec);
-      dispatch({ type: "TRIM_CLIP", clipId: clip.id, trimStart, trimEnd });
-      dispatch({ type: "MOVE_CLIP", clipId: clip.id, startTime: Math.max(0, origStart + shift) });
+      const dSec = (ev.clientX - startX) / zoom;
+      // utils/clipTiming.js trimStartActions: the trim (and, off the video track, the move with the head)
+      for (const action of trimStartActions(clip, dSec, gesture)) dispatch(action);
     }
     function onUp() {
       window.removeEventListener("mousemove", onMove);
@@ -871,12 +869,13 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
   const onTrimEnd = useCallback((e, clip) => {
     e.preventDefault();
     const startX    = e.clientX;
+    const gesture   = newGestureId(); // the whole trim is one undo step
 
     function onMove(ev) {
       const dx       = ev.clientX - startX;
       const dSec     = dx / zoom;
       const { trimStart, trimEnd } = trimEndBy(clip, dSec);
-      dispatch({ type: "TRIM_CLIP", clipId: clip.id, trimStart, trimEnd });
+      dispatch({ type: "TRIM_CLIP", clipId: clip.id, trimStart, trimEnd, gesture });
     }
     function onUp() {
       window.removeEventListener("mousemove", onMove);
@@ -926,7 +925,7 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
       }
       // Dropping on a scene (video track) or on the music track replaces what's
       // there, like the panels' Apply; anywhere else adds a clip if it fits.
-      const decision = resolveTimelineDrop(track, media, { cursorTime, time });
+      const decision = resolveTimelineDrop(track, media, { cursorTime, time, videoTrack });
       if (decision.action === "reject") {
         flashReject();
         return;
@@ -967,8 +966,8 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
       style={{
         position: "relative", height: TRACK_H, flexShrink: 0,
         width: totalWidth, minWidth: "100%",
-        borderBottom: "0.5px solid rgba(255,255,255,0.05)",
-        background: rejectFlash ? "rgba(239,68,68,0.25)" : "rgba(0,0,0,0.15)",
+        borderBottom: "0.5px solid var(--st-edge, rgba(255,255,255,0.1))",
+        background: rejectFlash ? "rgba(239,68,68,0.25)" : "var(--st-well, rgba(0,0,0,0.15))",
         transition: "background 0.15s",
       }}
     >
@@ -1017,7 +1016,7 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
             {hasNext && clip.sceneId && (
               <TransitionHandle
                 x={clipRight}
-                color={pipColor || 'rgba(255,255,255,0.2)'}
+                color={pipColor || 'var(--st-edge, rgba(255,255,255,0.2))'}
                 transitionType={transitionToNext || 'cut'}
                 duration={transitionDuration}
                 onDurationChange={d => {
@@ -1046,6 +1045,8 @@ function ClipContextMenu({ ctxMenu, onClose, dispatch, updateScene, onDeleteScen
   const isVideo = !!clip.sceneId;
   const isBRoll = !clip.sceneId && trackKey === "broll";
   const isFX    = trackKey === "fx" || (!clip.sceneId && !isBRoll);
+  // voice, music, SFX and stem clips: fade in / out are 0.3 s volume ramps in the preview and the export
+  const isAudioClip = trackKey === "voiceover" || trackKey === "music" || trackKey === "sfx" || String(trackKey || "").startsWith("stem-");
 
   const fadeIn  = !!clip.fadeIn;
   const fadeOut = !!clip.fadeOut;
@@ -1090,7 +1091,7 @@ function ClipContextMenu({ ctxMenu, onClose, dispatch, updateScene, onDeleteScen
     padding: "4px 14px 2px", fontSize: 10, fontWeight: 700, letterSpacing: "0.07em",
     color: "rgba(77,208,255,0.6)", textTransform: "uppercase",
   };
-  const divider = { margin: "4px 0", borderTop: "0.5px solid rgba(255,255,255,0.08)" };
+  const divider = { margin: "4px 0", borderTop: "0.5px solid var(--st-edge, rgba(255,255,255,0.1))" };
   const toggleItem = (active, label, onClick) => (
     <button style={{ ...itemStyle(false), display: "flex", alignItems: "center", gap: 8 }} onClick={onClick}>
       <span style={{ width: 14, height: 14, borderRadius: 3, border: "1px solid rgba(255,255,255,0.3)",
@@ -1104,7 +1105,7 @@ function ClipContextMenu({ ctxMenu, onClose, dispatch, updateScene, onDeleteScen
   return createPortal(
     <div ref={menuRef} style={menuStyle} onClick={e => e.stopPropagation()}>
 
-      {(isVideo || isBRoll) && (
+      {(isVideo || isBRoll || isAudioClip) && (
         <>
           {toggleItem(fadeIn,  "Fade in (0.3s)",  () => dispatch({ type: "UPDATE_CLIP", clipId: clip.id, changes: { fadeIn:  !fadeIn  } }))}
           {toggleItem(fadeOut, "Fade out (0.3s)", () => dispatch({ type: "UPDATE_CLIP", clipId: clip.id, changes: { fadeOut: !fadeOut } }))}
@@ -1160,15 +1161,16 @@ function SequencerPanelBase({
   timelineState, dispatch,
   isPlaying, livePlayheadRef, onPlayPause,
   scenes, activeScene, setActiveScene,
-  updateScene,
+  updateScene, onTightenGaps, onSetVoiceover,
   globalMusicUrl, globalMusicName,
-  musicVolume, voiceoverVolume,
+  musicVolume, setMusicVolume, voiceoverVolume,
   totalDuration: totalDurationProp,
   onSeek,
   loopEnabled, onLoopEnabledChange,
   loopIn, loopOut, onLoopChange,
   ratio, onRatioChange,
   onUndo, onRedo,
+  onSnapToBeat, canSnapToBeat,
   onUpdateActiveScene,
   captionsVisible, onCaptionsToggle,
   safeZoneEnabled, onSafeZoneToggle, safeZonePlatform, onSafeZonePlatformChange,
@@ -1362,6 +1364,12 @@ function SequencerPanelBase({
       dispatch({ type: "UPDATE_CLIP", clipId: clip.id, changes: { src: fullUrl, thumbnail: thumb } });
       return;
     }
+    // Audio dropped on the voice-over track over a scene: becomes that scene's voice-over (the user's own
+    // recording), same fields as a generated voice (utils/ownRecording.js, applied by EditorV2).
+    if (decision.action === "set-voiceover") {
+      if (fullUrl && decision.clip?.sceneId != null) onSetVoiceover?.(decision.clip.sceneId, { ...media, url: fullUrl });
+      return;
+    }
     // Dropped on the music track: becomes the reel's music, same as Apply
     // (EditorV2 rebuilds the one spanning music clip from it).
     if (decision.action === "replace-music" && onReplaceMusic) {
@@ -1415,7 +1423,7 @@ function SequencerPanelBase({
       setBeatBpm(null);
       setBpmError("");
     }
-  }, [dispatch, timelineState, updateScene, onSfxOutOfRange, onReplaceMusic, onReplaceSceneMedia]);
+  }, [dispatch, timelineState, updateScene, onSfxOutOfRange, onReplaceMusic, onReplaceSceneMedia, onSetVoiceover]);
 
   // ── scrub ─────────────────────────────────────────────────────────────────
   const handleScrub = useCallback((time) => {
@@ -1480,9 +1488,19 @@ function SequencerPanelBase({
     dispatch({ type: "SLOW_MO_REGION", loopIn, loopOut });
   }
 
+  // "Fade down under voice": the music clip's volume keyframes from where the voice-over clips sit
+  const [duckLevel, setDuckLevel] = useState("medium");
+  const voiceClips = useMemo(() => timelineState.tracks.find(t => t.key === "voiceover")?.clips || [], [timelineState.tracks]);
+  const fadeMusicUnderVoice = useCallback((clip) => {
+    const points = duckPoints({ spans: voiceSpans(voiceClips), clipStart: clip.startTime || 0, clipLength: (clip.trimEnd - clip.trimStart) || 0, level: DUCK_LEVELS[duckLevel] });
+    if (points) dispatch({ type: "SET_VOLUME_POINTS", clipId: clip.id, points, gesture: newGestureId() });
+  }, [voiceClips, duckLevel, dispatch]);
   const selectedClip = useMemo(() =>
     timelineState.tracks.flatMap(t => t.clips).find(c => c.id === selected) || null,
   [timelineState.tracks, selected]);
+  // The music clip has no volume of its own: the export (and the preview) play it at the one Music volume, so its slider here IS that
+  // slider (it used to be a dead copy of the default 60 that changed nothing).
+  const selectedIsMusic = useMemo(() => !!selected && !!timelineState.tracks.find(t => t.key === "music")?.clips.some(c => c.id === selected), [timelineState.tracks, selected]);
 
   const tracks = useMemo(() => {
     const base = TRACK_ORDER.map(key => timelineState.tracks.find(t => t.key === key)).filter(Boolean);
@@ -1510,8 +1528,8 @@ function SequencerPanelBase({
       <div style={{
         height: 36, flexShrink: 0, display: "flex", alignItems: "center",
         padding: "0 8px", gap: 4,
-        borderBottom: isOpal ? "0.5px solid rgba(0,0,0,0.1)" : "0.5px solid rgba(255,255,255,0.08)",
-        background: isOpal ? "rgba(240,248,255,0.9)" : "rgba(0,0,0,0.3)",
+        borderBottom: isOpal ? "0.5px solid rgba(0,0,0,0.1)" : "0.5px solid var(--st-edge, rgba(255,255,255,0.1))",
+        background: "transparent",
         color: isOpal ? "#06121b" : "inherit",
       }}>
         <TlBtn onClick={() => { document.activeElement?.blur(); onPlayPause(); }} title={isPlaying ? "Pause (Space)" : "Play (Space)"}>
@@ -1520,18 +1538,18 @@ function SequencerPanelBase({
 
         <Div/>
 
-        <TlBtn onClick={splitAtPlayhead} title="Split at playhead" disabled={!selected}>
-          <ScissorsIcon/>
+        <TlBtn onClick={splitAtPlayhead} title="Split at playhead" tip="editor.split" disabled={!selected}>
+          <ScissorsIcon/><span className="onyx-tl-label">Cut</span>
         </TlBtn>
-        <TlBtn onClick={deleteSelected} title="Delete selected (Del)" disabled={!selected}>
-          <TrashIcon/>
+        <TlBtn onClick={deleteSelected} title="Delete selected (Del)" tip="editor.delete" disabled={!selected}>
+          <TrashIcon/><span className="onyx-tl-label">Delete</span>
         </TlBtn>
         <TlBtn onClick={toggleMuteSelected} title="Mute selected" disabled={!selected}>
-          <MuteIcon/>
+          <MuteIcon/><span className="onyx-tl-label">Mute</span>
         </TlBtn>
         <TlBtn onClick={() => selected && dispatch({ type:"DUPLICATE_CLIP", clipId:selected })}
           title="Duplicate clip (Cmd+D)" disabled={!selected}>
-          ⧉
+          ⧉<span className="onyx-tl-label">Duplicate</span>
         </TlBtn>
 
         <Div/>
@@ -1539,25 +1557,44 @@ function SequencerPanelBase({
         <TlBtn
           onClick={() => dispatch({ type: "TOGGLE_SNAP" })}
           title="Magnetic snap (S)"
+          tip="editor.snap"
           active={snapEnabled}
         >
-          <MagnetIcon/>
+          <MagnetIcon/><span className="onyx-tl-label">Snap</span>
         </TlBtn>
         <TlBtn
           onClick={() => dispatch({ type: "SNAP_ALL_VO_TO_SCENES" })}
           title="Snap all voiceovers back to their scenes"
         >
-          <span style={{ fontSize: 11 }}>🔗</span>
+          🔗<span className="onyx-tl-label">Snap VO</span>
         </TlBtn>
+        {onTightenGaps && (
+          <TlBtn
+            onClick={onTightenGaps}
+            title="Tighten gaps: shorten each scene to its voice plus 0.3 s of silence. Videos longer than their voice are left alone."
+          >
+            <span style={{ fontSize: 10, whiteSpace: "nowrap" }}>Tighten gaps</span>
+          </TlBtn>
+        )}
+        {onSnapToBeat && (
+          <TlBtn
+            onClick={onSnapToBeat}
+            title={canSnapToBeat ? "Snap cuts to the beat of the music" : "Snap cuts to beat: needs music and at least two scenes"}
+            disabled={!canSnapToBeat}
+          >
+            🎵<span className="onyx-tl-label">Snap to beat</span>
+          </TlBtn>
+        )}
 
         <Div/>
 
         <TlBtn
           onClick={() => onLoopEnabledChange?.(!loopEnabled)}
-          title={loopEnabled ? "Loop: on — click to disable" : "Loop: off — drag ruler to set region, then enable"}
+          title={loopEnabled ? "Loop: on — click to disable" : "Loop: off — Shift+drag the ruler to set a region, then enable"}
+          tip="editor.loop"
           active={loopEnabled}
         >
-          <LoopIcon/>
+          <LoopIcon/><span className="onyx-tl-label">Loop</span>
         </TlBtn>
         {loopEnabled && loopOut !== null && loopOut > loopIn && (
           <span style={{ fontSize: 9, fontFamily: "monospace", color: "#4dd0ff",
@@ -1599,7 +1636,7 @@ function SequencerPanelBase({
         {ambFeatures.fadr && musicClipUrl && !beatBpm && !bpmAnalysing && (
           <button
             onClick={detectBpm}
-            title="Detect this track's tempo to snap clips to the beat (2 credits)"
+            data-tip="editor.detectBpm"
             style={{ fontSize: 9.5, fontFamily: "monospace", color: "#a78bfa", background: "transparent", border: "0.5px solid rgba(124,58,237,0.4)", borderRadius: 4, padding: "1px 6px", cursor: "pointer" }}>
             ♩ Detect BPM · 2 credits
           </button>
@@ -1651,8 +1688,8 @@ function SequencerPanelBase({
         {onUndo && (
           <>
             <Div/>
-            <button onClick={onUndo} title="Undo (Cmd+Z)" style={{ background: "var(--chip-bg)", border: "0.5px solid rgba(255,255,255,0.14)", borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: "var(--onyx-text-dim)", fontSize: 11, fontFamily: "inherit" }}>↩</button>
-            <button onClick={onRedo} title="Redo (Cmd+Shift+Z)" style={{ background: "var(--chip-bg)", border: "0.5px solid rgba(255,255,255,0.14)", borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: "var(--onyx-text-dim)", fontSize: 11, fontFamily: "inherit" }}>↪</button>
+            <button onClick={onUndo} aria-label="Undo" data-tip="editor.undo" style={{ background: "var(--chip-bg)", border: "0.5px solid var(--st-edge, rgba(255,255,255,0.1))", borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: "var(--onyx-text-dim)", fontSize: 11, fontFamily: "inherit" }}>↩</button>
+            <button onClick={onRedo} aria-label="Redo" data-tip="editor.redo" style={{ background: "var(--chip-bg)", border: "0.5px solid var(--st-edge, rgba(255,255,255,0.1))", borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: "var(--onyx-text-dim)", fontSize: 11, fontFamily: "inherit" }}>↪</button>
           </>
         )}
 
@@ -1669,11 +1706,11 @@ function SequencerPanelBase({
                   }
                   setColorGradeOpen(p => !p);
                 }}
-                title="Colour grade"
+                aria-label="Colour grade" data-tip="editor.colourGrade"
                 style={{ background: colorGradeOpen ? "rgba(77,208,255,0.12)" : "var(--chip-bg)", border: `0.5px solid ${colorGradeOpen ? "rgba(77,208,255,0.4)" : "var(--onyx-hairline-strong)"}`, borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: colorGradeOpen ? "#4dd0ff" : "var(--onyx-text-dim)", fontSize: 13, fontFamily: "inherit", display: "flex", alignItems: "center" }}
               >◑</button>
               {colorGradeOpen && colorGradePos && createPortal(
-                <div ref={colorGradePopoverRef} style={{ position: "fixed", bottom: colorGradePos.bottom, right: colorGradePos.right, width: 200, background: "rgba(10,14,22,0.97)", border: "0.5px solid rgba(255,255,255,0.14)", borderRadius: 10, padding: "12px 14px", boxShadow: "0 8px 32px rgba(0,0,0,0.5)", zIndex: 9999 }}>
+                <div ref={colorGradePopoverRef} style={{ position: "fixed", bottom: colorGradePos.bottom, right: colorGradePos.right, width: 200, background: "rgba(10,14,22,0.97)", border: "0.5px solid var(--st-edge, rgba(255,255,255,0.1))", borderRadius: 10, padding: "12px 14px", boxShadow: "0 8px 32px rgba(0,0,0,0.5)", zIndex: 9999 }}>
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
                     <span style={{ fontSize: 10, fontWeight: 700, color: "var(--onyx-text-dim)", textTransform: "uppercase", letterSpacing: "0.07em" }}>Colour grade</span>
                     <HelpTooltip topic="colorGrade" />
@@ -1721,7 +1758,7 @@ function SequencerPanelBase({
                     const activePresetId = activeSceneObj?.stylePresetId || null;
                     const activeOptions = activeSceneObj?.stylePresetOptions || {};
                     return (
-                      <div style={{ marginTop: 12, paddingTop: 10, borderTop: "0.5px solid rgba(255,255,255,0.1)" }}>
+                      <div style={{ marginTop: 12, paddingTop: 10, borderTop: "0.5px solid var(--st-edge, rgba(255,255,255,0.1))" }}>
                         <div style={{ fontSize: 10, fontWeight: 600, color: "var(--onyx-text-faint)", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 6 }}>Style</div>
                         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: activePresetId === "vhs-analog" ? 6 : 0 }}>
                           {STYLE_PRESETS.map((preset) => {
@@ -1779,7 +1816,7 @@ function SequencerPanelBase({
             <Div/>
             <button
               onClick={() => onCaptionsToggle?.()}
-              title="Toggle captions preview"
+              aria-label="Toggle captions preview" data-tip="editor.captions"
               style={{ background: captionsVisible ? "rgba(77,208,255,0.12)" : "var(--chip-bg)", border: `0.5px solid ${captionsVisible ? "rgba(77,208,255,0.4)" : "var(--onyx-hairline-strong)"}`, borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: captionsVisible ? "#4dd0ff" : "var(--onyx-text-faint)", fontSize: 11, fontWeight: 700, fontFamily: "inherit" }}
             >CC</button>
             <HelpTooltip topic="captions" />
@@ -1792,7 +1829,7 @@ function SequencerPanelBase({
             <Div/>
             <button
               onClick={() => onSafeZoneToggle?.()}
-              title="Toggle platform safe-zone overlay (approximate UI reference, not pixel-perfect)"
+              aria-label="Toggle platform safe-zone overlay" data-tip="editor.safeZone"
               style={{ background: safeZoneEnabled ? "rgba(255,80,80,0.12)" : "var(--chip-bg)", border: `0.5px solid ${safeZoneEnabled ? "rgba(255,80,80,0.4)" : "var(--onyx-hairline-strong)"}`, borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: safeZoneEnabled ? "#ff6b6b" : "var(--onyx-text-faint)", fontSize: 11, fontWeight: 700, fontFamily: "inherit" }}
             >Safe Zone</button>
             {safeZoneEnabled && (
@@ -1828,13 +1865,15 @@ function SequencerPanelBase({
             <span style={{ fontSize: 9.5, color: isOpal ? "rgba(6,18,27,0.6)" : "var(--onyx-text-faint)" }}>
               {selectedClip.label || "Clip"} · {(selectedClip.trimEnd - selectedClip.trimStart).toFixed(1)}s
             </span>
-            <input type="range" min={0} max={100} step={1}
-              value={selectedClip.volume ?? 100}
-              onChange={e => dispatch({ type: "VOLUME_CLIP", clipId: selected, volume: Number(e.target.value) })}
+            <input type="range" min={0} max={100} step={1} {...(selectedIsMusic ? {} : volumeSliderGesture.bind)}
+              value={selectedIsMusic ? (musicVolume ?? 60) : (selectedClip.volume ?? 100)}
+              onChange={e => selectedIsMusic
+                ? setMusicVolume?.(Number(e.target.value))
+                : dispatch({ type: "VOLUME_CLIP", clipId: selected, volume: Number(e.target.value), gesture: volumeSliderGesture.id() })}
               style={{ width: 56, accentColor: "var(--onyx-cyan)", cursor: "pointer" }}
-              title="Clip volume"/>
+              title={selectedIsMusic ? "Music volume (the same as the Music panel's slider)" : "Clip volume"}/>
             <span style={{ fontSize: 9, color: isOpal ? "rgba(6,18,27,0.6)" : "var(--onyx-text-faint)", fontFamily: "monospace", minWidth: 22 }}>
-              {selectedClip.volume ?? 100}%
+              {selectedIsMusic ? (musicVolume ?? 60) : (selectedClip.volume ?? 100)}%
             </span>
             {/* Speed controls -- explicit "Speed" label + divider before the
                 ramp-preset group added 2026-08-27 (UX audit finding: these
@@ -1868,12 +1907,36 @@ function SequencerPanelBase({
               </div>
               </>
             )}
+            {selectedClip.trackKey === "music" && (
+              <>
+              <Div/>
+              {(() => {
+                const clipLen = (selectedClip.trimEnd - selectedClip.trimStart) || 0;
+                const any = !!duckPoints({ spans: voiceSpans(voiceClips), clipStart: selectedClip.startTime || 0, clipLength: clipLen });
+                return (
+                  <div style={{ display:"flex", alignItems:"center", gap:4 }}>
+                    <TlBtn
+                      onClick={() => fadeMusicUnderVoice(selectedClip)}
+                      disabled={!any}
+                      title={any ? "Fade down under voice: sets volume keyframes so the music dips under every voice-over and comes back up between them. Drag the points to adjust." : "No voice-over under this music clip to fade under"}
+                    >
+                      <span style={{ fontSize: 10, whiteSpace: "nowrap" }}>Fade down under voice</span>
+                    </TlBtn>
+                    <select value={duckLevel} onChange={(e) => setDuckLevel(e.target.value)} title="How far the music dips under a voice"
+                      style={{ fontSize: 10, background: "var(--chip-bg)", color: "var(--onyx-text-dim)", border: "none", borderRadius: 4, padding: "2px 4px" }}>
+                      <option value="subtle">Subtle</option><option value="medium">Medium</option><option value="strong">Strong</option>
+                    </select>
+                  </div>
+                );
+              })()}
+              </>
+            )}
             {selectedClip.trackKey === "voiceover" && selectedClip.sceneId && (
               <TlBtn
                 onClick={() => dispatch({ type: "SNAP_VO_TO_SCENE", clipId: selected })}
                 title={`Snap voiceover to scene ${selectedClip.sceneId}`}
               >
-                <span style={{ fontSize: 11 }}>🔗</span>
+                🔗<span className="onyx-tl-label">Snap VO</span>
               </TlBtn>
             )}
           </>
@@ -1886,12 +1949,12 @@ function SequencerPanelBase({
         {/* Track header column — scrolls in sync with track area */}
         <div ref={headerRef} style={{
           width: HEADER_W, flexShrink: 0,
-          borderRight: "0.5px solid rgba(255,255,255,0.08)",
+          borderRight: "0.5px solid var(--st-edge, rgba(255,255,255,0.1))",
           display: "flex", flexDirection: "column",
           overflowY: "scroll",  // allows scrollTop assignment; scrollbar hidden below
           scrollbarWidth: "none",
         }}>
-          <div style={{ height: RULER_H, flexShrink: 0, borderBottom: "0.5px solid rgba(255,255,255,0.08)" }}/>
+          <div style={{ height: RULER_H, flexShrink: 0, borderBottom: "0.5px solid var(--st-edge, rgba(255,255,255,0.1))" }}/>
 
           {tracks.map(track => {
             const meta = trackMeta(track);
@@ -1902,8 +1965,8 @@ function SequencerPanelBase({
                 height: TRACK_H, flexShrink: 0, display: "flex", flexDirection: "column",
                 justifyContent: "center",
                 padding: "4px 6px 4px 8px", gap: 2,
-                borderBottom: isOpal ? "0.5px solid rgba(0,0,0,0.08)" : "0.5px solid rgba(255,255,255,0.05)",
-                background: isOpal ? "rgba(240,248,255,0.7)" : "rgba(0,0,0,0.2)",
+                borderBottom: isOpal ? "0.5px solid rgba(0,0,0,0.08)" : "0.5px solid var(--st-edge, rgba(255,255,255,0.1))",
+                background: "transparent",
               }}>
                 {/* icon + label */}
                 <div style={{ display: "flex", alignItems: "center", gap: 4, overflow: "hidden" }}>
@@ -1958,7 +2021,7 @@ function SequencerPanelBase({
           style={{
             flex: 1, overflowX: "auto", overflowY: "auto", position: "relative",
             scrollbarWidth: "thin",
-            scrollbarColor: "rgba(255,255,255,0.1) transparent",
+            scrollbarColor: "var(--st-edge, rgba(255,255,255,0.1)) transparent",
           }}
         >
           <div style={{ width: totalWidth, position: "relative", display: "flex", flexDirection: "column" }}>
@@ -1981,6 +2044,7 @@ function SequencerPanelBase({
               <TrackRow
                 key={track.key}
                 track={track}
+                videoTrack={tracks.find(t => t.key === "video")}
                 zoom={zoom}
                 scrollLeft={scrollLeft}
                 selected={selected}
@@ -2060,19 +2124,24 @@ function SequencerPanelBase({
 export default memo(SequencerPanelBase);
 
 // ─── micro icon components ────────────────────────────────────────────────────
-function TlBtn({ onClick, title, disabled, active, children }) {
+// `tip` (an id in data/tooltips.js) replaces the native title tooltip; the title text then
+// becomes the accessible name.
+function TlBtn({ onClick, title, tip, disabled, active, children }) {
+  // The tip goes through TipWrap so it still shows while the button is disabled.
   return (
-    <button onClick={onClick} title={title} disabled={disabled} style={{
-      width: 26, height: 26, borderRadius: 6, border: "none",
-      background: active ? "rgba(77,208,255,0.15)" : "transparent",
-      color: disabled ? "var(--onyx-text-faint)" : active ? "#4dd0ff" : "var(--onyx-text-dim)",
-      cursor: disabled ? "default" : "pointer",
-      display: "flex", alignItems: "center", justifyContent: "center",
-      transition: "background 0.1s, color 0.1s",
-      flexShrink: 0,
-    }}>
-      {children}
-    </button>
+    <TipWrap tip={tip}>
+      <button className="onyx-tl-btn" onClick={onClick} title={tip ? undefined : title} aria-label={tip ? title : undefined} disabled={disabled} style={{
+        minWidth: 30, height: 30, padding: "0 7px", gap: 5, borderRadius: 6, border: "none",
+        background: active ? "rgba(77,208,255,0.15)" : "transparent",
+        color: disabled ? "var(--onyx-text-faint)" : active ? "var(--st-acc, #4dd0ff)" : "var(--onyx-text-dim)",
+        cursor: disabled ? "default" : "pointer",
+        display: "flex", alignItems: "center", justifyContent: "center",
+        transition: "background 0.1s, color 0.1s",
+        flexShrink: 0,
+      }}>
+        {children}
+      </button>
+    </TipWrap>
   );
 }
 

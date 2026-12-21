@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../supabaseClient.js";
 import { getAuthHeaders } from "../utils/auth.js";
+import { applyMusicToReel } from "../utils/applyMusicToReel.js";
 import HelpTooltip from "../components/HelpTooltip.jsx";
 import { storeSafeMessage } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
@@ -102,20 +103,6 @@ function formatDuration(secs) {
   const m = Math.floor(n / 60);
   const s = n % 60;
   return m > 0 ? `${m}:${String(s).padStart(2, "0")}` : `${s}s`;
-}
-
-function applyTrackToEditor(track, reelKey = "onyx_editor_autosave_v2") {
-  try {
-    const raw = localStorage.getItem(reelKey);
-    const existing = raw ? JSON.parse(raw) : {};
-    localStorage.setItem(reelKey, JSON.stringify({
-      ...existing,
-      globalMusicUrl: track.url,
-      globalMusicName: track.name || track.title || "",
-      musicVolume: existing.musicVolume ?? 60,
-      savedAt: new Date().toISOString(),
-    }));
-  } catch {}
 }
 
 const STEM_META = {
@@ -448,6 +435,7 @@ export default function Music() {
   const [reels, setReels] = useState([]);
   const [pendingApplyTrack, setPendingApplyTrack] = useState(null);
   const [reelSearch, setReelSearch] = useState('');
+  const [reelsLoading, setReelsLoading] = useState(false);
   const [appliedReelId, setAppliedReelId] = useState(null);
 
   useEffect(() => {
@@ -700,11 +688,13 @@ export default function Music() {
   // ===========================
 
   const loadReels = async () => {
+    setReelsLoading(true);
     try {
       const res = await fetch("/api/reels", { headers: await getAuthHeaders() });
       const data = await res.json().catch(() => []);
       setReels(Array.isArray(data) ? data : []);
     } catch (_) { setReels([]); }
+    finally { setReelsLoading(false); }
   };
 
   function applyTrack(track) {
@@ -793,8 +783,12 @@ export default function Music() {
       }
       return;
     }
-    const reelKey = `onyx_editor_autosave_${reel.id}`;
-    applyTrackToEditor(pendingApplyTrack, reelKey);
+    try {
+      await applyMusicToReel(reel.id, pendingApplyTrack, await getAuthHeaders());
+    } catch (e) {
+      alert(`Couldn't add the music: ${e.message}`);
+      return;
+    }
     setAppliedId(pendingApplyTrack.id || pendingApplyTrack.url);
     setAppliedReelId(reel.id);
     setApplyMsg(`"${pendingApplyTrack.name || pendingApplyTrack.title || "Track"}" applied to "${reel.title || "Reel"}" — open the Editor to use it.`);
@@ -1572,7 +1566,10 @@ export default function Music() {
                 style={{ width: "100%", display: "flex", alignItems: "center", gap: 10, padding: 10, marginBottom: 12, border: "1px dashed rgba(77,208,255,0.4)", borderRadius: 10, background: "rgba(77,208,255,0.08)", color: "#7de0ff", cursor: (creatingProject || appliedReelId) ? "default" : "pointer", fontSize: 13, fontWeight: 600 }}>
                 <span style={{ fontSize: 16 }}>＋</span> {creatingProject ? "Creating project…" : "Create New Project"}
               </button>
-              {reels.length === 0 && (
+              {reelsLoading && reels.length === 0 && (
+                <div style={{ textAlign: "center", padding: "32px 0", color: "var(--onyx-text-faint)", fontSize: 13 }}>Loading your reels…</div>
+              )}
+              {!reelsLoading && reels.length === 0 && (
                 <div style={{ textAlign: "center", padding: "32px 0", color: "var(--onyx-text-faint)", fontSize: 13 }}>No existing reels. Create a new project above, or create a reel in the Editor first.</div>
               )}
               <div style={{ display: "grid", gap: 8 }}>

@@ -1,6 +1,10 @@
 import React from "react";
 import { makeClip } from "../reducers/timelineReducer.js";
 import { FONTS } from "../data/fonts.js";
+import { createGestureTracker } from "../utils/historyStack.js";
+
+// A slider drag is ONE undo step (every move of it carries the same gesture id).
+const sliderGesture = createGestureTracker();
 
 const btn = { padding: "6px 10px", borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: "pointer", border: "0.5px solid var(--onyx-hairline-strong)", background: "var(--chip-bg)", color: "var(--onyx-text-dim)" };
 const label = { fontSize: 10, fontWeight: 700, color: "#94a3b8", textTransform: "uppercase", letterSpacing: "1.2px", marginBottom: 4 };
@@ -44,7 +48,7 @@ export default function TextPanel({ dispatch, playhead, selectedClip, brand }) {
 
   function update(changes) {
     if (!dispatch || !selectedClip) return;
-    dispatch({ type: "UPDATE_CLIP", clipId: selectedClip.id, changes });
+    dispatch({ type: "UPDATE_CLIP", clipId: selectedClip.id, changes, gesture: sliderGesture.id() });
   }
 
   return (
@@ -121,7 +125,7 @@ export default function TextPanel({ dispatch, playhead, selectedClip, brand }) {
               Font Size <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0, color: "#64748b" }}>({Math.round(selectedClip.sizePct ?? 8)}%)</span>
             </div>
             <input
-              type="range"
+              type="range" {...sliderGesture.bind}
               min={2} max={40} step={0.5}
               value={selectedClip.sizePct ?? 8}
               onChange={e => update({ sizePct: parseFloat(e.target.value) })}
@@ -165,7 +169,7 @@ export default function TextPanel({ dispatch, playhead, selectedClip, brand }) {
               Position X <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0, color: "#64748b" }}>({Math.round(selectedClip.xPct ?? 50)}%)</span>
             </div>
             <input
-              type="range"
+              type="range" {...sliderGesture.bind}
               min={0} max={100} step={1}
               value={selectedClip.xPct ?? 50}
               onChange={e => update({ xPct: parseFloat(e.target.value) })}
@@ -179,7 +183,7 @@ export default function TextPanel({ dispatch, playhead, selectedClip, brand }) {
               Position Y <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0, color: "#64748b" }}>({Math.round(selectedClip.yPct ?? 50)}%)</span>
             </div>
             <input
-              type="range"
+              type="range" {...sliderGesture.bind}
               min={0} max={100} step={1}
               value={selectedClip.yPct ?? 50}
               onChange={e => update({ yPct: parseFloat(e.target.value) })}
@@ -237,7 +241,7 @@ export default function TextPanel({ dispatch, playhead, selectedClip, brand }) {
 
         </div>
       ) : (
-        <div style={{ padding: "24px 16px", textAlign: "center", color: "var(--onyx-text-mute)", fontSize: 12 }}>
+        <div style={{ padding: "24px 16px", textAlign: "center", color: "var(--onyx-text-dim)", fontSize: 12 }}>
           Click <strong style={{ color: "#a78bfa" }}>+ Add Text</strong> to place a text overlay on the FX track at the current playhead.<br /><br />
           Click a text clip on the preview to edit it here.
         </div>

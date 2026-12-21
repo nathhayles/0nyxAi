@@ -11,8 +11,10 @@ import { getAuthHeaders } from "../utils/auth.js";
 import { generateReelTitle } from "../utils/autoTitle.js";
 import { usePlayheadTicker } from "../hooks/usePlayheadTicker.js";
 import { renderStroke } from "../utils/paintBrush.js";
-import { TRANSITION_CATALOG, normalizeTransition } from "../utils/transitions.js";
+import { TRANSITION_CATALOG } from "../utils/transitions.js";
+import { applyTransition } from "../utils/transitionPreview.js";
 import "../styles/editor.css";
+import "../styles/editorPolish.css";
 
 import SequencerPanel   from "../components/SequencerPanel.jsx";
 import StoryboardPanel, { previousSceneVideoUrl } from "../components/StoryboardPanel.jsx";
@@ -38,13 +40,30 @@ import Toast from "../components/Toast.jsx";
 import { useToast } from "../state/useToast.jsx";
 import { bucketFilesByAssetType } from "../utils/mediaType.js";
 import SafeZoneOverlay from "../components/SafeZoneOverlay.jsx";
-import { PLATFORM_SAFE_ZONES } from "../data/platformSafeZones.js";
+import { PLATFORM_SAFE_ZONES, SAFE_ZONE_PLATFORMS } from "../data/platformSafeZones.js";
+import { musicRequestFields } from "../utils/musicPlacement.js";
+import { envelopeLocalTime, sourceAudioVolumeAt } from "../utils/clipTiming.js";
+import { resolveCaptionPosition, captionPreviewPosition, captionPreviewMaxWidth, captionPreviewBoxSizing, captionBoxPreviewStyles } from "../utils/captionPlacement.js";
 import DesktopOnlyGate from "../components/DesktopOnlyGate.jsx";
+import BeatSnapSheet from "../components/BeatSnapSheet.jsx";
+import { createHistory, newGestureId } from "../utils/historyStack.js";
+import { mergeVoiceoverSettings } from "../utils/timelineReload.js";
+import { voicePiecesForVideoClip, karaokeFileTime } from "../utils/voiceoverExport.js";
+import { chunkKaraokeWords, activeBlockIndex, blockColourFor, contrastText } from "../utils/captionBlocks.js";
+import { previewGain, explainSilentGain } from "../utils/previewGain.js";
+import { trackLevel, clipFadeSeconds } from "../utils/audioLevels.js";
+import { queueNotice, applyQueueNotice, requestCancel, pollRenderJob, calmEnd, CANCELLED_TEXT } from "../utils/largeReelQueue.js";
 import { stripNarrationTags } from "../utils/narrationTags.js";
 import { TALKING_PRESENTER, PRESENTER_CAPABILITIES, presenterSceneBody } from "../utils/talkingPresenter.js";
 import { voiceoverReplacedChanges, resyncedChanges, voiceInVideoSceneIds } from "../utils/lipSyncState.js";
 import { fitSceneDuration, anchorVoiceoverClips } from "../utils/sceneAutoFit.js";
+import { voiceFitDuration, planTightenGaps, isImageScene, planLengthFromProbe } from "../utils/voiceGap.js";
+import { checkOwnRecording, applyOwnRecording } from "../utils/ownRecording.js";
+import { probeAudioSeconds, fetchWordTimings } from "../utils/ownRecordingNet.js";
 import { shouldHoldForVoiceover } from "../utils/voiceoverStartGate.js";
+import { voiceVolumeLevel01 } from "../utils/voiceVolume.js";
+import { playClipElement, clearPlayFailed, makeWarnOnce } from "../utils/previewPlay.js";
+
 import { purchasesAllowed, NO_CREDITS_TEXT } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
 import useAmbassador from "../hooks/useAmbassador.js";
@@ -52,6 +71,10 @@ import { ambassadorFeatures } from "../utils/ambassador.js";
 import { exportTrimEnd } from "../utils/clipTiming.js";
 import { defaultVideoModelFor } from "../utils/defaultVideoModel.js";
 import { sceneResolution } from "../utils/videoResolution.js";
+import TipWrap from "../components/TipWrap.js";
+import { previewBg, clampAlpha } from "../utils/captionBg.js";
+
+const previewWarnOnce = makeWarnOnce(); // "why is this clip silent", once per clip per page session
 
 // ── Error boundary ────────────────────────────────────────────────────────────
 class Safe extends React.Component {
@@ -166,6 +189,15 @@ const SIDEBAR_TABS = [
   { key: "paint",       label: "Paint",        icon: "paint"       },
 ];
 
+// The 13 tools, grouped into four workspaces shown in the header.
+const WORKSPACES = [
+  { key: "create",    label: "Create",    icon: "film",  tools: ["storyboard", "visuals", "library", "broll"] },
+  { key: "sound",     label: "Sound",     icon: "music", tools: ["voiceover", "audio", "sfx"] },
+  { key: "style",     label: "Style",     icon: "text",  tools: ["text", "elements", "transitions", "paint", "branding"] },
+  { key: "presenter", label: "Presenter", icon: "user",  tools: ["avatar"] },
+];
+const workspaceOf = tool => WORKSPACES.find(w => w.tools.includes(tool)) || WORKSPACES[0];
+
 const EDITOR_ICONS = {
   storyboard:  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>`,
   media:       `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 9 5 3-5 3V9z"/></svg>`,
@@ -207,6 +239,13 @@ function Glyph({ name, size, color, stroke }) {
     music:   "M9 18V6l11-2v12M6 18a3 3 0 100-6 3 3 0 000 6zM17 16a3 3 0 100-6 3 3 0 000 6z",
     save:    "M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2zM17 21v-8H7v8M7 3v5h8",
     grade:   "M12 2a10 10 0 100 20A10 10 0 0012 2zM12 2v20",
+    type:    "M5 7V4h14v3M12 4v16M9 20h6",
+    user:    "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0",
+    caption: "M3 5h18v14H3zM10 10a2 2 0 100 4M17 10a2 2 0 100 4",
+    shield:  "M4 5h16v14H4zM8 9h8v6H8z",
+    expand:  "M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5",
+    shrink:  "M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5",
+    help:    "M9 9a3 3 0 114 2.8c-.7.3-1 .9-1 1.7M12 17h.01",
     folder:  "M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2z",
   };
   if (name === "play") return React.createElement("svg", { width: size, height: size, viewBox: "0 0 24 24", fill: color, stroke: "none" }, React.createElement("path", { d: "M7 5l12 7-12 7V5z" }));
@@ -234,11 +273,25 @@ function OnyxMark() {
 }
 
 // ── Toolbar ───────────────────────────────────────────────────────────────────
-function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags, onTagsChange, saved, theme, onThemeToggle, onExport, onMagicResize, onShare, onPublish, onSave, onAddScene, toast, brandId }) {
+function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags, onTagsChange, saved, theme, onThemeToggle, onExport, onMagicResize, onShare, onPublish, onSave, onAddScene, toast, brandId, activeTab, onTab, onToggleTheme }) {
   const [editing, setEditing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadDragging, setUploadDragging] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [menu, setMenu] = useState(null); // "share" | "help" | null
+  const { ambassador } = useAmbassador();
+  // Ambassador accounts don't get avatars (HeyGen; server-enforced), so the
+  // Presenter workspace isn't offered to them.
+  const spaces = WORKSPACES.filter(w => w.key !== "presenter" || ambassadorFeatures(ambassador).avatars);
+  const activeSpace = workspaceOf(activeTab).key;
+  useEffect(() => {
+    if (!menu) return;
+    const close = e => { if (!e.target.closest?.(".onyx-menu-wrap")) setMenu(null); };
+    const esc = e => { if (e.key === "Escape") setMenu(null); };
+    document.addEventListener("mousedown", close);
+    window.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); window.removeEventListener("keydown", esc); };
+  }, [menu]);
   const [tagsInput, setTagsInput] = useState((tags || []).join(", "));
   const uploadInputRef = useRef(null);
 
@@ -269,15 +322,8 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
   };
 
   return (
-    <div style={{
-      height: 52, flexShrink: 0, display: "flex", alignItems: "center",
-      padding: "0 14px", gap: 10,
-      borderBottom: "0.5px solid var(--onyx-hairline-strong, rgba(255,255,255,0.14))",
-      background: "var(--toolbar-bg, rgba(6,9,15,0.85))",
-      backdropFilter: "blur(24px)", WebkitBackdropFilter: "blur(24px)",
-      position: "relative", zIndex: 100,
-    }}>
-      <button onClick={() => { window.location.href = '/dashboard'; }} style={{ background: "none", border: "none", color: "var(--onyx-text-dim,rgba(241,245,251,0.62))", cursor: "pointer", padding: 4, borderRadius: 6, display: "flex" }}>
+    <div className="onyx-header onyx-card">
+      <button data-tip="editor.back" aria-label="Back to dashboard" onClick={() => { window.location.href = '/dashboard'; }} style={{ background: "none", border: "none", color: "var(--onyx-text-dim,rgba(241,245,251,0.62))", cursor: "pointer", padding: 4, borderRadius: 6, display: "flex" }}>
         <Glyph name="arrowL" size={15}/>
       </button>
       <OnyxMark/>
@@ -298,7 +344,7 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
       <div style={{ position: "relative" }}>
         <button
           onClick={() => setDetailsOpen(p => !p)}
-          title="Description & tags"
+          data-tip="editor.details" aria-label="Description & tags"
           style={{ background: detailsOpen ? "rgba(77,208,255,0.12)" : "var(--chip-bg, rgba(255,255,255,0.06))", border: `0.5px solid ${detailsOpen ? "rgba(77,208,255,0.4)" : "var(--onyx-hairline-strong,rgba(255,255,255,0.14))"}`, borderRadius: 6, padding: "3px 8px", cursor: "pointer", color: detailsOpen ? "#4dd0ff" : "var(--onyx-text-dim)", fontSize: 11, fontFamily: "inherit" }}
         >Details</button>
         {detailsOpen && (
@@ -327,7 +373,7 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
           "the create action" without competing with Export's primary
           weight (both used to be the same gradient, diluting the
           hierarchy -- editor-chrome-visual-polish pass 2026-08-28). */}
-      <button onClick={onAddScene} className="btn-secondary" style={{ borderColor: "var(--onyx-cyan,#4dd0ff)", color: "var(--onyx-cyan,#4dd0ff)", padding: "5px 11px", fontWeight: 600, fontSize: 11.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 5 }}>
+      <button data-tip="editor.addScene" onClick={onAddScene} className="btn-secondary" style={{ borderColor: "var(--onyx-cyan,#4dd0ff)", color: "var(--onyx-cyan,#4dd0ff)", padding: "5px 11px", fontWeight: 600, fontSize: 11.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 5 }}>
         + Add Scene
       </button>
 
@@ -340,54 +386,70 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
         style={{ display: "none" }}
         onChange={(e) => handleUploadPicked(e.target.files)}
       />
-      <button
-        onClick={() => uploadInputRef.current?.click()}
-        onDragOver={(e) => { e.preventDefault(); setUploadDragging(true); }}
-        onDragLeave={() => setUploadDragging(false)}
-        onDrop={(e) => { e.preventDefault(); setUploadDragging(false); handleUploadPicked(e.dataTransfer.files); }}
-        disabled={uploading}
-        className="btn-secondary"
-        style={{ padding: "5px 11px", fontWeight: 600, fontSize: 11.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 5, outline: uploadDragging ? "2px solid #4dd0ff" : "none", outlineOffset: 1 }}
-      >
-        {uploading ? "Uploading…" : "Upload"}
-      </button>
+      <TipWrap tip="editor.upload">
+        <button
+          onClick={() => uploadInputRef.current?.click()}
+          onDragOver={(e) => { e.preventDefault(); setUploadDragging(true); }}
+          onDragLeave={() => setUploadDragging(false)}
+          onDrop={(e) => { e.preventDefault(); setUploadDragging(false); handleUploadPicked(e.dataTransfer.files); }}
+          disabled={uploading}
+          className="btn-secondary"
+          style={{ padding: "5px 11px", fontWeight: 600, fontSize: 11.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 5, outline: uploadDragging ? "2px solid #4dd0ff" : "none", outlineOffset: 1 }}
+        >
+          {uploading ? "Uploading…" : "Upload"}
+        </button>
+      </TipWrap>
 
-      <div style={{ flex: 1 }}/>
+      <div className="onyx-spaces-wrap">
+        <nav className="onyx-spaces" aria-label="Workspaces">
+          {spaces.map(w => (
+            <button key={w.key} className={`onyx-space${activeSpace === w.key ? " active" : ""}`} aria-current={activeSpace === w.key ? "page" : undefined}
+              onClick={() => onTab(activeSpace === w.key ? activeTab : w.tools[0])}>
+              <Glyph name={w.icon === "text" ? "type" : w.icon} size={15}/><span>{w.label}</span>
+            </button>
+          ))}
+        </nav>
+      </div>
 
       {/* Theme toggle -- lowest emphasis, a preference not an action */}
-      <button onClick={onThemeToggle} className="btn-ghost" style={{ padding: "5px 10px", fontSize: 11, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 5 }}>
+      <button data-tip="editor.theme" onClick={onThemeToggle} className="btn-ghost" style={{ padding: "5px 10px", fontSize: 11, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 5 }}>
         <Glyph name={theme === "onyx" ? "sun" : "moon"} size={12} color="var(--onyx-cyan,#4dd0ff)"/>
         {theme === "onyx" ? "Opal" : "Onyx"}
       </button>
 
       {/* Save */}
-      <button onClick={onSave} className="btn-secondary" style={{ padding: "6px 13px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6 }}>
+      <button data-tip="editor.save" onClick={onSave} className="btn-secondary" style={{ padding: "6px 13px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6 }}>
         <Glyph name="save" size={13} color="var(--onyx-cyan,#4dd0ff)"/> Save
       </button>
 
-      {/* Share */}
-      <button onClick={onShare} className="btn-secondary" style={{ padding: "6px 13px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6 }}>
-        <Glyph name="share" size={13} color="var(--onyx-cyan,#4dd0ff)"/> Share
-      </button>
-
-      {/* Publish */}
-      <button onClick={onPublish} className="btn-secondary" style={{ padding: "6px 13px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6 }}>
-        <Glyph name="upload" size={13} color="var(--onyx-cyan,#4dd0ff)"/> Publish
-      </button>
-
-      {/* Magic Resize v1 -- batch multi-format export of the already-rendered
-          reel, secondary to the main Export action (which is what actually
-          produces the reel content in the first place). */}
-      <button onClick={onMagicResize} className="btn-secondary" style={{ padding: "6px 13px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6 }} title="Export this reel at other aspect ratios (no new AI generation)">
-        <Glyph name="download" size={13} color="var(--onyx-cyan,#4dd0ff)"/> Other formats
-      </button>
+      <div className="onyx-menu-wrap">
+        <button className="btn-secondary onyx-hbtn" aria-haspopup="menu" aria-expanded={menu === "share"} onClick={() => setMenu(m => m === "share" ? null : "share")}>
+          <Glyph name="share" size={13} color="var(--onyx-cyan,#4dd0ff)"/> Share ▾
+        </button>
+        {menu === "share" && (
+          <div className="onyx-menu" role="menu">
+            <button role="menuitem" data-tip="editor.share" onClick={() => { setMenu(null); onShare(); }}><Glyph name="share" size={14}/> Copy share link</button>
+            <button role="menuitem" data-tip="editor.publish" onClick={() => { setMenu(null); onPublish(); }}><Glyph name="upload" size={14}/> Publish</button>
+            <button role="menuitem" data-tip="editor.magicResize" onClick={() => { setMenu(null); onMagicResize(); }}><Glyph name="download" size={14}/> Other formats</button>
+          </div>
+        )}
+      </div>
 
       {/* Export -- the one true primary action in this toolbar: the actual
           end-goal a user is working toward. */}
-      <button onClick={onExport} className="btn-primary" style={{ padding: "6px 14px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, boxShadow: "0 1px 0 rgba(255,255,255,0.4) inset,0 4px 14px rgba(77,208,255,0.35)" }}>
+      <button data-tip="editor.export" onClick={onExport} className="btn-primary" style={{ padding: "6px 14px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6, boxShadow: "0 1px 0 rgba(255,255,255,0.4) inset,0 4px 14px rgba(77,208,255,0.35)" }}>
         <Glyph name="download" size={13} color="var(--btn-primary-text,#06121b)"/> Export
       </button>
       <HelpTooltip topic="export" />
+      <div className="onyx-menu-wrap">
+        <button className="btn-secondary onyx-hbtn" aria-label="Help and feedback" aria-haspopup="menu" aria-expanded={menu === "help"} onClick={() => setMenu(m => m === "help" ? null : "help")}>Help</button>
+        {menu === "help" && (
+          <div className="onyx-menu" role="menu">
+            <button role="menuitem" onClick={() => { setMenu(null); window.dispatchEvent(new CustomEvent("onyx-open-chat")); }}>Chat with support</button>
+            <button role="menuitem" onClick={() => { setMenu(null); window.dispatchEvent(new CustomEvent("onyx-open-feedback")); }}>Send feedback</button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -401,252 +463,77 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
 // regardless of how many of the 12 tabs there are. That vertical-clipping
 // risk (not a horizontal one) was the original reason always-visible labels
 // were deferred; this layout sidesteps it instead of accepting the risk.
-const RAIL_WIDTH = 136;
-
 function Sidebar({ open, activeTab, setActiveTab, children }) {
-  // Ambassador accounts don't get avatars (HeyGen; server-enforced), so the
-  // tab isn't offered.
-  const { ambassador } = useAmbassador();
-  const ambF = ambassadorFeatures(ambassador);
-  const tabs = SIDEBAR_TABS.filter((t) => t.key !== "avatar" || ambF.avatars);
+  const space = workspaceOf(activeTab);
+  const tabs = space.tools.map(k => SIDEBAR_TABS.find(t => t.key === k)).filter(Boolean);
   return (
-    <div style={{ width: open ? RAIL_WIDTH + 320 : RAIL_WIDTH, flexShrink: 0, borderRight: "0.5px solid var(--onyx-hairline-strong,rgba(255,255,255,0.14))", background: "var(--panel-bg,rgba(6,9,15,0.5))", display: "flex", flexDirection: "column", transition: "width 0.2s ease", overflow: "hidden", position: "relative", zIndex: 10 }}>
-      {/* Icon rail */}
-      <div style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: RAIL_WIDTH, display: "flex", flexDirection: "column", alignItems: "stretch", paddingTop: 8, paddingLeft: 6, paddingRight: 6, gap: 2, borderRight: open ? "0.5px solid var(--onyx-hairline,rgba(255,255,255,0.07))" : "none" }}>
-        {tabs.map((t, idx) => (
-          <button key={t.key} onClick={() => setActiveTab(t.key)} title={t.label}
-            className={activeTab === t.key ? "btn-ghost active" : "btn-ghost"}
-            style={{ height: 34, border: "0.5px solid transparent", cursor: "pointer", display: "flex", flexDirection: "row", alignItems: "center", gap: 8, paddingLeft: 8, fontSize: 14 }}>
-            <EditorIcon name={t.icon} />
-            <span style={{ fontSize: 11.5, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t.label}</span>
-          </button>
-        ))}
-      </div>
-      {open && <div style={{ marginLeft: RAIL_WIDTH, width: `calc(100% - ${RAIL_WIDTH}px)`, overflowY: "auto", overflowX: "hidden" }}>{children}</div>}
+    <div className={`onyx-panel${open ? "" : " closed"}${activeTab === "storyboard" ? " wide" : ""}`}>
+      {open && <>
+        <div className="onyx-pills" role="tablist" aria-label={`${space.label} tools`}>
+          {tabs.map(t => (
+            <button key={t.key} role="tab" aria-selected={activeTab === t.key} aria-label={t.label} data-tip={`editor.tab.${t.key}`}
+              className={`onyx-pill${activeTab === t.key ? " active" : ""}`} onClick={() => setActiveTab(t.key)}>
+              <EditorIcon name={t.icon} />
+              <span>{t.label}</span>
+            </button>
+          ))}
+        </div>
+        <div className="onyx-panel-body">{children}</div>
+      </>}
     </div>
   );
 }
 
-// ── Preview transition helper ────────────────────────────────────────────────
-// ── Preview transition helper ────────────────────────────────────────────────
-// Simulates the export-side transition (see backend applyTransition() in
-// routes/render.js) using CSS transforms/opacity for the live in-editor
-// scrub/playback preview. This is an approximation, not a pixel match --
-// several catalog types (pixelize, radial) have no reasonable CSS
-// equivalent and fall back to a fade simulation here, while still
-// rendering their real, distinct ffmpeg preset in the actual export.
-// Setting a CSS "from" state and starting a transition to its "to" state in
-// the same single requestAnimationFrame callback is a known browser gotcha:
-// the browser can coalesce both style writes into one paint, since the
-// "from" state was never actually flushed to the screen -- the transition
-// then has nothing to interpolate from and jumps straight to the end state,
-// looking exactly like an instant cut. A nested (double) rAF forces a real
-// paint of the "from" state before the transition + "to" state are applied.
-// Confirmed live 2026-08-29: every transition type was resolving instantly
-// despite a real configured duration, traced to this exact single-rAF gap.
-function doubleRAF(fn) {
-  requestAnimationFrame(() => requestAnimationFrame(fn));
-}
-
-function applyTransition(rawType, rawDirection, duration, cur, nxt, onDone) {
-  const { type, direction } = normalizeTransition(rawType, rawDirection);
-  const DUR = Math.min(Math.max(duration || 0.5, 0.2), 2);
-  nxt.style.visibility = "visible";
-  nxt.style.transform = "";
-  cur.style.transform = "";
-
-  if (type === "cut") {
-    nxt.style.opacity = "1";
-    nxt.style.transition = "";
-    cur.style.visibility = "hidden";
-    cur.style.opacity = "0";
-    cur.style.transition = "";
-    onDone();
-    return;
-  }
-  if (type === "slide") {
-    const axis = (direction === "up" || direction === "down") ? "Y" : "X";
-    const sign = (direction === "left" || direction === "up") ? 1 : -1;
-    nxt.style.opacity = "1";
-    nxt.style.transform = `translate${axis}(${sign * 100}%)`;
-    nxt.style.transition = "";
-    cur.style.transition = "";
-    doubleRAF(() => {
-      nxt.style.transition = `transform ${DUR}s ease`;
-      nxt.style.transform = `translate${axis}(0)`;
-      cur.style.transition = `transform ${DUR}s ease`;
-      cur.style.transform = `translate${axis}(${-sign * 100}%)`;
-      setTimeout(() => {
-        cur.style.visibility = "hidden";
-        cur.style.opacity = "0";
-        cur.style.transform = "";
-        cur.style.transition = "";
-        nxt.style.transform = "";
-        nxt.style.transition = "";
-        onDone();
-      }, DUR * 1000 + 30);
-    });
-    return;
-  }
-  if (type === "whippan") {
-    // Same directional slide as "slide" above, plus a brief blur pulse at
-    // the midpoint (both frames overlapping) to approximate the real
-    // export's motion-streak effect (whipPanFilterComplex() in render.js,
-    // built from tmix-based directional motion blur). Not pixel-matched --
-    // just distinct enough from plain Slide to read as "faster + blurred."
-    const axis = (direction === "up" || direction === "down") ? "Y" : "X";
-    const sign = (direction === "left" || direction === "up") ? 1 : -1;
-    nxt.style.opacity = "1";
-    nxt.style.transform = `translate${axis}(${sign * 100}%)`;
-    nxt.style.filter = "blur(0px)";
-    nxt.style.transition = "";
-    cur.style.filter = "blur(0px)";
-    cur.style.transition = "";
-    doubleRAF(() => {
-      nxt.style.transition = `transform ${DUR}s ease, filter ${DUR}s ease`;
-      nxt.style.transform = `translate${axis}(0)`;
-      cur.style.transition = `transform ${DUR}s ease, filter ${DUR}s ease`;
-      cur.style.transform = `translate${axis}(${-sign * 100}%)`;
-      setTimeout(() => { cur.style.filter = "blur(10px)"; nxt.style.filter = "blur(10px)"; }, DUR * 400);
-      setTimeout(() => { cur.style.filter = "blur(0px)"; nxt.style.filter = "blur(0px)"; }, DUR * 700);
-      setTimeout(() => {
-        cur.style.visibility = "hidden";
-        cur.style.opacity = "0";
-        cur.style.transform = "";
-        cur.style.filter = "";
-        cur.style.transition = "";
-        nxt.style.transform = "";
-        nxt.style.filter = "";
-        nxt.style.transition = "";
-        onDone();
-      }, DUR * 1000 + 30);
-    });
-    return;
-  }
-  if (type === "wipe") {
-    // Empirically verified against real ffmpeg xfade output 2026-08-29: "left"
-    // means the incoming frame is revealed growing from the right edge toward
-    // the left (i.e. clipped from the left initially), matching ffmpeg's real
-    // wipeleft/wiperight direction -- up/down already matched without change.
-    const clipFrom = { left: "inset(0 0 0 100%)", right: "inset(0 100% 0 0)", up: "inset(100% 0 0 0)", down: "inset(0 0 100% 0)" }[direction] || "inset(0 0 0 100%)";
-    nxt.style.opacity = "1";
-    nxt.style.clipPath = clipFrom;
-    nxt.style.transition = "";
-    doubleRAF(() => {
-      nxt.style.transition = `clip-path ${DUR}s ease`;
-      nxt.style.clipPath = "inset(0 0 0 0)";
-      setTimeout(() => {
-        cur.style.visibility = "hidden";
-        cur.style.opacity = "0";
-        nxt.style.clipPath = "";
-        nxt.style.transition = "";
-        onDone();
-      }, DUR * 1000 + 30);
-    });
-    return;
-  }
-  if (type === "zoom") {
-    nxt.style.opacity = "0";
-    nxt.style.transition = "";
-    cur.style.transition = "";
-    doubleRAF(() => {
-      cur.style.transition = `transform ${DUR}s ease, opacity ${DUR}s ease`;
-      cur.style.transform = "scale(1.15)";
-      cur.style.opacity = "0";
-      nxt.style.transition = `opacity ${DUR}s ease`;
-      nxt.style.opacity = "1";
-      setTimeout(() => {
-        cur.style.visibility = "hidden";
-        cur.style.opacity = "0";
-        cur.style.transform = "";
-        cur.style.transition = "";
-        nxt.style.transition = "";
-        onDone();
-      }, DUR * 1000 + 30);
-    });
-    return;
-  }
-  if (type === "blur") {
-    nxt.style.opacity = "0";
-    nxt.style.filter = "blur(24px)";
-    cur.style.transition = "";
-    doubleRAF(() => {
-      cur.style.transition = `opacity ${DUR}s ease, filter ${DUR}s ease`;
-      cur.style.filter = "blur(24px)";
-      cur.style.opacity = "0";
-      nxt.style.transition = `opacity ${DUR}s ease, filter ${DUR}s ease`;
-      nxt.style.opacity = "1";
-      nxt.style.filter = "blur(0px)";
-      setTimeout(() => {
-        cur.style.visibility = "hidden";
-        cur.style.opacity = "0";
-        cur.style.filter = "";
-        cur.style.transition = "";
-        nxt.style.filter = "";
-        nxt.style.transition = "";
-        onDone();
-      }, DUR * 1000 + 30);
-    });
-    return;
-  }
-  if (type === "circle") {
-    nxt.style.opacity = "1";
-    nxt.style.clipPath = "circle(0% at 50% 50%)";
-    nxt.style.transition = "";
-    doubleRAF(() => {
-      nxt.style.transition = `clip-path ${DUR}s ease`;
-      nxt.style.clipPath = "circle(75% at 50% 50%)";
-      setTimeout(() => {
-        cur.style.visibility = "hidden";
-        cur.style.opacity = "0";
-        nxt.style.clipPath = "";
-        nxt.style.transition = "";
-        onDone();
-      }, DUR * 1000 + 30);
-    });
-    return;
-  }
-  if (type === "fadeblack" || type === "fadewhite") {
-    const overlayColor = type === "fadeblack" ? "#000" : "#fff";
-    cur.style.transition = "";
-    nxt.style.opacity = "0";
-    const overlay = document.createElement("div");
-    overlay.style.cssText = `position:absolute;inset:0;background:${overlayColor};opacity:0;z-index:5;pointer-events:none;`;
-    cur.parentElement.appendChild(overlay);
-    doubleRAF(() => {
-      overlay.style.transition = `opacity ${DUR / 2}s ease`;
-      overlay.style.opacity = "1";
-      setTimeout(() => {
-        cur.style.visibility = "hidden";
-        nxt.style.opacity = "1";
-        overlay.style.opacity = "0";
-        setTimeout(() => {
-          overlay.remove();
-          onDone();
-        }, DUR * 500 + 30);
-      }, DUR * 500 + 30);
-    });
-    return;
-  }
-  // fade / dissolve / pixelize / radial (no closer CSS approximation) — plain fade
-  nxt.style.opacity = "0";
-  doubleRAF(() => {
-    nxt.style.transition = `opacity ${DUR}s ease`;
-    nxt.style.opacity = "1";
-    cur.style.transition = `opacity ${DUR}s ease`;
-    cur.style.opacity = "0";
-    setTimeout(() => {
-      cur.style.visibility = "hidden";
-      cur.style.opacity = "0";
-      cur.style.transition = "";
-      nxt.style.transition = "";
-      onDone();
-    }, DUR * 1000 + 30);
-  });
+// Full screen for the preview. The frame keeps its layout size and is scaled
+// up, so captions, text and drag positions stay exactly as they export.
+function useStageFullscreen(stageRef) {
+  const [full, setFull] = useState(false);
+  const lockedRef = useRef(null); // the frame's size on the editor stage
+  const toggleFull = () => {
+    if (full) {
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+      setFull(false);
+      return;
+    }
+    const el = stageRef.current?.querySelector("#onyx-preview-frame");
+    if (el) lockedRef.current = { width: el.offsetWidth, height: el.offsetHeight };
+    setFull(true);
+    stageRef.current?.requestFullscreen?.().catch(() => {});
+  };
+  useEffect(() => {
+    if (!full) return;
+    const stage = stageRef.current;
+    const frame = stage?.querySelector("#onyx-preview-frame");
+    // Hold the frame at its editor size while it is scaled up.
+    const before = frame && { width: frame.style.width, height: frame.style.height, flexShrink: frame.style.flexShrink, maxWidth: frame.style.maxWidth, maxHeight: frame.style.maxHeight };
+    if (frame && lockedRef.current) {
+      Object.assign(frame.style, { width: `${lockedRef.current.width}px`, height: `${lockedRef.current.height}px`, flexShrink: "0", maxWidth: "none", maxHeight: "none" });
+    }
+    const fit = () => {
+      if (!frame?.offsetWidth) return;
+      const scale = Math.min((stage.clientWidth - 40) / frame.offsetWidth, (stage.clientHeight - 100) / frame.offsetHeight);
+      frame.style.transform = `translateY(-30px) scale(${scale})`;
+    };
+    const onFsChange = () => { if (!document.fullscreenElement) setFull(false); };
+    const onKey = e => { if (e.key === "Escape") setFull(false); };
+    const ro = new ResizeObserver(fit);
+    ro.observe(stage);
+    if (frame) ro.observe(frame);
+    document.addEventListener("fullscreenchange", onFsChange);
+    window.addEventListener("keydown", onKey);
+    fit();
+    return () => {
+      ro.disconnect();
+      document.removeEventListener("fullscreenchange", onFsChange);
+      window.removeEventListener("keydown", onKey);
+      if (frame) Object.assign(frame.style, before, { transform: "" });
+    };
+  }, [full, stageRef]);
+  return { full, toggleFull };
 }
 
 // ── Preview canvas ────────────────────────────────────────────────────────────
-function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePlayheadRef, checkpointPlayhead, totalSec, onSeek, onPlayPause, ratio, captionsVisible, brand, tracks, onFxUpdate, onFxDragEnd, onBrollUpdate, onBrollDragEnd, selectedClipId, onSelectClip, uploadImgRef, uploadVideoRef, uploadImgRef2, uploadVideoRef2, uploadSlotARef, uploadSlotBRef, brollImgRef, brollVideoRef, brollWrapperRef, theme, safeZonePlatform, onSplit, onOpenVoiceOver, onOpenMusic, onOpenAI, paintActive, paintMode, paintBrushSize, paintColor, paintBrushType, paintOpacity, paintErasing, paintStrokes, setPaintStrokes, paintCanvasRef, paintMaskImgRef }) {
+function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePlayheadRef, checkpointPlayhead, totalSec, onSeek, onPlayPause, ratio, captionsVisible, brand, tracks, onFxUpdate, onFxDragEnd, onBrollUpdate, onBrollDragEnd, selectedClipId, onSelectClip, uploadImgRef, uploadVideoRef, uploadImgRef2, uploadVideoRef2, uploadSlotARef, uploadSlotBRef, brollImgRef, brollVideoRef, brollWrapperRef, theme, safeZonePlatform, onSplit, onOpenVoiceOver, onOpenMusic, onOpenAI, paintActive, paintMode, paintBrushSize, paintColor, paintBrushType, paintOpacity, paintErasing, paintStrokes, setPaintStrokes, paintCanvasRef, paintMaskImgRef, onRatioChange, onCaptionsToggle, onSafeZoneToggle, onSafeZonePlatformChange }) {
   // Live 60fps value during playback (see usePlayheadTicker) -- reads
   // livePlayheadRef, which EditorV2's master rAF clock updates every frame.
   // timelineState.playhead itself is now only updated at checkpoints
@@ -656,6 +543,8 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
   const playhead = usePlayheadTicker(livePlayheadRef, isPlaying, checkpointPlayhead);
   const activeIdx = scenes.findIndex(s => s.id === activeScene);
   const scene = scenes[activeIdx >= 0 ? activeIdx : 0] || null;
+  const stageRef = useRef(null);
+  const { full, toggleFull } = useStageFullscreen(stageRef);
 
   // Caption scene — derived from playhead position, not activeScene (which lags during playback)
   const captionScene = React.useMemo(() => {
@@ -693,7 +582,7 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
   // 2026-08-30: switching 16:9 -> 9:16 no longer flashes oversized captions).
   const [frameWidth, setFrameWidth] = useState(300);
   useLayoutEffect(() => {
-    const w = frameRef.current?.getBoundingClientRect().width;
+    const w = frameRef.current?.offsetWidth;
     if (w) setFrameWidth(w);
   }, [ratio]);
   const fxDragRef    = useRef(null); // { type:"move"|"resize", clipId, startX, startY, startXPct, startYPct, startSizePct }
@@ -782,14 +671,14 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
 
   function fxSizePct(clip) {
     if (clip.sizePct != null) return clip.sizePct;
-    const canvasW = frameRef.current?.getBoundingClientRect().width || 300;
+    const canvasW = frameRef.current?.offsetWidth || 300;
     const px = clip.elementType === "emoji" ? (clip.size || 48) : (clip.size || 80);
     return Math.max(3, (px / canvasW) * 100);
   }
 
   function handleFxMouseMove(e) {
     if (!fxDragRef.current || !frameRef.current) return;
-    const { type, clipId, startX, startY, startXPct, startYPct, startSizePct } = fxDragRef.current;
+    const { type, clipId, startX, startY, startXPct, startYPct, startSizePct, gesture } = fxDragRef.current;
     const rect = frameRef.current.getBoundingClientRect();
     const dx = ((e.clientX - startX) / rect.width)  * 100;
     const dy = ((e.clientY - startY) / rect.height) * 100;
@@ -797,24 +686,24 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
       onFxUpdate?.(clipId, {
         xPct: Math.max(3, Math.min(97, startXPct + dx)),
         yPct: Math.max(3, Math.min(97, startYPct + dy)),
-      });
+      }, gesture);
     } else {
       const delta = (Math.abs(dx) > Math.abs(dy) ? dx : dy);
       const newSizePct = Math.max(3, Math.min(80, startSizePct + delta));
       fxDragRef.current.currentSizePct = newSizePct;
-      onFxUpdate?.(clipId, { sizePct: newSizePct });
+      onFxUpdate?.(clipId, { sizePct: newSizePct }, gesture);
     }
   }
 
   function handleFxMouseUp() {
     if (fxDragRef.current) {
-      const { type, clipId, startXPct, startYPct, startSizePct, currentSizePct } = fxDragRef.current;
+      const { type, clipId, startXPct, startYPct, startSizePct, currentSizePct, gesture } = fxDragRef.current;
       if (type === "resize") {
         onFxUpdate?.(clipId, {
           sizePct: currentSizePct ?? startSizePct,
           xPct: startXPct,
           yPct: startYPct,
-        });
+        }, gesture);
       }
       onFxDragEnd?.();
     }
@@ -832,7 +721,7 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
 
   function handleBrollMouseMove(e) {
     if (!brollDragRef.current || !frameRef.current) return;
-    const { type, clipId, startX, startY, startXPct, startYPct, startSizePct } = brollDragRef.current;
+    const { type, clipId, startX, startY, startXPct, startYPct, startSizePct, gesture } = brollDragRef.current;
     const rect = frameRef.current.getBoundingClientRect();
     const dx = ((e.clientX - startX) / rect.width)  * 100;
     const dy = ((e.clientY - startY) / rect.height) * 100;
@@ -840,24 +729,24 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
       onBrollUpdate?.(clipId, {
         xPct: Math.max(3, Math.min(97, startXPct + dx)),
         yPct: Math.max(3, Math.min(97, startYPct + dy)),
-      });
+      }, gesture);
     } else {
       const delta = (Math.abs(dx) > Math.abs(dy) ? dx : dy);
       const newSizePct = Math.max(10, Math.min(100, startSizePct + delta));
       brollDragRef.current.currentSizePct = newSizePct;
-      onBrollUpdate?.(clipId, { sizePct: newSizePct });
+      onBrollUpdate?.(clipId, { sizePct: newSizePct }, gesture);
     }
   }
 
   function handleBrollMouseUp() {
     if (brollDragRef.current) {
-      const { type, clipId, startXPct, startYPct, startSizePct, currentSizePct } = brollDragRef.current;
+      const { type, clipId, startXPct, startYPct, startSizePct, currentSizePct, gesture } = brollDragRef.current;
       if (type === "resize") {
         onBrollUpdate?.(clipId, {
           sizePct: currentSizePct ?? startSizePct,
           xPct: startXPct,
           yPct: startYPct,
-        });
+        }, gesture);
       }
       onBrollDragEnd?.();
     }
@@ -926,23 +815,9 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
   }, [paintActive, paintStrokes]);
 
   return (
-    <div style={{
-      flex: 1, minWidth: 0, display: "flex", flexDirection: "column",
-      background: theme === "opal" ? "linear-gradient(180deg,#e8f4fb,#f5faff,#eaf1f8)" : "#010306",
-      overflow: "hidden", position: "relative",
-    }}>
-      {/* Ambient glow */}
-      <div style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 0,
-        background: theme === "opal"
-          ? "radial-gradient(ellipse 55% 55% at 50% 42%, rgba(77,208,255,0.08), transparent 70%)"
-          : "radial-gradient(ellipse 55% 55% at 50% 42%, rgba(77,208,255,0.05), transparent 70%)" }}/>
-
+    <div ref={stageRef} className={`onyx-stage${full ? " onyx-stage-full" : ""}`}>
       {/* Frame area — takes all space above dock */}
-      <div style={{
-        flex: 1, minHeight: 0, display: "flex",
-        alignItems: "center", justifyContent: "center",
-        padding: "12px 24px 8px", position: "relative", zIndex: 1,
-      }}>
+      <div className="onyx-frame-area">
         {/* Preview frame — constrained by both axes */}
         <div
           id="onyx-preview-frame"
@@ -1117,7 +992,7 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
                         <div key={k}
                           onMouseDown={e => {
                             e.stopPropagation();
-                            brollDragRef.current = { type:"resize", clipId:brollActive.id, startX:e.clientX, startY:e.clientY, startXPct:bXPct, startYPct:bYPct, startSizePct:bSizePct };
+                            brollDragRef.current = { type:"resize", clipId:brollActive.id, startX:e.clientX, startY:e.clientY, startXPct:bXPct, startYPct:bYPct, startSizePct:bSizePct, gesture:newGestureId() };
                           }}
                           style={{
                             position:"absolute", width:10, height:10,
@@ -1208,7 +1083,7 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
                         if (!brollActive) return;
                         e.stopPropagation();
                         onSelectClip?.(brollActive.id);
-                        brollDragRef.current = { type:"move", clipId:brollActive.id, startX:e.clientX, startY:e.clientY, startXPct:bXPct, startYPct:bYPct, startSizePct:bSizePct };
+                        brollDragRef.current = { type:"move", clipId:brollActive.id, startX:e.clientX, startY:e.clientY, startXPct:bXPct, startYPct:bYPct, startSizePct:bSizePct, gesture:newGestureId() };
                       }}
                     >
                       <img
@@ -1255,21 +1130,11 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
             const userBg    = captionScene.caption_bg_color || brand?.caption_bg_color || null;
             const cFont  = captionScene.caption_font || brand?.caption_font || "sans-serif";
             const cSize  = Number(captionScene.caption_size || brand?.caption_size || (ratio === "9:16" ? 18 : 15));
-            const cPos   = captionScene.caption_position || brand?.caption_position || "bottom";
-            // Inset by the active safe-zone's top/bottom margin so captions
-            // land inside the guide box instead of at the literal frame edge
-            // -- same 9:16-only gating as the overlay itself (see the
-            // SafeZoneOverlay render site above), since that's the only
-            // orientation the safe-zone data is actually meaningful for.
-            // Confirmed live 2026-08-29: a "bottom" caption sat flush against
-            // the physical bottom edge, squarely inside e.g. Instagram Reels'
-            // published 21.9% bottom unsafe band.
-            const safeZone = (safeZonePlatform && ratio === "9:16") ? PLATFORM_SAFE_ZONES[safeZonePlatform] : null;
-            const posStyle = cPos === "top"
-              ? { top: safeZone ? `${safeZone.top}%` : 0 }
-              : (cPos === "middle" || cPos === "center")
-              ? { top: "50%", transform: "translateY(-50%)" }
-              : { bottom: safeZone ? `${safeZone.bottom}%` : 0 };
+            // Default (nothing set): middle on 9:16, bottom elsewhere. On 9:16 the caption always sits
+            // inside the Reels safe margins (11.5% top / 21.9% bottom), with the Safe Zone overlay on or
+            // off, exactly like the export (utils/captionPlacement.js mirrors the backend).
+            const cPos   = resolveCaptionPosition(captionScene.caption_position || brand?.caption_position, ratio);
+            const posStyle = captionPreviewPosition(cPos, ratio);
 
             // Visual defaults approximating each burnCaptions() branch in render.js —
             // not pixel-perfect, just enough that each style reads as distinct in the editor.
@@ -1293,8 +1158,25 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
             };
             const sd = STYLE_DEFAULTS[style] || STYLE_DEFAULTS.normal;
             const cColor = sd.forceWhite ? "#ffffff" : (userColor || sd.color);
-            const cBg    = sd.bg === "transparent" ? "transparent" : (userBg || sd.bg);
+            // caption_bg_alpha: the 0-100% slider (Styles > Custom). Absent = the colour's own alpha, as always.
+            const cBg    = sd.bg === "transparent" ? "transparent" : previewBg(userBg || sd.bg, captionScene.caption_bg_alpha);
             const hasBg  = cBg !== "transparent";
+
+            // Karaoke shows ONE block of words at a time, each block in its own background colour (the export does the same, see
+            // utils/captionBlocks.js). kOffset = seconds into the voice file at the playhead; null = no voice here.
+            let kBlocks = null, kActive = -1, kOffset = null, kBlockBg = null;
+            if (style === 'karaoke' && captionScene.word_timestamps?.length) {
+              kBlocks = chunkKaraokeWords(captionScene.word_timestamps);
+              const kVideoTrack = tracks?.find(t => t.key === "video");
+              const kClip = kVideoTrack?.clips?.find(c =>
+                playhead >= c.startTime && playhead < c.startTime + (c.trimEnd - c.trimStart)
+              );
+              kOffset = karaokeFileTime({ playhead, activeClip: kClip, voClips: tracks?.find(t => t.key === "voiceover")?.clips || [] });
+              kActive = activeBlockIndex(kBlocks, kOffset);
+              const kColour = blockColourFor(captionScene, kActive);
+              if (kColour && cBg !== "transparent") kBlockBg = previewBg(kColour, captionScene.caption_bg_alpha);
+            }
+            if (kBlocks && kActive === -1) return null; // between blocks the export shows nothing either
 
             // cSize is authored in export-resolution px (matches render.js's
             // burnCaptions, which draws at these same native widths) but this
@@ -1321,13 +1203,14 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
 
             const textStyle = {
               display: "inline-block",
-              maxWidth: "92%",
+              maxWidth: captionPreviewMaxWidth(ratio),
+              boxSizing: captionPreviewBoxSizing(ratio),
               textAlign: "center",
               fontWeight: sd.weight,
               fontSize: cSize * (sd.fontScale || 1) * captionScale,
               color: sd.gradient ? "transparent" : cColor,
               fontFamily: sd.mono ? "'Courier New', monospace" : cFont,
-              background: cBg,
+              background: kBlockBg || cBg,
               borderRadius: sd.radius ?? 0,
               padding: hasBg ? "6px 14px" : "2px 6px",
               lineHeight: 1.4,
@@ -1344,6 +1227,8 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
               backgroundClip: sd.gradient ? "text" : undefined,
             };
 
+            // 9:16 solid / glass / bubble: one snug, centred background per line (the export draws it the same way)
+            const lineBoxes = captionBoxPreviewStyles({ ratio, style, bg: cBg, blur: !!sd.blur });
             return (
               <div style={{
                 position: "absolute", ...posStyle,
@@ -1352,36 +1237,36 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
                 display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
                 pointerEvents: "none", zIndex: 10,
               }}>
-                <div style={textStyle}>
+                <div style={lineBoxes ? { ...textStyle, ...lineBoxes.outer } : textStyle}>
+                  <span style={lineBoxes ? lineBoxes.inner : undefined}>
                   {(() => {
-                    const timings = captionScene.word_timestamps;
-                    if (!timings?.length || style !== 'karaoke') return captionText;
-                    const videoTrack = tracks?.find(t => t.key === "video");
-                    const activeClip = videoTrack?.clips?.find(c =>
-                      playhead >= c.startTime && playhead < c.startTime + (c.trimEnd - c.trimStart)
-                    );
-                    const offset = playhead - (activeClip?.startTime ?? 0);
+                    if (!kBlocks) return captionText;
+                    const block = kBlocks[kActive];
                     const highlightColor = captionScene.caption_highlight_color || brand?.caption_highlight_color || '#ffe566';
 
-                    // Last word whose start time has passed — fills gaps, no unlit frames
-                    const activeIdx = timings.reduce((best, w, i) =>
-                      offset >= w.start ? i : best, -1);
-                    const lastWord = timings[timings.length - 1];
-                    const pastEnd = offset > (lastWord?.end ?? Infinity);
+                    // Last word of THIS block whose start time has passed — fills gaps, no unlit frames inside the block
+                    const activeIdx = kOffset == null ? -1 : block.words.reduce((best, w, i) =>
+                      kOffset >= w.start ? i : best, -1);
 
-                    return timings.map((w, i) => {
-                      const isActive = !pastEnd && i === activeIdx;
+                    // Fill on: the spoken word sits on a pill in the highlight colour, its text black or white for contrast. Every word
+                    // gets the same padding and an equal negative margin so the pill grows outward and nothing moves when it lights.
+                    const fill = captionScene.caption_highlight_fill === true;
+                    return block.words.map((w, i) => {
+                      const isActive = i === activeIdx;
                       return (
-                        <span key={i} style={{
-                          color: isActive ? highlightColor : 'inherit',
+                        <span key={block.firstWord + i} style={{
+                          color: isActive ? (fill ? contrastText(highlightColor) : highlightColor) : 'inherit',
+                          background: fill && isActive ? highlightColor : 'transparent',
                           fontWeight: isActive ? 700 : 'inherit',
-                          transition: 'color 0.08s ease',
-                          marginRight: '0.25em',
+                          transition: 'color 0.08s ease, background 0.08s ease',
+                          marginRight: fill ? '0.05em' : '0.25em',
+                          ...(fill ? { padding: '0 0.2em', marginLeft: '-0.2em', borderRadius: 4 } : {}),
                           display: 'inline-block',
                         }}>{w.word}</span>
                       );
                     });
                   })()}
+                  </span>
                 </div>
                 {style === "typewriter" && (
                   <div style={{
@@ -1435,8 +1320,8 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
               const xPct     = clip.xPct      ?? gx;
               const yPct     = clip.yPct      ?? gy;
               const sizePct  = fxSizePct(clip);
-              const canvasW  = frameRef.current?.getBoundingClientRect().width  || 300;
-              const canvasH  = frameRef.current?.getBoundingClientRect().height || 500;
+              const canvasW  = frameRef.current?.offsetWidth  || 300;
+              const canvasH  = frameRef.current?.offsetHeight || 500;
               const pxSize   = (sizePct / 100) * canvasW;
               const isSelected = clip.id === selectedClipId;
 
@@ -1454,7 +1339,7 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
                     <div key={k}
                       onMouseDown={e => {
                         e.stopPropagation();
-                        fxDragRef.current = { type:"resize", clipId:clip.id, startX:e.clientX, startY:e.clientY, startXPct:xPct, startYPct:yPct, startSizePct:sizePct };
+                        fxDragRef.current = { type:"resize", clipId:clip.id, startX:e.clientX, startY:e.clientY, startXPct:xPct, startYPct:yPct, startSizePct:sizePct, gesture:newGestureId() };
                       }}
                       style={{
                         position:"absolute", width:10, height:10,
@@ -1472,7 +1357,7 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
                   onMouseDown={e => {
                     e.stopPropagation();
                     onSelectClip?.(clip.id);
-                    fxDragRef.current = { type:"move", clipId:clip.id, startX:e.clientX, startY:e.clientY, startXPct:xPct, startYPct:yPct, startSizePct:sizePct };
+                    fxDragRef.current = { type:"move", clipId:clip.id, startX:e.clientX, startY:e.clientY, startXPct:xPct, startYPct:yPct, startSizePct:sizePct, gesture:newGestureId() };
                   }}
                   style={{
                     position:"absolute",
@@ -1552,17 +1437,25 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
       </div>
 
       {/* Transport dock — normal flow, never overlaps video */}
-      <div style={{
-        flexShrink: 0, display: "flex", justifyContent: "center",
-        padding: "6px 0 10px", position: "relative", zIndex: 1,
-      }}>
-        {(() => {
-          const isOpal = theme === "opal";
-          const dockBg = isOpal ? "rgba(240,248,255,0.92)" : "var(--onyx-surface,rgba(20,26,38,0.85))";
-          const dockBorder = isOpal ? "0.5px solid rgba(0,0,0,0.12)" : "0.5px solid var(--onyx-hairline-strong,rgba(255,255,255,0.14))";
-          const timeColor = isOpal ? "rgba(0,0,0,0.6)" : "rgba(241,245,251,0.6)";
-          const dividerColor = isOpal ? "rgba(0,0,0,0.15)" : "rgba(255,255,255,0.1)";
-          const hoverBg = isOpal ? "rgba(0,0,0,0.06)" : "rgba(255,255,255,0.06)";
+      <div className="onyx-float onyx-float-left">
+        {["9:16", "1:1", "16:9"].map(r => (
+          <button key={r} className={`onyx-orb${ratio === r ? " active" : ""}`} onClick={() => onRatioChange?.(r)} aria-label={`Frame shape ${r}`}>{r}</button>
+        ))}
+        <select className="onyx-orb-select" aria-label="More frame shapes" value={["9:16", "1:1", "16:9"].includes(ratio) ? "" : ratio} onChange={e => e.target.value && onRatioChange?.(e.target.value)}>
+          <option value="" disabled>More</option>
+          {Object.keys(RATIOS).filter(r => !["9:16", "1:1", "16:9"].includes(r)).map(r => <option key={r} value={r}>{r}</option>)}
+        </select>
+        <div className="onyx-float-rule"/>
+        <button className={`onyx-orb${captionsVisible ? " on" : ""}`} onClick={onCaptionsToggle} aria-pressed={captionsVisible}><Glyph name="caption" size={17}/>CC</button>
+        <button className={`onyx-orb${safeZonePlatform ? " on" : ""}`} onClick={onSafeZoneToggle} aria-pressed={!!safeZonePlatform}><Glyph name="shield" size={17}/>Safe zone</button>
+        {safeZonePlatform && (
+          <select className="onyx-orb-select" aria-label="Safe zone platform" value={safeZonePlatform} onChange={e => onSafeZonePlatformChange?.(e.target.value)}>
+            {SAFE_ZONE_PLATFORMS.map(p => <option key={p} value={p}>{PLATFORM_SAFE_ZONES[p].label}</option>)}
+          </select>
+        )}
+        <button className="onyx-orb" onClick={toggleFull} aria-label={full ? "Exit full screen" : "Full screen preview"}><Glyph name={full ? "shrink" : "expand"} size={17}/>{full ? "Close" : "Full"}</button>
+      </div>
+      {(() => {
           // These 4 buttons were pure decoration until 2026-08-17 (found
           // during the tool tutorial campaign: no onClick at all, silent
           // no-op) -- now wired to real actions. Split mirrors the
@@ -1571,32 +1464,29 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
           // no longer a second control that looks the same but does
           // nothing.
           const toolBtns = [
-            { icon: "scissors", label: "Split", color: isOpal ? "rgba(0,0,0,0.55)" : "rgba(241,245,251,0.55)", onClick: onSplit, disabled: !selectedClipId },
-            { icon: "mic",      label: "VO",    color: isOpal ? "rgba(0,0,0,0.55)" : "rgba(241,245,251,0.55)", onClick: onOpenVoiceOver },
-            { icon: "music",    label: "Music", color: "#b48dff", onClick: onOpenMusic },
-            { icon: "sparkle",  label: "AI",    color: "#ffb547", onClick: onOpenAI },
+            { icon: "scissors", label: "Split", tone: "", onClick: onSplit, disabled: !selectedClipId },
+            { icon: "mic",      label: "Voice", tone: "cyan", onClick: onOpenVoiceOver },
+            { icon: "music",    label: "Music", tone: "violet", onClick: onOpenMusic },
+            { icon: "sparkle",  label: "AI",    tone: "amber", onClick: onOpenAI },
           ];
           return (
-            <div style={{ background: dockBg, backdropFilter: "blur(28px) saturate(140%)", WebkitBackdropFilter: "blur(28px) saturate(140%)", border: dockBorder, boxShadow: isOpal ? "0 4px 20px rgba(0,0,0,0.15)" : "0 8px 32px rgba(0,0,0,0.5)", borderRadius: 14, padding: "4px 6px", display: "flex", alignItems: "center", gap: 2 }}>
-              <button onClick={() => { document.activeElement?.blur(); onPlayPause(); }} style={{ width: 34, height: 34, borderRadius: 9, border: "none", cursor: "pointer", background: isPlaying ? "rgba(77,208,255,0.12)" : "transparent", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <Glyph name={isPlaying ? "pause" : "play"} size={16} color="#4dd0ff"/>
-              </button>
-              <span style={{ fontSize: 11, fontFamily: "monospace", color: timeColor, padding: "0 8px", minWidth: 88, textAlign: "center" }}>
-                {fmtTime(playhead)} / {fmtTime(totalSec)}
-              </span>
-              <div style={{ width: 0.5, height: 20, background: dividerColor }}/>
-              {toolBtns.map(t => (
-                <button key={t.label} onClick={() => { document.activeElement?.blur(); t.onClick?.(); }} disabled={t.disabled}
-                  style={{ height: 34, padding: "0 9px", borderRadius: 9, border: "none", cursor: t.disabled ? "not-allowed" : "pointer", background: "transparent", color: t.color, opacity: t.disabled ? 0.4 : 1, display: "flex", alignItems: "center", gap: 5, fontSize: 11.5, fontFamily: "inherit" }}
-                  onMouseEnter={e => { if (!t.disabled) e.currentTarget.style.background = hoverBg; }}
-                  onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
-                  <Glyph name={t.icon} size={13} color={t.color}/>{t.label}
+            <>
+              <div className="onyx-float onyx-float-right">
+                {toolBtns.map(t => (
+                  <button key={t.label} className={`onyx-orb ${t.tone}`} disabled={t.disabled} onClick={() => { document.activeElement?.blur(); t.onClick?.(); }}>
+                    <Glyph name={t.icon} size={17}/>{t.label}
+                  </button>
+                ))}
+              </div>
+              <div className="onyx-float onyx-play">
+                <button className="onyx-play-btn" aria-label={isPlaying ? "Pause" : "Play"} onClick={() => { document.activeElement?.blur(); onPlayPause(); }}>
+                  <Glyph name={isPlaying ? "pause" : "play"} size={16} color="#10142a"/>
                 </button>
-              ))}
-            </div>
+                <span className="onyx-time">{fmtTime(playhead)} <em>/ {fmtTime(totalSec)}</em></span>
+              </div>
+            </>
           );
-        })()}
-      </div>
+      })()}
     </div>
   );
 }
@@ -1639,6 +1529,10 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
     const voClip = (voiceTrack?.clips || []).find(c =>
       c.sceneId === clip.sceneId || Math.abs(c.startTime - clip.startTime) < 0.1
     );
+    const voicePieces = voicePiecesForVideoClip({ videoClip: clip, videoClips: videoTrack?.clips || [], voClips: voiceTrack?.clips, lipSynced: !!scene.lipSynced, sceneHasVoice: !!(scene.voiceoverUrl || voClip?.src), baseVolume: trackLevel(scene.voiceoverVolume ?? voiceoverVolume ?? 100, voiceTrack) });
+    // pieces = [] means THIS clip has no voice (the other half of a split, a voice trimmed short, a deleted voice clip): send no
+    // voice URL either, so the export neither plays nor bills the whole file for it
+    const noVoice = Array.isArray(voicePieces) && voicePieces.length === 0;
     const url = clip.url || clip.mediaUrl || clip.src || scene.mediaUrl || scene.url || "";
     const cStart = clip.startTime || 0;
     const clipDuration = (clip.trimEnd || clip.duration || 5) - (clip.trimStart || 0);
@@ -1654,13 +1548,20 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
         return rangesOverlapDuration(sStart, sEnd, cStart, cEnd) > 0;
       })
       .sort((a, b) => (a.startTime || 0) - (b.startTime || 0));
-    const sfxItems = sceneSfxClips.map(c => ({
-      url:          c.src,
-      volume:       c.volume ?? sfxVolume ?? 80,
-      startTime:    Math.max(0, (c.startTime || 0) - cStart),
-      duration:     (c.trimEnd || c.duration || 0) - (c.trimStart || 0),
-      volumePoints: c.volumePoints || null,
-    }));
+    const sfxItems = sceneSfxClips.map(c => {
+      const fade = clipFadeSeconds(c);
+      const cEndT = (c.startTime || 0) + ((c.trimEnd || c.duration || 0) - (c.trimStart || 0));
+      return {
+        url:          c.src,
+        volume:       trackLevel(c.volume ?? sfxVolume ?? 80, sfxTrack),   // x the SFX track's own volume; 0 when muted
+        startTime:    Math.max(0, (c.startTime || 0) - cStart),
+        duration:     (c.trimEnd || c.duration || 0) - (c.trimStart || 0),
+        volumePoints: c.volumePoints || null,
+        // a fade belongs to the clip's own start / end: only the scene that holds that end draws it
+        ...(fade.fadeIn && (c.startTime || 0) >= cStart - 0.001 ? { fadeIn: fade.fadeIn } : {}),
+        ...(fade.fadeOut && cEndT <= cEnd + 0.001 ? { fadeOut: fade.fadeOut } : {}),
+      };
+    });
     const sfxClip = sceneSfxClips[0] || null;
     const brollClip = (brollTrack?.clips || []).reduce((best, b) => {
       const bStart = b.startTime || 0;
@@ -1682,7 +1583,7 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
       // as before.
       trimEnd:           exportTrimEnd(clip),
       speed:             clip.speed || 1,
-      voiceoverUrl:      voClip?.src || scene.voiceoverUrl || null,
+      voiceoverUrl:      noVoice ? null : (voClip?.src || scene.voiceoverUrl || null),
       lipSynced:         !!scene.lipSynced,
       // Set by regenerateScene/Create.jsx from the kling job status response
       // when this scene's i2v request used the neutral placeholder start
@@ -1691,11 +1592,14 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
       // state but never forwarded into the actual render request payload, so
       // the fade never fired despite the flag being right there in memory.
       needsBleedFade:    !!(clip.needsBleedFade || scene.needsBleedFade),
-      voiceoverVolume:   voiceoverVolume ?? 100,
-      voiceoverVolumePoints: voClip?.volumePoints || null,
-      voiceoverDuration: voClip ? (voClip.trimEnd - voClip.trimStart) : null,
+      voiceoverVolume:   trackLevel(voiceoverVolume ?? 100, voiceTrack),   // x the voice TRACK's own volume; 0 when it is muted (the preview does both)
+      voiceoverVolumePoints: noVoice ? null : (voClip?.volumePoints || null),
+      voiceoverDuration: !noVoice && voClip ? (voClip.trimEnd - voClip.trimStart) : null,
+      // The voice as the editor shows it (trim + where it was placed; a split video clip's halves each get only their own part;
+      // a lip-synced scene sends none). Absent = the backend plays the whole file from the scene start, as it always did.
+      voiceoverPieces:   voicePieces,
       sfxUrl:            sfxClip?.src || scene.sfxUrl || null,
-      sfxVolume:         sfxClip?.volume ?? sfxVolume ?? 80,
+      sfxVolume:         trackLevel(sfxClip?.volume ?? sfxVolume ?? 80, sfxTrack),
       sfxItems:          sfxItems.length ? sfxItems : (scene.sfxUrl ? [{ url: scene.sfxUrl, volume: scene.sfxVolume ?? sfxVolume ?? 80, startTime: 0 }] : []),
       sourceAudioVolume: scene.sourceAudioVolume ?? 100,
       sourceAudioMuted:  scene.sourceAudioMuted ?? false,
@@ -1739,10 +1643,22 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
       endImageUrl:       scene.endImageUrl || null,
       captionsEnabled:   captionsVisible && clip.captionsEnabled === true,
       caption_color:     scene.caption_color || brand?.caption_color || "#ffffff",
-      caption_bg_color:  scene.caption_bg_color || brand?.caption_bg_color || "rgba(0,0,0,0.82)",
+      // Only what the scene or brand really set: with none, the server uses each style's own default (the preview's), not one black 82% for all
+      caption_bg_color:  scene.caption_bg_color || brand?.caption_bg_color || undefined,
+      // Karaoke's highlighted word: the scene's colour (Styles > Custom), else the brand's, as the preview reads it. Left out before,
+      // so the export used the brand's colour only.
+      caption_highlight_color: scene.caption_highlight_color || brand?.caption_highlight_color || undefined,
+      // The 0-100% background opacity slider (0..1); undefined (never set) leaves the export exactly as it was.
+      caption_bg_alpha:  clampAlpha(scene.caption_bg_alpha) ?? undefined,
+      // Karaoke block colours (Styles > Custom): per-block picks and the auto palette switch. Absent = one colour for all blocks, as before.
+      caption_block_auto:   scene.caption_block_auto === true ? true : undefined,
+      caption_block_colors: Array.isArray(scene.caption_block_colors) && scene.caption_block_colors.length ? scene.caption_block_colors : undefined,
+      // Karaoke: the spoken word on a pill in the highlight colour. Absent = the highlight colour only changes the text colour, as before.
+      caption_highlight_fill: scene.caption_highlight_fill === true ? true : undefined,
       caption_font:      scene.caption_font || brand?.caption_font || "sans-serif",
       caption_size:      scene.caption_size || brand?.caption_size || 16,
-      caption_position:  scene.caption_position || brand?.caption_position || "bottom",
+      // No "bottom" fallback: with none set the backend applies the ratio default (middle on 9:16).
+      caption_position:  scene.caption_position || brand?.caption_position || undefined,
       transitionToNext:  scene.transitionToNext || "cut",
       transitionDuration: scene.transitionDuration || null,
       transitionDirection: scene.transitionDirection || null,
@@ -1858,11 +1774,16 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
     scenes:          renderable,
     excludedSfxClips,
     musicUrl:        resolvedMusicUrl,
-    musicVolume:     musicVolume ?? 60,
+    musicVolume:     trackLevel(musicVolume ?? 60, musicTrack),   // x the music TRACK's own volume; 0 when it is muted
+    // 0.3 s fade in / out on the music clip (its context menu), as the preview plays it
+    ...(clipFadeSeconds(musicClip).fadeIn ? { musicFadeIn: clipFadeSeconds(musicClip).fadeIn } : {}),
+    ...(clipFadeSeconds(musicClip).fadeOut ? { musicFadeOut: clipFadeSeconds(musicClip).fadeOut } : {}),
     musicVolumePoints: musicClip?.volumePoints || null,
     musicDuration:   musicClip ? (musicClip.trimEnd - musicClip.trimStart) : null,
-    voiceoverVolume: voiceoverVolume ?? 100,
-    sfxVolume:       sfxVolume ?? 80,
+    // Where the clip sits (timeline start, start inside the file) so the export matches the preview.
+    ...musicRequestFields(musicClip),
+    voiceoverVolume: trackLevel(voiceoverVolume ?? 100, voiceTrack),
+    sfxVolume:       trackLevel(sfxVolume ?? 80, sfxTrack),
     renderMode:      "download",
     brand:           brand || {},
     reelId:          reelId || null,
@@ -1938,46 +1859,37 @@ export default function EditorV2() {
   // this component but by the time any of these callbacks actually run
   // (always post-mount, from a user action), it's already initialized --
   // same closure pattern moveScene/deleteScene/etc. already rely on.
-  const historyRef = useRef({ past: [], future: [] });
-  const pushHistorySnapshot = useCallback(() => {
-    historyRef.current.past.push({
-      timelineState: JSON.parse(JSON.stringify(timelineState)),
-      scenes: JSON.parse(JSON.stringify(scenesRef.current)),
-    });
-    if (historyRef.current.past.length > 50) historyRef.current.past.shift();
-    historyRef.current.future = [];
-  }, [timelineState]);
+  // One undo step per GESTURE (utils/historyStack.js): a drag, trim, volume-point drag or slider fires an event
+  // on every mouse-move, and each carries the same `gesture` id, so only the first records a step (and only the
+  // first makes the deep copy). Events with no id are one step each, as before.
+  const historyRef = useRef(null);
+  if (!historyRef.current) historyRef.current = createHistory({ limit: 50 });
+  const takeSnapshot = useCallback(() => ({
+    timelineState: JSON.parse(JSON.stringify(timelineState)),
+    scenes: JSON.parse(JSON.stringify(scenesRef.current)),
+  }), [timelineState]);
+  const pushHistorySnapshot = useCallback((gesture) => {
+    historyRef.current.record(takeSnapshot, gesture);
+  }, [takeSnapshot]);
   const dispatchWithHistory = useCallback((action) => {
     const noRecord = ["SEEK", "TRACK_VOLUME", "LOAD_STATE", "SELECT"];
-    if (!noRecord.includes(action.type)) pushHistorySnapshot();
+    if (!noRecord.includes(action.type)) pushHistorySnapshot(action.gesture);
     dispatch(action);
   }, [dispatch, pushHistorySnapshot]);
 
   const undoTimeline = useCallback(() => {
-    const { past, future } = historyRef.current;
-    if (!past.length) return;
-    const prev = past[past.length - 1];
-    historyRef.current.past = past.slice(0, -1);
-    historyRef.current.future = [
-      { timelineState: JSON.parse(JSON.stringify(timelineState)), scenes: JSON.parse(JSON.stringify(scenesRef.current)) },
-      ...future,
-    ];
+    const prev = historyRef.current.undo(takeSnapshot());
+    if (!prev) return;
     dispatch({ type: "LOAD_STATE", state: prev.timelineState });
     setScenes(prev.scenes);
-  }, [dispatch, timelineState]);
+  }, [dispatch, takeSnapshot]);
 
   const redoTimeline = useCallback(() => {
-    const { past, future } = historyRef.current;
-    if (!future.length) return;
-    const next = future[0];
-    historyRef.current.future = future.slice(1);
-    historyRef.current.past = [
-      ...past,
-      { timelineState: JSON.parse(JSON.stringify(timelineState)), scenes: JSON.parse(JSON.stringify(scenesRef.current)) },
-    ];
+    const next = historyRef.current.redo(takeSnapshot());
+    if (!next) return;
     dispatch({ type: "LOAD_STATE", state: next.timelineState });
     setScenes(next.scenes);
-  }, [dispatch, timelineState]);
+  }, [dispatch, takeSnapshot]);
 
   // DEBUG: expose timeline state for console inspection
   useEffect(() => { window.__timelineState = timelineState; }, [timelineState]);
@@ -1999,6 +1911,7 @@ export default function EditorV2() {
     }
   }, []);
   const toast = useToast();
+  const [beatSheetOpen, setBeatSheetOpen] = useState(false); // "Snap cuts to beat"
   const [activeScene,      setActiveScene]      = useState(null);
   const [title,            setTitle]            = useState("Untitled Reel");
   // GEO-Ready Output Package Step 1.
@@ -2257,9 +2170,11 @@ export default function EditorV2() {
   const voiceoverGateRef = useRef(null); // { since: seconds } | null
   const musicVolumeRef     = useRef(60);
   const voiceoverVolumeRef = useRef(100);
+  const sfxVolumeRef       = useRef(80);
   const hasStemTracks      = useRef(false);
   useEffect(() => { musicVolumeRef.current     = musicVolume / 100;     }, [musicVolume]);
-  useEffect(() => { voiceoverVolumeRef.current = voiceoverVolume / 100; }, [voiceoverVolume]);
+  useEffect(() => { voiceoverVolumeRef.current = voiceVolumeLevel01(voiceoverVolume); }, [voiceoverVolume]);
+  useEffect(() => { sfxVolumeRef.current = sfxVolume / 100; }, [sfxVolume]);
   const loopEnabledRef = useRef(false);
   const loopInRef      = useRef(0);
   const loopOutRef     = useRef(null);
@@ -2562,7 +2477,7 @@ export default function EditorV2() {
               // ever changes to preserve/merge the saved voiceover track instead, legacy
               // sceneId-less orphans can reappear; re-add an explicit dedup pass then.
               if (st.key === "voiceover")
-                return base.tracks.find(bt => bt.key === st.key) ?? st;
+                return mergeVoiceoverSettings(base.tracks.find(bt => bt.key === st.key) ?? st, st, savedVideoTrack);
               if (st.key === "sfx" && sfxNeedsRebuild)
                 return base.tracks.find(bt => bt.key === "sfx") ?? st;
               return st;
@@ -2591,6 +2506,7 @@ export default function EditorV2() {
           const gmu = d.global_music_url || d.globalMusicUrl || "";
           const gmn = d.global_music_name || d.globalMusicName || "";
           dispatch({ type: "IMPORT_SCENES", scenes: norm, globalMusicUrl: gmu, globalMusicName: gmn });
+          growBlocksToFullVideo(norm);
         }
         setSavedMsg(norm.length ? "Loaded" : "Loaded (no scenes)");
         setReelLoaded(true);
@@ -3131,7 +3047,7 @@ export default function EditorV2() {
         const { cur: curUpload } = getUploadSlots();
         if (curUpload.wrapper) curUpload.wrapper.style.visibility = 'visible';
         syncOverlay(curUpload.img, curUpload.video, arollSrc, arollLocalTime,
-          !!arollScene?.sourceAudioMuted, (arollScene?.sourceAudioVolume ?? 100) / 100, arollScene?.fitMode);
+          !!arollScene?.sourceAudioMuted, sourceAudioVolumeAt(arollScene, videoClipScrub, ph), arollScene?.fitMode);
       } else {
         // No A-roll clip active at all (B-roll can outlive A-roll's own
         // clip — see clip_broll_1 on reel 9c3ed13d spanning 2.1875-21.1875
@@ -3161,7 +3077,7 @@ export default function EditorV2() {
       if (slotB) slotB.style.visibility = 'hidden';
       const arollScene = scenes.find(s => s.id === clip?.sceneId);
       const muted = !!arollScene?.sourceAudioMuted;
-      const volume = (arollScene?.sourceAudioVolume ?? 100) / 100;
+      const volume = sourceAudioVolumeAt(arollScene, clip, ph);
       const fitMode = arollScene?.fitMode;
 
       const { cur: curUp, nxt: nxtUp } = getUploadSlots();
@@ -3308,6 +3224,7 @@ export default function EditorV2() {
       playheadAtStart:  timelineState.playhead ?? 0,
     };
     voiceoverGateRef.current = { since: performance.now() / 1000 };
+    clearPlayFailed(audioElementsRef.current); // the user pressed play: give every clip a fresh try (a remembered failure must not last until reload)
     livePlayheadRef.current = timelineState.playhead ?? 0;
 
     // Debug: log first stem clip src so we can verify URLs are populated
@@ -3434,7 +3351,7 @@ export default function EditorV2() {
           // share code with syncOverlay, so needed its own one-line fix.
           vidEl.style.objectFit = arollScene?.fitMode === "fill" ? "cover" : "contain";
           vidEl.muted = !!arollScene?.sourceAudioMuted;
-          vidEl.volume = Math.max(0, Math.min(1, (arollScene?.sourceAudioVolume ?? 100) / 100));
+          vidEl.volume = sourceAudioVolumeAt(arollScene, videoClip, newPH);
           if (vidEl.getAttribute('data-src') !== arollSrc) {
             vidEl.src = arollSrc;
             vidEl.setAttribute('data-src', arollSrc);
@@ -3549,7 +3466,7 @@ export default function EditorV2() {
             const { cur: curUpT, nxt: nxtUpT } = getUploadSlotsTick();
             const clipScene = scenes.find(s => s.id === clip.sceneId);
             const upMuted = !!clipScene?.sourceAudioMuted;
-            const upVolume = Math.max(0, Math.min(1, (clipScene?.sourceAudioVolume ?? 100) / 100));
+            const upVolume = sourceAudioVolumeAt(clipScene, clip, newPH);
 
             if (previewSrcRef.current !== clipSrc && !transitioningRef.current) {
               const outgoingSrc = previewSrcRef.current;
@@ -3613,6 +3530,7 @@ export default function EditorV2() {
               const localTime = (newPH - clip.startTime) * clipSpeed + clip.trimStart;
               if (Math.abs(curUpT.video.currentTime - localTime) > 0.3) curUpT.video.currentTime = localTime;
               curUpT.video.playbackRate = clipSpeed;
+              curUpT.video.volume = sourceAudioVolumeAt(clipScene, clip, newPH); // every tick: the volume envelope moves while playing
               if (curUpT.video.paused) curUpT.video.play().catch(err => console.error("[preview] play() failed for A-roll upload:", err));
             }
             skipArollSync = true;
@@ -3771,7 +3689,7 @@ export default function EditorV2() {
       const AUDIO_TRACKS = [
         { key: "voiceover", volRef: voiceoverVolumeRef },
         { key: "music",     volRef: musicVolumeRef },
-        { key: "sfx",       volRef: musicVolumeRef },
+        { key: "sfx",       volRef: sfxVolumeRef },   // the SFX slider is the fallback; each SFX clip carries its own volume (utils/previewGain.js)
         ...stemAudioTracks,
       ];
       // A lip-synced scene's voice is already in its video's own audio, so
@@ -3792,7 +3710,7 @@ export default function EditorV2() {
           const clipDur = clip.trimEnd - clip.trimStart;
           const inRange = newPH >= clip.startTime && newPH < clip.startTime + clipDur;
           const el = ensureAudioElement(clip);
-          el.muted = !!track.muted;
+          el.muted = !!track.muted || (key === "voiceover" && !!clip.muted);
           // Real absolute volume = sliderVolume * this track's ceiling
           // multiplier (see shared/audioConstants.js -- e.g. music is hard-
           // capped at 30% of full even at 100% slider, so it can never
@@ -3806,22 +3724,23 @@ export default function EditorV2() {
           // music envelope's keyframes up and down produced zero audible
           // change in the live preview, and preview volume didn't match what
           // the real export actually produces.
-          const clipLocalTimeForVolume = newPH - clip.startTime + clip.trimStart;
+          // Two different clocks: the envelope is read from the clip's visible start (as the editor draws it and the
+          // export applies it), while the audio FILE is seeked to trimStart further in. The preview used to read
+          // the envelope at the file position too, so any trimmed clip's envelope ran ahead of the drawing.
+          const sourceTime = newPH - clip.startTime + clip.trimStart;
           const ceilingMultiplier = AUDIO_CEILING_MULTIPLIERS[key] ?? 1;
           const envelopeV = clip.volumePoints?.length
-            ? evalVolumeEnvelope(clip.volumePoints, clipLocalTimeForVolume)
+            ? evalVolumeEnvelope(clip.volumePoints, envelopeLocalTime(clip, newPH))
             : 100;
-          el.volume = track.muted ? 0 : Math.min(1, Math.max(0,
-            volRef.current * ((track.volume ?? 100) / 100) * ceilingMultiplier * (envelopeV / 100)
-          ));
+          // the voice track also multiplies in the CLIP's own volume slider and mute (utils/previewGain.js); music/SFX unchanged
+          const gainArgs = { key, sliderVol: volRef.current, trackVol: track.volume ?? 100, trackMuted: !!track.muted, envelopeV, ceiling: ceilingMultiplier, clip, localTime: newPH - clip.startTime };
+          el.volume = previewGain(gainArgs);
+          // A silent preview says why, once per clip per session (which input made the gain 0).
+          if (el.volume === 0 && inRange) { const why = explainSilentGain(gainArgs); if (why) previewWarnOnce(clip.id, `silent: ${why}`); }
           if (inRange) {
-            const localTime = clipLocalTimeForVolume;
-            if (Math.abs(el.currentTime - localTime) > 0.25) el.currentTime = localTime;
+            if (Math.abs(el.currentTime - sourceTime) > 0.25) el.currentTime = sourceTime;
             if (el.paused && !el.dataset.playFailed) {
-              el.play().catch(err => {
-                el.dataset.playFailed = "1";
-                console.error(`[preview] play() failed for audio track "${key}" (clip ${clip.id}, src ${clip.src}):`, err);
-              });
+              playClipElement(el, { clipId: clip.id, src: clip.src });
             }
           } else {
             if (!el.paused) el.pause();
@@ -3862,13 +3781,13 @@ export default function EditorV2() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timelineState.tracks]);
 
-  const updateScene = useCallback((id, changes) => {
+  const updateScene = useCallback((id, changes, gesture) => {
     // One snapshot for the whole atomic edit (scenes + the clip change it
     // triggers below), taken BEFORE either mutates -- pushHistorySnapshot
     // must run first while scenesRef.current still holds the pre-edit
     // scenes array. The clip-side change below uses plain dispatch (not
     // dispatchWithHistory) so this doesn't double-push.
-    pushHistorySnapshot();
+    pushHistorySnapshot(gesture);
     setScenes(prev => prev.map(s => s.id === id ? { ...s, ...changes } : s));
     const clip = timelineState.tracks?.flatMap(t => t.clips).find(c => c.sceneId === id);
     if (clip) {
@@ -3893,6 +3812,40 @@ export default function EditorV2() {
   }, [timelineState.tracks, dispatch, pushHistorySnapshot]);
   const updateSceneRef = useRef(updateScene);
   updateSceneRef.current = updateScene;
+
+
+  // "Tighten gaps": every voiced scene comes down to voice + 0.3 s of silence
+  // (utils/voiceGap.js), except videos longer than their voice, which are left
+  // untrimmed. One undo step for the whole pass.
+  const tightenGaps = useCallback(async () => {
+    const list = scenesRef.current || [];
+    const tracks = timelineState.tracks || [];
+    const videoClips = tracks.find(t => t.key === "video")?.clips || [];
+    const items = await Promise.all(list.filter(sc => Number(sc.voiceoverDuration) > 0).map(async (sc) => {
+      const clips = videoClips.filter(c => String(c.sceneId) === String(sc.id));
+      const isImage = isImageScene(sc);
+      const url = sc.mediaUrl || sc.url || "";
+      const full = url && !url.startsWith("http") ? `https://onyx-reelz.com${url}` : url;
+      return {
+        sceneId: sc.id,
+        clipCount: clips.length,
+        duration: clips.length ? clips.reduce((n, c) => n + ((c.trimEnd - c.trimStart) || 0), 0) : Number(sc.duration) || 0,
+        voiceoverDuration: Number(sc.voiceoverDuration),
+        mediaType: isImage ? "image" : "video",
+        mediaDuration: isImage || !full ? null : await probeVideoDuration(full),
+      };
+    }));
+    const plan = planTightenGaps(items);
+    if (!plan.changes.length) { toast.show("No gaps to tighten: every scene is already tight, or its video is longer than its voice.", "info"); return; }
+    const gesture = newGestureId();
+    for (const c of plan.changes) {
+      const clip = videoClips.find(v => String(v.sceneId) === String(c.sceneId));
+      const trimStart = Number(clip?.trimStart) || 0;
+      updateScene(c.sceneId, { duration: c.duration, trimEnd: trimStart + c.duration }, gesture);
+    }
+    const left = plan.skipped.filter(x => x.reason === "video longer than voice").length;
+    toast.show(`Tightened ${plan.changes.length} scene${plan.changes.length === 1 ? "" : "s"}, ${plan.savedSeconds.toFixed(1)}s shorter.${left ? ` ${left} left as they are (video longer than the voice).` : ""}`, "success");
+  }, [timelineState.tracks, updateScene, toast]);
 
   // New media on a scene (Library Apply, or a drop on the scene in the
   // timeline): swap it in, then fit the scene to the video's real length
@@ -4082,7 +4035,7 @@ export default function EditorV2() {
           avatar_position: updated.avatar_position,
         };
         if (updated.__voDuration > 0) {
-          changes.duration = updated.__voDuration + 1.5;
+          changes.duration = voiceFitDuration({ voiceoverDuration: updated.__voDuration, mediaDuration: isImageScene(updated) ? null : updated.sourceDuration });
         }
         // Same rule as useVoiceoverEngine: a new voiceover invalidates an
         // earlier lip-sync (the backend clears it too, see brandApply.js).
@@ -4245,7 +4198,7 @@ export default function EditorV2() {
             sourceDuration: duration,
             src:       scene.voiceoverUrl,
             type:      "audio",
-            volume:    voiceoverVolume ?? 100,
+            volume:    100, // the clip's own level; the global Voice slider is applied once on top (preview and export), not baked in here
             label:     "VO",
           }),
         });
@@ -4254,6 +4207,18 @@ export default function EditorV2() {
       return next;
     });
   }, [voiceoverVolume, sfxVolume, dispatch, pushHistorySnapshot]);
+
+  // Audio dropped on the voice-over track over a scene (a recording from the Library, or an SFX/music upload):
+  // it becomes that scene's voice-over, exactly as the Voice Over panel's "Use my own recording" does.
+  const setOwnVoiceover = useCallback(async (sceneId, media) => {
+    const scene = (scenesRef.current || []).find(s => String(s.id) === String(sceneId));
+    if (!scene || !media?.url) return;
+    const duration = await probeAudioSeconds(media.url);
+    const problem = checkOwnRecording({ type: "audio/*", name: media.name || media.label || media.url, size: Number(media.size) || 1, duration });
+    if (problem) { toast.show(problem, "error"); return; }
+    await applyOwnRecording({ scene, url: media.url, duration, name: media.name || media.label || "Your recording", setScenes: handleSetScenes, fetchWords: fetchWordTimings, onSave: () => setTimeout(() => saveNowRef.current?.(), 500) });
+    toast.show("Your recording is now this scene's voice-over.", "success");
+  }, [handleSetScenes, toast]);
 
   const applySfxToActiveScene = useCallback((url, name) => {
     if (!activeScene) return;
@@ -4299,10 +4264,12 @@ export default function EditorV2() {
         }
 
         // Resize the video clip for this scene to match, using the same
-        // duration + 1.5 s padding that importFromScenes uses when voDur is known.
+        // voice + 0.3 s of silence that importFromScenes uses when voDur is known
+        // (a video longer than the voice keeps its whole length: utils/voiceGap.js).
         const vidClip = tracksRef.current.find(t => t.key === "video")?.clips.find(c => c.sceneId === scene.id);
         if (vidClip) {
-          const vidDur = duration + 1.5;
+          const untouched = Number(vidClip.trimStart) === 0 && !(Number(vidClip.speed) > 0 && Number(vidClip.speed) !== 1);
+          const vidDur = voiceFitDuration({ voiceoverDuration: duration, mediaDuration: vidClip.type === "video" && untouched ? vidClip.sourceDuration : null });
           dispatch({ type: "RESIZE_CLIP_REFLOW", clipId: vidClip.id, changes: { duration: vidDur, trimEnd: vidDur } });
         }
 
@@ -4446,12 +4413,25 @@ export default function EditorV2() {
     return () => window.removeEventListener("onyx-add-scene", handler);
   }, [addScene]);
 
-  const updateFxClip = useCallback((clipId, changes) => {
-    dispatchWithHistory({ type: "UPDATE_CLIP", clipId, changes });
+  // `gesture`: one id for a whole canvas drag/resize (made in PreviewCanvas when the drag starts), so the drag is
+  // one undo step instead of one per mouse-move.
+  // A lip-synced scene's voice is baked into its video, so the editor does not let it be moved, trimmed or split (the reducer
+  // checks clip.lipSynced) and the export ignores trim/offset for it. The flag is stamped when the timeline is built from the
+  // scenes; this keeps it right when a scene becomes (or stops being) lip-synced during the session. Not an undo step.
+  useEffect(() => {
+    const vo = timelineState.tracks.find(t => t.key === "voiceover")?.clips || [];
+    for (const c of vo) {
+      const want = !!scenes.find(sc => String(sc.id) === String(c.sceneId))?.lipSynced;
+      if (!!c.lipSynced !== want) dispatch({ type: "UPDATE_CLIP", clipId: c.id, changes: { lipSynced: want } });
+    }
+  }, [scenes, timelineState.tracks, dispatch]);
+
+  const updateFxClip = useCallback((clipId, changes, gesture) => {
+    dispatchWithHistory({ type: "UPDATE_CLIP", clipId, changes, gesture });
   }, [dispatchWithHistory]);
 
-  const updateBrollClip = useCallback((clipId, changes) => {
-    dispatchWithHistory({ type: "UPDATE_CLIP", clipId, changes });
+  const updateBrollClip = useCallback((clipId, changes, gesture) => {
+    dispatchWithHistory({ type: "UPDATE_CLIP", clipId, changes, gesture });
   }, [dispatchWithHistory]);
 
   // Unified selection — same SELECT action the timeline's clip clicks
@@ -4477,11 +4457,13 @@ export default function EditorV2() {
       id: `ai_${Date.now()}`,
       name: scene.action?.slice(0, 40) || `Scene ${id}`,
       url: sceneUrl,
-      thumbnail: scene.thumbnail || sceneUrl,
       mediaType: scene.mediaType || (isVid(sceneUrl) ? "video" : "image"),
       createdAt: new Date().toISOString(),
       source: "ai",
     };
+    // A picture is its own thumbnail; a video's thumbnail is its saved still, never the video's own address (an <img> cannot show
+    // that: the panel draws a frame of the video instead).
+    item.thumbnail = scene.thumbnail || (item.mediaType === "image" ? sceneUrl : null);
     try {
       const existing = JSON.parse(localStorage.getItem("onyx_ai_studio_library_v1") || "[]");
       localStorage.setItem("onyx_ai_studio_library_v1", JSON.stringify([item, ...(Array.isArray(existing) ? existing : [])]));
@@ -4514,6 +4496,26 @@ export default function EditorV2() {
       v.src = url;
     });
   }
+
+  // New reel, video whose length the scene did not record: importFromScenes built
+  // the block as voice + 0.3 s. Read the real length from the file and grow the
+  // block to the whole video (a video longer than its voice is never cut). Only
+  // blocks still exactly as imported are touched, so nothing the user did meanwhile
+  // is overwritten; the length is also saved on the scene so it is known next time.
+  const growBlocksToFullVideo = useCallback(async (imported) => {
+    for (const sc of imported) {
+      if (isImageScene(sc) || Number(sc.sourceDuration) > 0 || Number(sc.trimEnd) > 0) continue;
+      const url = sc.mediaUrl || sc.url || "";
+      if (!url) continue;
+      const probed = await probeVideoDuration(url.startsWith("http") ? url : `https://onyx-reelz.com${url}`);
+      const clip = tracksRef.current.find(t => t.key === "video")?.clips.find(c => String(c.sceneId) === String(sc.id));
+      if (!clip) continue;
+      const plan = planLengthFromProbe(sc, probed, clip.trimEnd - clip.trimStart);
+      if (!plan) continue;
+      dispatch({ type: "RESIZE_CLIP_REFLOW", clipId: clip.id, changes: { duration: plan.duration, trimEnd: (clip.trimStart || 0) + plan.duration, sourceDuration: plan.duration } });
+      setScenes(prev => prev.map(x => String(x.id) === String(sc.id) ? { ...x, duration: plan.duration, sourceDuration: plan.sourceDuration } : x));
+    }
+  }, []);
 
   const generatePresenterSceneRef = useRef(() => {});
   const regenerateScene = useCallback(async (id) => {
@@ -4955,7 +4957,7 @@ export default function EditorV2() {
   }
 
   return (
-    <div id="editor-v2" data-theme={theme} style={{ width: "100vw", height: "100vh", display: "flex", flexDirection: "column", background: "var(--onyx-bg-2,#0b0f17)", color: "var(--onyx-text,#f1f5fb)", fontFamily: "var(--onyx-font,-apple-system,system-ui,sans-serif)", overflow: "hidden", overscrollBehaviorX: "none" }}>
+    <div id="editor-v2" className="onyx-studio" data-theme={theme} style={{ width: "100vw", height: "100vh", display: "flex", flexDirection: "column", color: "var(--onyx-text,#f1f5fb)", fontFamily: "var(--onyx-font,-apple-system,system-ui,sans-serif)", overflow: "hidden", overscrollBehaviorX: "none" }}>
       {/* BG streaks */}
       <div className="onyx-bg-streaks" style={{ position: "fixed", inset: 0, pointerEvents: "none", zIndex: 0 }}/>
 
@@ -4996,8 +4998,10 @@ export default function EditorV2() {
         </div>
       )}
 
-      <div style={{ position: "relative", zIndex: 1, display: "flex", flexDirection: "column", height: "100%" }}>
+      <div className="onyx-shell">
         <Toolbar
+          activeTab={activeMenu}
+          onTab={key => { setActiveMenu(key); setSidebarOpen(true); }}
           brandId={selectedBrandId}
           title={title} onTitleChange={setTitle}
           description={reelDescription} onDescriptionChange={setReelDescription}
@@ -5051,20 +5055,31 @@ export default function EditorV2() {
                 // headers every poll). Unlike the old single-await call, closing this tab or
                 // losing connection here does NOT kill the job: it keeps rendering server-side
                 // and can be checked again later via the same status endpoint.
-                let rawUrl = null;
-                let jobFailedError = null;
-                const deadline = Date.now() + 3600000; // 60 min client-side ceiling; server has none
-                while (Date.now() < deadline) {
-                  await new Promise(r => setTimeout(r, 5000));
-                  const ph = await getAuthHeaders();
-                  const poll = await (await fetch(`/api/render/status/${startData.jobId}`, { headers: ph })).json();
-                  if (poll.status === "completed") {
-                    rawUrl = poll.url;
-                    if (poll.disclosureTriggered) setDisclosureNotice(true);
-                    break;
-                  }
-                  if (poll.status === "failed") { jobFailedError = poll.error || "Render failed"; break; }
+                // A reel over 40 scenes exports one at a time on the server: while it waits or runs, say so in plain words (utils/largeReelQueue.js).
+                const showQueue = (q) => {
+                  const n = queueNotice(q);
+                  if (!n) return;
+                  applyQueueNotice(document.getElementById("v2-render-indicator"), n, { onCancel: () => requestCancel({ jobId: startData.jobId, getAuthHeaders }).catch(() => {}) });
+                  setSavedMsg(n.short);
+                };
+                showQueue(startData.queue);
+                const polled = await pollRenderJob({ jobId: startData.jobId, getAuthHeaders, onPoll: (p) => showQueue(p.queue) }); // 5 s interval, 60 min client-side ceiling; server has none
+                if (polled.cancelled) {
+                  // cancelled by the user while it waited: calm, not a failure
+                  setSavedMsg("Export cancelled");
+                  const cancelInd = document.getElementById("v2-render-indicator");
+                  if (cancelInd) { cancelInd.textContent = CANCELLED_TEXT; setTimeout(() => cancelInd.remove(), 3500); }
+                  return;
                 }
+                if (polled.restarted) {
+                  // the server restarted mid-export: it was failed and refunded at boot. Calm message with the prompt to export again, not a failure.
+                  setSavedMsg("Please export again");
+                  calmEnd(document.getElementById("v2-render-indicator"), polled.error);
+                  return;
+                }
+                let rawUrl = polled.url || null;
+                let jobFailedError = polled.status === "failed" ? polled.error : null;
+                if (polled.disclosureTriggered) setDisclosureNotice(true);
 
                 if (rawUrl) {
                   setSavedMsg("✓ Downloading…");
@@ -5195,16 +5210,27 @@ export default function EditorV2() {
                   // on every first-ever Share click, even though nothing had actually
                   // failed yet -- the job just hadn't finished. Poll the same way
                   // onExport does instead of reading a field that was never there.
-                  let rawUrl = null;
-                  let jobFailedError = null;
-                  const deadline = Date.now() + 3600000;
-                  while (Date.now() < deadline) {
-                    await new Promise(r => setTimeout(r, 5000));
-                    const ph = await getAuthHeaders();
-                    const poll = await (await fetch(`/api/render/status/${rData.jobId}`, { headers: ph })).json();
-                    if (poll.status === "completed") { rawUrl = poll.url; break; }
-                    if (poll.status === "failed") { jobFailedError = poll.error || "Render failed"; break; }
+                  const showShareQueue = (q) => {
+                    const n = queueNotice(q);
+                    if (!n) return;
+                    applyQueueNotice(document.getElementById("v2-share-indicator"), n, { onCancel: () => requestCancel({ jobId: rData.jobId, getAuthHeaders }).catch(() => {}) });
+                    setSavedMsg(n.short);
+                  };
+                  showShareQueue(rData.queue);
+                  const polled = await pollRenderJob({ jobId: rData.jobId, getAuthHeaders, onPoll: (p) => showShareQueue(p.queue) });
+                  if (polled.cancelled) {
+                    setSavedMsg("Share cancelled");
+                    const cancelInd = document.getElementById("v2-share-indicator");
+                    if (cancelInd) { cancelInd.textContent = CANCELLED_TEXT; setTimeout(() => cancelInd.remove(), 3500); }
+                    return;
                   }
+                  if (polled.restarted) {
+                    setSavedMsg("Please try again");
+                    calmEnd(document.getElementById("v2-share-indicator"), polled.error);
+                    return;
+                  }
+                  let rawUrl = polled.url || null;
+                  let jobFailedError = polled.status === "failed" ? polled.error : null;
                   if (!rawUrl) {
                     setSavedMsg(jobFailedError ? "✗ Share failed" : "Still rendering — try again shortly");
                     const timeoutInd = document.getElementById("v2-share-indicator");
@@ -5252,7 +5278,7 @@ export default function EditorV2() {
             }}
         />
 
-        <div style={{ flex: 1, display: "flex", minHeight: 0, overflow: "hidden" }}>
+        <div className="onyx-middle">
           {/* Sidebar */}
           <Sidebar open={sidebarOpen} activeTab={activeMenu} setActiveTab={setActiveMenu}>
             {activeMenu==="storyboard" && <Safe name="StoryboardPanel"><StoryboardPanel brandId={selectedBrandId} scenes={scenes} activeScene={activeScene} setActiveScene={setActiveScene} updateScenes={handleSetScenes} onSaveScene={() => { saveNow(); saveSceneToAiStudio(activeScene); }} onDeleteScene={deleteScene} onGenerateScene={regenerateScene} generatingScenes={generatingScenes} onAddScene={addScene} regenModel={regenModel} onRegenModelChange={setRegenModel} supportsRefs={supportsRefs} supportsEndFrame={supportsEndFrame} supportsStartImage={supportsStartImage} durationSpec={durationSpec} supports1080pUpgrade={supports1080pUpgrade} resolutionOptions={resolutionOptions} aspectRatio={ratio} onUpscaleScene={upscaleScene} upscalingScenes={upscalingScenes} onLipSyncScene={lipSyncScene} lipSyncingScenes={lipSyncingScenes} upscaleCapabilities={upscaleCapabilities} onReorder={moveScene} timelineState={timelineState} dispatch={dispatchWithHistory}/></Safe>}
@@ -5335,8 +5361,8 @@ export default function EditorV2() {
                     <button key={k} onClick={() => setBrandTab(k)} style={{
                       flex: 1, padding: "8px 2px", fontSize: 10, fontWeight: 700, cursor: "pointer",
                       border: "none", background: "transparent",
-                      color: brandTab === k ? "#7de0ff" : "#475569",
-                      borderBottom: brandTab === k ? "2px solid #4dd0ff" : "2px solid transparent",
+                      color: brandTab === k ? "var(--st-acc, #7de0ff)" : "var(--onyx-text-dim, #475569)",
+                      borderBottom: brandTab === k ? "2px solid var(--st-acc, #4dd0ff)" : "2px solid transparent",
                       fontFamily: "inherit",
                     }}>{l}</button>
                   ))}
@@ -5452,18 +5478,12 @@ export default function EditorV2() {
           </Sidebar>
 
           {/* Sidebar collapse tab */}
-          <div onClick={() => setSidebarOpen(p => !p)} style={{
-            width: 16, flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "center",
-            cursor: "pointer", background: "var(--panel-bg,rgba(6,9,15,0.5))",
-            borderRight: "0.5px solid var(--onyx-hairline-strong,rgba(255,255,255,0.14))",
-            color: "var(--onyx-text-faint,rgba(241,245,251,0.40))", fontSize: 10,
-            userSelect: "none",
-          }} title={sidebarOpen ? "Collapse sidebar ([)" : "Expand sidebar ([)"}>
+          <button className="onyx-collapse" onClick={() => setSidebarOpen(p => !p)} aria-label={sidebarOpen ? "Collapse panel" : "Expand panel"} title={sidebarOpen ? "Collapse sidebar ([)" : "Expand sidebar ([)"}>
             {sidebarOpen ? "‹" : "›"}
-          </div>
+          </button>
 
           {/* Preview */}
-          <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+          <div className="onyx-stage-wrap">
             <PreviewCanvas
               scenes={scenes} activeScene={activeScene} setActiveScene={setActiveScene}
               isPlaying={isPlaying} livePlayheadRef={livePlayheadRef} checkpointPlayhead={playhead} totalSec={totalSec||1}
@@ -5507,6 +5527,10 @@ export default function EditorV2() {
               paintMaskImgRef={paintMaskImgRef}
               theme={theme}
               safeZonePlatform={safeZoneEnabled ? safeZonePlatform : null}
+              onRatioChange={setRatio}
+              onCaptionsToggle={() => setCaptionsVisible(p => !p)}
+              onSafeZoneToggle={() => setSafeZoneEnabled(p => !p)}
+              onSafeZonePlatformChange={setSafeZonePlatform}
               onSplit={() => {
                 if (!timelineState.selected) return;
                 const atTime = isPlaying ? livePlayheadRef.current : playhead;
@@ -5531,29 +5555,28 @@ export default function EditorV2() {
         </div>
 
         {/* Sequencer */}
-        <div data-theme={theme} style={{ touchAction: "pan-y" }}>
+        <div className="onyx-timeline" style={{ touchAction: "pan-y" }}>
           <Safe name="SequencerPanel">
             <SequencerPanel
               timelineState={timelineState} dispatch={dispatchWithHistory}
               isPlaying={isPlaying} livePlayheadRef={livePlayheadRef} onPlayPause={() => setIsPlaying(p => !p)}
               scenes={scenes} activeScene={activeScene} setActiveScene={setActiveScene}
               updateScene={updateScene}
+              onTightenGaps={tightenGaps}
+              onSetVoiceover={setOwnVoiceover}
               onOpenTransitionPanel={(sceneId) => { setSelectedTransitionBoundary(sceneId); setActiveMenu("transitions"); }}
               globalMusicUrl={globalMusicUrl} globalMusicName={globalMusicName}
-              musicVolume={musicVolume} voiceoverVolume={voiceoverVolume}
+              musicVolume={musicVolume} setMusicVolume={setMusicVolume} voiceoverVolume={voiceoverVolume}
               totalDuration={totalSec}
               loopEnabled={loopEnabled} onLoopEnabledChange={setLoopEnabled}
               loopIn={loopIn} loopOut={loopOut}
               onLoopChange={(a, b) => { setLoopIn(a); setLoopOut(b); }}
-              ratio={ratio} onRatioChange={setRatio}
+              ratio={ratio}
               onUndo={undoTimeline} onRedo={redoTimeline}
+              onSnapToBeat={() => setBeatSheetOpen(true)}
+              canSnapToBeat={!!timelineState.tracks.find(t => t.key === "music")?.clips?.[0]?.src && (timelineState.tracks.find(t => t.key === "video")?.clips?.length || 0) >= 2}
               onUpdateActiveScene={(changes) => updateScene(activeScene, changes)}
               captionsVisible={captionsVisible}
-              onCaptionsToggle={() => setCaptionsVisible(p => !p)}
-              safeZoneEnabled={safeZoneEnabled}
-              onSafeZoneToggle={() => setSafeZoneEnabled(p => !p)}
-              safeZonePlatform={safeZonePlatform}
-              onSafeZonePlatformChange={setSafeZonePlatform}
               onDeleteScene={deleteScene}
               onReplaceMusic={applyLibraryMusic}
               onReplaceSceneMedia={applyMediaToScene}
@@ -5579,6 +5602,14 @@ export default function EditorV2() {
 
       {ytModalOpen && <YouTubePublishModal onClose={() => setYtModalOpen(false)} scenes={scenes} title={title}/>}
       {exportUpgrade && <ExportUpgradeModal requiredCredits={exportUpgrade.requiredCredits} onClose={() => setExportUpgrade(null)} />}
+      <BeatSnapSheet
+        open={beatSheetOpen}
+        onClose={() => setBeatSheetOpen(false)}
+        timelineState={timelineState}
+        scenes={scenes}
+        onApply={(changes) => { dispatchWithHistory({ type: "SNAP_CUTS_TO_BEAT", changes }); toast.show(`Moved ${changes.length} scene${changes.length === 1 ? "" : "s"} to the beat. Undo is in the sheet, or press Cmd/Ctrl+Z.`, "success"); }}
+        onUndo={undoTimeline}
+      />
       {magicResizeOpen && (
         <MagicResizeModal
           currentRatio={ratio}
@@ -5600,7 +5631,7 @@ export default function EditorV2() {
           }}
         />
       )}
-      <ChatBot />
+      <ChatBot placement="editor" />
       <Toast toast={toast.toast} />
     </div>
   );

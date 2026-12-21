@@ -40,6 +40,10 @@ export default function TermsPage() {
       </ul>
       <p style={{ marginTop: 12 }}>We do not review content before it is published. We are not responsible for and do not endorse any content created or distributed by users.</p>
 
+      {/* DRAFT wording for Nathan's approval. Not legal advice. */}
+      <h2 style={{ fontSize: 20, fontWeight: 700, marginTop: 32, marginBottom: 12 }}>3a. YouTube Publishing</h2>
+      <p>If you use YouTube publishing in Onyx Reelz, you are also agreeing to be bound by the <a href="https://www.youtube.com/t/terms" style={{ color: "#4dd0ff" }} target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a>. You can withdraw Onyx Reelz's access to your YouTube account at any time by disconnecting YouTube in Account settings or at <a href="https://security.google.com/settings/security/permissions" style={{ color: "#4dd0ff" }} target="_blank" rel="noopener noreferrer">Google's security settings</a>. See our <a href="/privacy" style={{ color: "#4dd0ff" }}>Privacy Policy</a> for how YouTube data is handled.</p>
+
       <h2 style={{ fontSize: 20, fontWeight: 700, marginTop: 32, marginBottom: 12 }}>4. Payment and Credits</h2>
       <p>Certain features of Onyx Reelz require a paid subscription or the purchase of credits. By subscribing or purchasing credits, you agree to the following:</p>
       <ul style={{ paddingLeft: 24, marginTop: 8 }}>

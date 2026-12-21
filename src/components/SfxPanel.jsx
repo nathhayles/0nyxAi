@@ -28,7 +28,7 @@ function AudioPreview({ src, volume = 100 }) {
   if (!src) return null;
 
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 10, background: "var(--onyx-bg-2)", border: "1px solid var(--onyx-hairline-strong)", borderRadius: 8, padding: "8px 12px" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 10, background: "var(--onyx-bg-2)", border: "1px solid var(--onyx-hairline-strong)", borderRadius: 8, padding: "8px 12px", minWidth: 0, boxSizing: "border-box" }}>
       <audio
         ref={ref}
         src={src}
@@ -44,8 +44,8 @@ function AudioPreview({ src, volume = 100 }) {
           <svg width="10" height="12" viewBox="0 0 10 12" fill="white"><polygon points="0,0 10,6 0,12" /></svg>
         )}
       </button>
-      <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 4 }}>
-        <div style={{ height: 3, background: "var(--onyx-hairline-strong)", borderRadius: 2, overflow: "hidden", cursor: "pointer" }}
+      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
+        <div data-no-apply="true" style={{ height: 3, background: "var(--onyx-hairline-strong)", borderRadius: 2, overflow: "hidden", cursor: "pointer" }}
           onClick={(e) => {
             if (!ref.current || !ref.current.duration) return;
             const rect = e.currentTarget.getBoundingClientRect();
@@ -78,6 +78,34 @@ function normalizeUploadItem(file) {
     name: file.name || (file.url ? String(file.url).split("/").pop() : "sfx"),
     url: file.url || "",
   };
+}
+
+const SFX_TIP = "Drag and drop or click to apply";
+
+// One effect. Drag it onto the SFX track, or click anywhere on the card to apply it to the active scene (the buttons and the
+// player inside it keep their own jobs). The grid cell is `minmax(0, 1fr)` and the card `min-width: 0`, so a long file name is
+// cut with an ellipsis instead of stretching the card past the panel.
+function SfxCard({ onApply, onDragStart, children }) {
+  const [hover, setHover] = useState(false);
+  return (
+    <div
+      data-testid="sfx-card"
+      draggable
+      onDragStart={onDragStart}
+      onClick={(e) => { if (e.target.closest("button, input, audio, a, [data-no-apply]")) return; onApply(); }}
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+      aria-label={SFX_TIP}
+      style={{ position: "relative", minWidth: 0, boxSizing: "border-box", border: `1px solid ${hover ? "var(--onyx-cyan)" : "var(--onyx-hairline-strong)"}`, borderRadius: 12, padding: 12, background: "var(--onyx-surface)", cursor: "pointer" }}
+    >
+      {hover ? (
+        <div data-testid="sfx-tip" style={{ position: "absolute", left: "50%", bottom: -9, transform: "translateX(-50%)", zIndex: 5, maxWidth: "calc(100% - 8px)", boxSizing: "border-box", padding: "3px 10px", borderRadius: 999, background: "#0b1220", border: "1px solid var(--onyx-cyan)", color: "#e2e8f0", fontSize: 11, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", pointerEvents: "none" }}>
+          {SFX_TIP}
+        </div>
+      ) : null}
+      {children}
+    </div>
+  );
 }
 
 const LICENSE_LABELS = { "CC0": "CC0 (Public Domain)", "CC-BY": "CC-BY (Attribution)" };
@@ -211,25 +239,24 @@ export default function SfxPanel({
                 onDragOver={(e) => { e.preventDefault(); setUploadDragging(true); }}
                 onDragLeave={() => setUploadDragging(false)}
                 onDrop={(e) => { e.preventDefault(); setUploadDragging(false); handleUploadPicked(e.dataTransfer.files); }}
-                style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", background: uploadDragging ? "rgba(77,208,255,0.08)" : "var(--onyx-bg-2)", border: `2px dashed ${uploadDragging ? "#4dd0ff" : "var(--onyx-hairline-strong)"}`, borderRadius: 8, cursor: "pointer", fontSize: 13, color: "var(--onyx-text-faint)" }}
+                style={{ display: "flex", flex: 1, minWidth: 0, boxSizing: "border-box", alignItems: "center", gap: 10, padding: "10px 14px", background: uploadDragging ? "rgba(77,208,255,0.08)" : "var(--onyx-bg-2)", border: `2px dashed ${uploadDragging ? "#4dd0ff" : "var(--onyx-hairline-strong)"}`, borderRadius: 8, cursor: "pointer", fontSize: 13, color: "var(--onyx-text-faint)" }}
               >
                 <span style={{ fontSize: 18 }}>🔊</span>
                 <span>Click to upload sound effects</span>
                 <input ref={fileInputRef} type="file" accept="audio/*" multiple onChange={(e) => handleUploadPicked(e.target.files)} style={{ display: "none" }} />
               </label>
             </div>
-            <div style={{ display: "grid", gap: 10 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10 }}>
               {uploads.map((it) => (
-                <div key={it.id} draggable onDragStart={(e) => onDragStartPayload(e, it.url, it.name)}
-                  style={{ border: "1px solid var(--onyx-hairline-strong)", borderRadius: 12, padding: 12, background: "var(--onyx-surface)", cursor: "grab" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", gap: 10, marginBottom: 8 }}>
-                    <div style={{ fontWeight: 700, fontSize: 13 }}>🔊 {it.name}</div>
+                <SfxCard key={it.id} onApply={() => applySfxToActiveScene(it.url, it.name)} onDragStart={(e) => onDragStartPayload(e, it.url, it.name)}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 10, marginBottom: 8, minWidth: 0 }}>
+                    <div data-testid="sfx-name" style={{ fontWeight: 700, fontSize: 13, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={it.name}>🔊 {it.name}</div>
                   </div>
                   <AudioPreview src={it.url} volume={sfxVolume} />
                   <button type="button" onClick={() => applySfxToActiveScene(it.url, it.name)} style={{ marginTop: 8, width: "100%", padding: "8px 12px", borderRadius: 8, fontSize: 12, fontWeight: 600, background: "#1d4ed8", border: "none", color: "#fff", cursor: "pointer" }}>
                     ✓ Apply to Scene {activeSceneNumber}
                   </button>
-                </div>
+                </SfxCard>
               ))}
               {!uploads.length ? <div style={{ fontSize: 12, color: "var(--onyx-text-faint)" }}>No uploaded sound effects yet.</div> : null}
             </div>
@@ -245,7 +272,7 @@ export default function SfxPanel({
                 value={stockQuery}
                 onChange={(e) => setStockQuery(e.target.value)}
                 onKeyDown={(e) => { if (e.key === "Enter") loadStockSfx(stockQuery); }}
-                style={{ flex: 1, background: "var(--onyx-surface)", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text)", borderRadius: 8, padding: "8px 12px", fontSize: 13, outline: "none" }}
+                style={{ flex: 1, minWidth: 0, background: "var(--onyx-surface)", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text)", borderRadius: 8, padding: "8px 12px", fontSize: 13, outline: "none" }}
                 placeholder="Search sound effects (e.g. whoosh, click, applause)"
               />
               <button type="button" onClick={() => loadStockSfx(stockQuery)} disabled={stockLoading}
@@ -257,14 +284,13 @@ export default function SfxPanel({
               Showing only commercial-safe licenses (CC0, CC-BY) from Freesound.
             </div>
             {stockError ? <div style={{ color: "#f87171", fontSize: 12, marginBottom: 10 }}>{stockError}</div> : null}
-            <div style={{ display: "grid", gap: 10 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10 }}>
               {results.map((item) => (
-                <div key={item.id || item.url} draggable onDragStart={(e) => onDragStartPayload(e, item.url, item.name, item.duration)}
-                  style={{ border: "1px solid var(--onyx-hairline-strong)", borderRadius: 12, padding: 12, background: "var(--onyx-surface)", cursor: "grab" }}>
+                <SfxCard key={item.id || item.url} onApply={() => applySfxToActiveScene(item.url, item.name)} onDragStart={(e) => onDragStartPayload(e, item.url, item.name, item.duration)}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "center", marginBottom: 8, minWidth: 0 }}>
                     <div style={{ minWidth: 0, flex: 1 }}>
-                      <div style={{ fontWeight: 700, fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.name}</div>
-                      <div style={{ fontSize: 11, color: "var(--onyx-text-faint)", display: "flex", gap: 8 }}>
+                      <div data-testid="sfx-name" title={item.name} style={{ fontWeight: 700, fontSize: 13, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.name}</div>
+                      <div style={{ fontSize: 11, color: "var(--onyx-text-faint)", display: "flex", gap: 8, flexWrap: "wrap" }}>
                         <span>{formatDuration(item.duration)}</span>
                         <span style={{ padding: "1px 6px", borderRadius: 4, background: item.license === "CC0" ? "rgba(34,197,94,0.15)" : "rgba(124,58,237,0.15)", color: item.license === "CC0" ? "#4ade80" : "#c4b5fd" }}>
                           {LICENSE_LABELS[item.license] || item.license}
@@ -277,7 +303,7 @@ export default function SfxPanel({
                     </button>
                   </div>
                   <AudioPreview src={item.url} volume={sfxVolume} />
-                </div>
+                </SfxCard>
               ))}
               {!results.length && !stockLoading ? <div style={{ fontSize: 12, color: "var(--onyx-text-faint)" }}>No sound effects loaded.</div> : null}
             </div>

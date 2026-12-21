@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from "react";
+import { LANDING_IDEA_KEY } from "../data/landingIdea";
 import { Navigate, Link, useNavigate } from "react-router-dom";
 import HelpTooltip from "../components/HelpTooltip.jsx";
 import { generateStoryboardFromScript } from "../lib/createStoryboard";
@@ -25,6 +26,9 @@ import { DEFAULT_VOICE } from "../utils/defaultVoice.js";
 import { MOTION_REFERENCE_ENABLED } from "../utils/motionReference.js";
 import { useVideoModels, LONG_SCENE_SECONDS } from "../utils/videoModels.js";
 import { defaultVideoModelFor } from "../utils/defaultVideoModel.js";
+import TipWrap from "../components/TipWrap.js";
+import HookPicker from "../components/HookPicker.jsx";
+import { splitOpening, applyOpening } from "../utils/copyWriter.js";
 
 const AUTOSAVE_KEY = "onyx_editor_autosave_v2";
 
@@ -153,12 +157,15 @@ export default function CreatePage() {
   const [session, setSession] = useState(null);
   const [sessionLoading, setSessionLoading] = useState(true);
   const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" && window.innerWidth < 768);
+  const [hooksOpen, setHooksOpen] = useState(false);
 
   // Credits from shared context
   const { balance: credits, refreshCredits } = useCredits();
 
   // Form state
-  const [script, setScript] = useState("");
+  // Pre-filled with whatever was typed on the landing page, once.
+  const [script, setScript] = useState(() => sessionStorage.getItem(LANDING_IDEA_KEY) || "");
+  useEffect(() => { sessionStorage.removeItem(LANDING_IDEA_KEY); }, []);
   // "write": the AI writes the narration for `writtenScenes` scenes.
   // "verbatim": the narration is the script's own words. Selected from the
   // script (writingModeFor) unless the user clicks the other one.
@@ -907,7 +914,8 @@ export default function CreatePage() {
                 <button
                   type="button"
                   onClick={micToggle}
-                  title={micListening ? "Stop recording" : "Dictate script"}
+                  data-tip="create.dictate"
+                  aria-label={micListening ? "Stop recording" : "Dictate script"}
                   style={{
                     display: "flex", alignItems: "center", gap: 6,
                     padding: "6px 12px", borderRadius: 20,
@@ -942,6 +950,7 @@ export default function CreatePage() {
                   key={id}
                   type="button"
                   aria-pressed={writingMode === id}
+                  data-tip={`create.writing.${id}`}
                   onClick={() => setWritingChoice({ mode: id, over: defaultWritingMode(script) })}
                   style={{
                     padding: "6px 14px", borderRadius: 999, fontSize: 12, fontWeight: 600, cursor: "pointer",
@@ -960,6 +969,7 @@ export default function CreatePage() {
                   Length
                   <select
                     value={writtenScenes}
+                    data-tip="create.sceneCount"
                     onChange={(e) => setWrittenScenes(Number(e.target.value))}
                     style={{ ...selectStyle, width: "auto", marginBottom: 0, padding: "5px 8px" }}
                   >
@@ -987,6 +997,26 @@ export default function CreatePage() {
                 marginBottom: 12,
                 boxSizing: "border-box",
               }}
+            />
+            {/* "3 hooks": three alternative opening lines. Picking one replaces only the first line/sentence. */}
+            <div style={{ display: "flex", justifyContent: isMobile ? "stretch" : "flex-start", marginBottom: 12 }}>
+              <button
+                type="button"
+                onClick={() => setHooksOpen(true)}
+                disabled={script.trim().length < 15}
+                style={{ minHeight: 48, width: isMobile ? "100%" : "auto", padding: "0 18px", borderRadius: 12, fontSize: 15, fontWeight: 700, cursor: script.trim().length < 15 ? "not-allowed" : "pointer", opacity: script.trim().length < 15 ? 0.5 : 1, border: "1px solid var(--onyx-hairline-strong)", background: "var(--onyx-surface)", color: "var(--onyx-text)" }}
+              >
+                ✨ 3 hooks for my opening line
+              </button>
+            </div>
+            <HookPicker
+              open={hooksOpen}
+              onClose={() => setHooksOpen(false)}
+              script={splitOpening(script).opening}
+              context={script.slice(splitOpening(script).end).trim()}
+              mode="opening"
+              replacing={splitOpening(script).opening}
+              onPick={(text) => setScript(applyOpening(script, text))}
             />
           </div>
 
@@ -1061,14 +1091,16 @@ export default function CreatePage() {
               </div>
             ) : null}
 
-            <button
-              onClick={handleGenerate}
-              disabled={!canGenerate}
-              className="btn-teal"
-              style={{ width: "100%" }}
-            >
-              {loading ? "Generating..." : "Generate Reel"}
-            </button>
+            <TipWrap tip="create.generate" wrapperStyle={{ display: "block", width: "100%" }}>
+              <button
+                onClick={handleGenerate}
+                disabled={!canGenerate}
+                className="btn-teal"
+                style={{ width: "100%" }}
+              >
+                {loading ? "Generating..." : "Generate Reel"}
+              </button>
+            </TipWrap>
             </div>
           </div>
 
@@ -1118,6 +1150,7 @@ export default function CreatePage() {
 
             <select
               value={mode}
+              data-tip="create.mode"
               onChange={(e) => setMode(e.target.value)}
               style={selectStyle}
             >
@@ -1137,6 +1170,7 @@ export default function CreatePage() {
 
             <select
               value={theme}
+              data-tip="create.theme"
               onChange={(e) => setTheme(e.target.value)}
               style={selectStyle}
             >
@@ -1174,6 +1208,7 @@ export default function CreatePage() {
 
             <select
               value={ratio}
+              data-tip="create.ratio"
               onChange={(e) => setRatio(e.target.value)}
               style={{ ...selectStyle, marginBottom: 0 }}
             >
@@ -1268,6 +1303,7 @@ export default function CreatePage() {
                   <input
                     type="checkbox"
                     checked={characterLock}
+                    data-tip="create.characterLock"
                     onChange={(e) => setCharacterLock(e.target.checked)}
                     style={{ width: 16, height: 16, accentColor: "#00d2ff", cursor: "pointer" }}
                   />

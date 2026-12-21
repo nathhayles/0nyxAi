@@ -1,5 +1,7 @@
 import React, { useState } from "react";
 import { FONTS } from "../data/fonts.js";
+import { previewBg, bgAlphaOf, clampAlpha } from "../utils/captionBg.js";
+import { chunkKaraokeWords, blockColourFor, withBlockColour, KARAOKE_BLOCK_PALETTE } from "../utils/captionBlocks.js";
 
 // Every theme's promptPrefix gets prepended to the scene's generation
 // prompt when applied (see applyTheme() below + EditorV2.jsx's regenerate
@@ -131,20 +133,6 @@ const CAPTION_STYLES = [
   { id: "tiktok",     label: "TikTok",     bgOpacity: 0,    border: "none", weight: "bold",   tiktok: true,     desc: "White text, black outline" },
   { id: "bubble",     label: "Bubble",     bgOpacity: 1,    border: "3px solid #ffffff", weight: "bold", bubble: true, desc: "Rounded bubble style" },
   { id: "typewriter", label: "Typewriter", bgOpacity: 0,    border: "none", weight: "normal", typewriter: true, desc: "Monospace typewriter" },
-];
-
-
-const PRESET_PALETTES = [
-  { name: "Sunset",     colors: ["#ff6b6b","#feca57","#ff9ff3","#54a0ff","#5f27cd"] },
-  { name: "Ocean",      colors: ["#00d2d3","#54a0ff","#5f27cd","#ffffff","#0f0f0f"] },
-  { name: "Forest",     colors: ["#00b894","#55efc4","#2d3436","#dfe6e9","#6c5ce7"] },
-  { name: "Candy",      colors: ["#fd79a8","#fdcb6e","#e17055","#74b9ff","#ffffff"] },
-  { name: "Midnight",   colors: ["#2d3436","#6c5ce7","#00cec9","#fd79a8","#dfe6e9"] },
-  { name: "Gold",       colors: ["#f9ca24","#f0932b","#ffffff","#1a1a1a","#c4a35a"] },
-  { name: "Rose",       colors: ["#ff6b9d","#c44569","#f8b500","#ffffff","#2d3436"] },
-  { name: "Arctic",     colors: ["#74b9ff","#a29bfe","#dfe6e9","#2d3436","#ffffff"] },
-  { name: "Lava",       colors: ["#ee5a24","#c44569","#f9ca24","#1a1a1a","#ffffff"] },
-  { name: "Monochrome", colors: ["#000000","#333333","#666666","#999999","#ffffff"] },
 ];
 
 function Swatch({ color, size = 20 }) {
@@ -338,6 +326,7 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
   const tab = forcedTab || internalTab;
   const setTab = forcedTab ? () => {} : setInternalTab;
   const [pending, setPending] = useState(null); // { type: "theme"|"caption", item }
+  const [themeNote, setThemeNote] = useState(null); // what the last applied theme changed, said out loud (a theme's effect is otherwise easy to miss)
 
   // Seed from active scene → brand → hardcoded defaults
   const activeSceneObj = scenes?.find(s => s.id === activeScene);
@@ -347,12 +336,15 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
     color: _s.caption_color || _b.caption_color || "#ffffff",
     bgColor: _s.caption_bg_color || _b.caption_bg_color || "rgba(0,0,0,0.8)",
     highlightColor: _s.caption_highlight_color || _b.caption_highlight_color || "#ffe566",
-    position: _s.caption_position || _b.caption_position || "bottom",
+    position: _s.caption_position || _b.caption_position || "",
     fontSize: Number(_s.caption_size || _b.caption_size || 18),
     font: _s.caption_font || _b.caption_font || "sans-serif",
     transparentBg: (_s.caption_bg_color || _b.caption_bg_color || "") === "transparent",
+    // Background opacity, 0-100. Only written to the scene once the user moves the slider (alphaTouched), so applying
+    // other custom settings never changes how an existing reel's background looks.
+    bgAlphaPct: clampAlpha(_s.caption_bg_alpha) !== null ? Math.round(clampAlpha(_s.caption_bg_alpha) * 100) : null,
+    alphaTouched: false,
   }));
-  const [customPalette, setCustomPalette] = useState(["#7c3aed", "#ec4899", "#f59e0b", "#10b981", "#0ea5e9"]);
 
   const inputStyle = {
     background: "var(--onyx-surface)",
@@ -389,6 +381,8 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
         ...s,
         caption_color: theme.caption.color,
         caption_bg_color: theme.caption.bg,
+        // a new look starts from its own box: an opacity chosen earlier (even 0%) must not carry over to it
+        caption_bg_alpha: null,
         // caption_font, caption_size, caption_position intentionally preserved
         // Stored separately from the user's own editable Action/Background
         // text (scene.action) and combined only at generation time (see
@@ -401,6 +395,8 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
       };
     });
     setScenes(next);
+    setThemeNote({ name: theme.label, scope });
+    setCustomCaption(c => ({ ...c, bgColor: theme.caption.bg, transparentBg: theme.caption.bg === "transparent", bgAlphaPct: null, alphaTouched: false }));
     setSelectedTheme(theme.id);
     setPending(null);
     onSave?.();
@@ -422,7 +418,10 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
         caption_neon: style.neon || false,
         caption_gradient: style.gradient || false,
         caption_karaoke: style.karaoke || false,
-            caption_style: style.karaoke ? "karaoke" : (style.id || "normal"),
+            caption_bg_alpha: null, // a new style starts from its own box: an opacity chosen earlier (even 0%) must not carry over
+        caption_style: style.karaoke ? "karaoke" : (style.id || "normal"),
+        caption_block_auto: !!style.karaoke, // Karaoke starts with a different colour per block; other styles ignore block colours
+        caption_highlight_fill: !!style.karaoke, // ...and with the spoken word on a pill in the highlight colour
         caption_tiktok: style.tiktok || false,
         caption_bubble: style.bubble || false,
         caption_typewriter: style.typewriter || false,
@@ -430,6 +429,7 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
       };
     });
     setScenes(next);
+    setCustomCaption(c => ({ ...c, bgAlphaPct: null, alphaTouched: false }));
     setSelectedCaption(style.id);
     setPending(null);
     onPendingCaption?.(null);
@@ -444,26 +444,33 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
         ...s,
         caption_color: customCaption.color,
         caption_bg_color: customCaption.transparentBg ? "transparent" : customCaption.bgColor,
-        caption_position: customCaption.position,
+        // Only stamp a position the user actually picked; unset keeps the ratio default (middle on 9:16).
+        ...(customCaption.position ? { caption_position: customCaption.position } : {}),
         caption_size: customCaption.fontSize,
         caption_font: customCaption.font,
         caption_highlight_color: customCaption.highlightColor,
+        ...(customCaption.alphaTouched ? { caption_bg_alpha: bgAlphaShownPct / 100 } : {}),
       };
     });
     setScenes(next);
     onSave?.();
   }
 
-  function applyCustomPalette(scope) {
-    if (!setScenes) return;
-    setScenes(prev => prev.map(s => {
-      if (scope === "this" && s.id !== activeScene) return s;
-      return { ...s, custom_palette: customPalette };
-    }));
+  // Karaoke block colours (Styles > Custom): edits go straight onto the scene being previewed, so the preview follows the picker.
+  // Saved when the picker closes (blur), not on every colour the drag passes through.
+  function patchActiveScene(patch, saveNow = false) {
+    if (!setScenes || !activeScene) return;
+    setScenes(scenes.map(s => (s.id === activeScene ? { ...s, ...patch } : s)));
+    if (saveNow) onSave?.();
   }
+  const karaokeBlocks = activeSceneObj?.caption_style === "karaoke" && activeSceneObj?.word_timestamps?.length
+    ? chunkKaraokeWords(activeSceneObj.word_timestamps)
+    : null;
 
   const hasPending = pending !== null;
-  const customPreviewBg = customCaption.transparentBg ? "transparent" : customCaption.bgColor;
+  // The slider shows the opacity chosen, else what the background colour already has (what the editor preview shows today).
+  const bgAlphaShownPct = customCaption.bgAlphaPct !== null ? customCaption.bgAlphaPct : Math.round(bgAlphaOf(customCaption.bgColor) * 100);
+  const customPreviewBg = customCaption.transparentBg ? "transparent" : previewBg(customCaption.bgColor, customCaption.alphaTouched ? bgAlphaShownPct / 100 : null);
 
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
@@ -487,6 +494,13 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
             <div style={{ fontSize: 11, color: "#94a3b8", marginBottom: 10 }}>
               Click a theme to preview, then choose where to apply it.
             </div>
+            {themeNote && (
+              <div data-testid="theme-applied-note" style={{ marginBottom: 12, padding: "8px 10px", borderRadius: 6, fontSize: 11, lineHeight: 1.45, color: "#cbd5e1", background: "var(--onyx-surface)", border: "0.5px solid var(--onyx-success)" }}>
+                <strong style={{ color: "#4ade80" }}>Applied {themeNote.name} to {themeNote.scope === "all" ? "all scenes" : "this scene"}.</strong>{" "}
+                It changed the caption colours (text and box), which show on scenes that have captions. Its style prompt is used when a scene is
+                generated or regenerated; existing video is not redrawn.
+              </div>
+            )}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               {THEMES.map(theme => {
                 const isSelected = pending?.type === "theme" && pending.item.id === theme.id;
@@ -635,6 +649,80 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
               </label>
             </div>
 
+            {/* Background opacity: 0% (clear) to 100% (solid). Same value in the editor preview and the export. */}
+            <div style={{ marginBottom: 12, opacity: customCaption.transparentBg ? 0.4 : 1 }}>
+              <div style={{ fontSize: 11, color: "#64748b", marginBottom: 4 }}>
+                Background opacity — <span data-testid="caption-bg-alpha-readout" style={{ color: "#e2e8f0" }}>{bgAlphaShownPct}%</span>
+              </div>
+              <input
+                type="range"
+                data-testid="caption-bg-alpha"
+                aria-label="Caption background opacity"
+                min={0} max={100} step={1}
+                value={bgAlphaShownPct}
+                disabled={customCaption.transparentBg}
+                onChange={e => setCustomCaption(c => ({ ...c, bgAlphaPct: Number(e.target.value), alphaTouched: true }))}
+                style={{ width: "100%", accentColor: "var(--onyx-cyan)" }}
+              />
+              <div style={{ fontSize: 10, color: "var(--onyx-text-faint)", marginTop: 2 }}>
+                {customCaption.transparentBg ? "Turn off Transparent background to set the opacity." : "Applies to every caption style that has a background."}
+              </div>
+            </div>
+
+            {/* Karaoke block colours: each block of words has its own background box and its own colour. */}
+            {karaokeBlocks && (
+              <div style={{ marginBottom: 12 }} data-testid="karaoke-block-colours">
+                <div style={{ fontSize: 10, fontWeight: 700, color: "var(--onyx-text-faint)", textTransform: "uppercase", letterSpacing: "1px", marginBottom: 6 }}>Karaoke Block Colours</div>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
+                  <input
+                    type="checkbox"
+                    id="blockAuto"
+                    checked={activeSceneObj.caption_block_auto === true}
+                    onChange={e => patchActiveScene({ caption_block_auto: e.target.checked }, true)}
+                    style={{ accentColor: "var(--onyx-cyan)", cursor: "pointer" }}
+                  />
+                  <label htmlFor="blockAuto" style={{ fontSize: 11, color: "#94a3b8", cursor: "pointer" }}>
+                    A different colour for each block
+                  </label>
+                </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                  {karaokeBlocks.map(b => {
+                    const picked = activeSceneObj.caption_block_colors?.[b.index];
+                    const shown = blockColourFor(activeSceneObj, b.index);
+                    // With no colour of its own and auto off, the block uses the single Background colour above.
+                    const fallback = customCaption.transparentBg ? "#000000" : (customCaption.bgColor.startsWith("rgba") ? "#000000" : customCaption.bgColor);
+                    return (
+                      <div key={b.index} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                        <input
+                          type="color"
+                          aria-label={`Block ${b.index + 1} background colour`}
+                          value={shown || fallback}
+                          onChange={e => patchActiveScene({ caption_block_colors: withBlockColour(activeSceneObj.caption_block_colors, b.index, e.target.value) })}
+                          onBlur={() => onSave?.()}
+                          style={{ width: 32, height: 26, borderRadius: 4, border: "1px solid #2b3442", background: "none", cursor: "pointer", padding: 2, flexShrink: 0 }}
+                        />
+                        <span style={{ flex: 1, minWidth: 0, fontSize: 11, color: "var(--onyx-text-dim)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                          {b.index + 1}. {b.words.map(w => w.word).join(" ")}
+                        </span>
+                        {picked && (
+                          <button
+                            type="button"
+                            onClick={() => patchActiveScene({ caption_block_colors: withBlockColour(activeSceneObj.caption_block_colors, b.index, null) }, true)}
+                            style={{ fontSize: 10, color: "#64748b", background: "none", border: "none", cursor: "pointer", padding: 0 }}
+                            title="Back to the automatic colour"
+                          >Reset</button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div style={{ fontSize: 10, color: "var(--onyx-text-faint)", marginTop: 4 }}>
+                  {customCaption.transparentBg ? "Turn off Transparent background above to see block colours. " : ""}
+                  The opacity slider above applies to every block. Automatic colours cycle through {KARAOKE_BLOCK_PALETTE.length} dark tones.
+                </div>
+              </div>
+            )}
+
             {/* Karaoke highlight colour */}
             <div style={{ marginBottom: 10 }}>
               <div style={{ fontSize: 10, fontWeight: 700, color: "var(--onyx-text-faint)", textTransform: "uppercase", letterSpacing: "1px", marginBottom: 4 }}>Karaoke Highlight</div>
@@ -648,6 +736,23 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
                 <span style={{ fontSize: 11, color: "var(--onyx-text-dim)" }}>{customCaption.highlightColor || "#ffe566"}</span>
               </div>
             </div>
+
+            {/* Karaoke: put the spoken word on a pill in the highlight colour (applies to the scene being previewed straight away) */}
+            {karaokeBlocks && (
+              <div style={{ marginBottom: 12, display: "flex", alignItems: "center", gap: 8 }}>
+                <input
+                  type="checkbox"
+                  id="highlightFill"
+                  data-testid="karaoke-highlight-fill"
+                  checked={activeSceneObj.caption_highlight_fill === true}
+                  onChange={e => patchActiveScene({ caption_highlight_fill: e.target.checked }, true)}
+                  style={{ accentColor: "var(--onyx-cyan)", cursor: "pointer" }}
+                />
+                <label htmlFor="highlightFill" style={{ fontSize: 11, color: "#94a3b8", cursor: "pointer" }}>
+                  Fill the spoken word with the highlight colour
+                </label>
+              </div>
+            )}
 
             {/* Position */}
             <div style={{ marginBottom: 12 }}>
@@ -737,76 +842,6 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
               </button>
               <button
                 onClick={() => applyCustomCaption("all")}
-                style={{
-                  flex: 1, padding: "7px 0", borderRadius: 4, fontSize: 11, fontWeight: 700,
-                  background: "var(--btn-primary-grad)", border: "none", color: "var(--btn-primary-text)",
-                  cursor: "pointer",
-                }}
-              >
-                Apply to all
-              </button>
-            </div>
-
-            {/* Custom Palette section */}
-            <div style={{ fontSize: 10, fontWeight: 700, color: "#94a3b8", marginBottom: 10, textTransform: "uppercase", letterSpacing: "1px" }}>
-              Custom Palette
-            </div>
-            <div style={{ display: "flex", gap: 8, marginBottom: 12 }}>
-              {customPalette.map((color, i) => (
-                <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
-                  <input
-                    type="color"
-                    value={color}
-                    onChange={e => {
-                      const next = [...customPalette];
-                      next[i] = e.target.value;
-                      setCustomPalette(next);
-                    }}
-                    style={{ width: "100%", height: 32, borderRadius: 4, border: "1px solid #2b3442", background: "none", cursor: "pointer", padding: 2 }}
-                  />
-                  <div style={{ fontSize: 9, color: "#64748b", letterSpacing: "0.3px" }}>{color}</div>
-                </div>
-              ))}
-            </div>
-
-            {/* Preset palettes */}
-            <div style={{ fontSize: 10, fontWeight: 700, color: "#64748b", marginBottom: 8, textTransform: "uppercase", letterSpacing: "1px" }}>
-              Preset Palettes
-            </div>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 14 }}>
-              {PRESET_PALETTES.map(preset => (
-                <button
-                  key={preset.name}
-                  onClick={() => setCustomPalette([...preset.colors])}
-                  style={{
-                    display: "flex", alignItems: "center", gap: 5, padding: "6px 8px",
-                    borderRadius: 5, border: "0.5px solid var(--onyx-hairline-strong)", background: "var(--input-bg)",
-                    cursor: "pointer", textAlign: "left",
-                  }}
-                >
-                  <div style={{ display: "flex", gap: 2, flexShrink: 0 }}>
-                    {preset.colors.map((c, i) => (
-                      <div key={i} style={{ width: 10, height: 10, borderRadius: "50%", background: c, border: "1px solid rgba(255,255,255,0.1)" }} />
-                    ))}
-                  </div>
-                  <span style={{ fontSize: 10, color: "#94a3b8", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{preset.name}</span>
-                </button>
-              ))}
-            </div>
-
-            <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-              <button
-                onClick={() => applyCustomPalette("this")}
-                style={{
-                  flex: 1, padding: "7px 0", borderRadius: 4, fontSize: 11, fontWeight: 700,
-                  background: "var(--chip-bg-strong)", border: "1px solid var(--onyx-cyan)",
-                  color: "#93c5fd", cursor: "pointer",
-                }}
-              >
-                Apply to this scene
-              </button>
-              <button
-                onClick={() => applyCustomPalette("all")}
                 style={{
                   flex: 1, padding: "7px 0", borderRadius: 4, fontSize: 11, fontWeight: 700,
                   background: "var(--btn-primary-grad)", border: "none", color: "var(--btn-primary-text)",

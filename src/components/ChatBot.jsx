@@ -6,8 +6,13 @@ import { purchasesAllowed } from "../utils/nativeApp.js";
 
 const WELCOME = "Hi! I'm Onyx Support. Ask me anything about creating reels, credits, voiceovers, or your account.";
 
-export default function ChatBot() {
+export default function ChatBot({ placement }) {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener("onyx-open-chat", show);
+    return () => window.removeEventListener("onyx-open-chat", show);
+  }, []);
   const [messages, setMessages] = useState([{ role: "assistant", content: WELCOME }]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -58,7 +63,8 @@ export default function ChatBot() {
   }
 
   return (
-    <div style={{ position: "fixed", bottom: 24, right: 24, zIndex: 9999, fontFamily: "sans-serif" }}>
+    <div className={placement === "editor" ? "onyx-help-editor" : undefined}
+      style={{ position: "fixed", bottom: 24, right: 24, zIndex: 9999, fontFamily: "sans-serif" }}>
       {open && (
         <div style={{
           width: 340, height: 480, background: "#0f141b", border: "1px solid #2b3442",
@@ -125,7 +131,7 @@ export default function ChatBot() {
 
       <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 10 }}>
         <FeedbackButton />
-        <button onClick={() => setOpen(o => !o)} style={{
+        <button className="onyx-help-toggle" aria-label="Support chat" onClick={() => setOpen(o => !o)} style={{
           width: 52, height: 52, borderRadius: "50%", background: "#3b6eff",
           border: "none", cursor: "pointer", display: "flex", alignItems: "center",
           justifyContent: "center", boxShadow: "0 4px 16px rgba(59,110,255,0.4)",

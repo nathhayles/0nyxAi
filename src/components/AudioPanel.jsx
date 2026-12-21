@@ -23,7 +23,7 @@ const S = {
   },
   sectionTitle: {
     fontSize: 10,
-    color: "var(--onyx-text-faint, rgba(241,245,251,0.40))",
+    color: "var(--onyx-text-dim, rgba(241,245,251,0.72))",
     letterSpacing: "0.08em",
     textTransform: "uppercase",
     padding: "10px 12px 4px",

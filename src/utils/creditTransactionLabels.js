@@ -17,6 +17,7 @@ const MODEL_DISPLAY_NAMES = {
   "seedance-2.5": "Seedance 2.5",
   "happy-wan": "HappyWan",
   "magi-2": "MAGI-2",
+  "muse-video-2": "Muse Video 2",
   kling: "Kling",
 };
 

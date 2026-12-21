@@ -1,5 +1,9 @@
 import React from "react";
 import HelpTooltip from "./HelpTooltip.jsx";
+import { createGestureTracker } from "../utils/historyStack.js";
+
+// A slider drag is ONE undo step (every move of it carries the same gesture id).
+const sliderGesture = createGestureTracker();
 
 const btn = { padding: "6px 10px", borderRadius: 6, fontSize: 11, fontWeight: 600, cursor: "pointer", border: "0.5px solid var(--onyx-hairline-strong)", background: "var(--chip-bg)", color: "var(--onyx-text-dim)" };
 const label = { fontSize: 10, fontWeight: 700, color: "#94a3b8", textTransform: "uppercase", letterSpacing: "1.2px", marginBottom: 4 };
@@ -24,7 +28,7 @@ function activeBtn(active) {
 export default function BrollPanel({ dispatch, selectedClip }) {
   function update(changes) {
     if (!dispatch || !selectedClip) return;
-    dispatch({ type: "UPDATE_CLIP", clipId: selectedClip.id, changes });
+    dispatch({ type: "UPDATE_CLIP", clipId: selectedClip.id, changes, gesture: sliderGesture.id() });
   }
 
   return (
@@ -51,7 +55,7 @@ export default function BrollPanel({ dispatch, selectedClip }) {
               Position X <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0, color: "#64748b" }}>({Math.round(selectedClip.xPct ?? 50)}%)</span>
             </div>
             <input
-              type="range"
+              type="range" {...sliderGesture.bind}
               min={0} max={100} step={1}
               value={selectedClip.xPct ?? 50}
               onChange={e => update({ xPct: parseFloat(e.target.value), yPct: selectedClip.yPct ?? 50, sizePct: selectedClip.sizePct ?? 100 })}
@@ -65,7 +69,7 @@ export default function BrollPanel({ dispatch, selectedClip }) {
               Position Y <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0, color: "#64748b" }}>({Math.round(selectedClip.yPct ?? 50)}%)</span>
             </div>
             <input
-              type="range"
+              type="range" {...sliderGesture.bind}
               min={0} max={100} step={1}
               value={selectedClip.yPct ?? 50}
               onChange={e => update({ xPct: selectedClip.xPct ?? 50, yPct: parseFloat(e.target.value), sizePct: selectedClip.sizePct ?? 100 })}
@@ -79,7 +83,7 @@ export default function BrollPanel({ dispatch, selectedClip }) {
               Size <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0, color: "#64748b" }}>({Math.round(selectedClip.sizePct ?? 100)}%)</span>
             </div>
             <input
-              type="range"
+              type="range" {...sliderGesture.bind}
               min={10} max={100} step={1}
               value={selectedClip.sizePct ?? 100}
               onChange={e => update({ xPct: selectedClip.xPct ?? 50, yPct: selectedClip.yPct ?? 50, sizePct: parseFloat(e.target.value) })}

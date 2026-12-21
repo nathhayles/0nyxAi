@@ -4,7 +4,10 @@
 // Single source of truth for all sequencer track / clip / join state.
 // Used by EditorV2.jsx (parallel build) — does NOT touch Editor.jsx.
 
+import { anchorVoiceoverClips } from "../utils/sceneAutoFit.js";
 import { splitClip, sourceSeconds } from "../utils/clipTiming.js";
+import { importedSceneLength } from "../utils/voiceGap.js";
+import { packVideoTrack, actionTouchesVideo } from "../utils/videoPack.js";
 
 export const TRACK_TYPES = {
   VIDEO:     { id: 0, key: "video",     label: "Video",    icon: "🎬", color: "#7c3aed", kind: "video" },
@@ -140,20 +143,21 @@ export function importFromScenes(scenes = [], globalMusicUrl = "", globalMusicNa
   const sfxTrack       = state.tracks.find(t => t.key === "sfx");
 
   scenes.forEach((sc, i) => {
-    const rawDur = Number(sc.duration) || 3;
     const voDur  = Number(sc.voiceoverDuration) || 0;
-    // Mirror render.js's Part 1 fix: when a voiceover exists, its live duration
-    // (+1.5s buffer) is what actually determines this scene's length in the
-    // export. sc.duration is a separate, often-stale field (legacy clip-length
-    // default) and must not override it.
-    const dur = voDur > 0 ? voDur + 1.5 : rawDur;
+    // The block's length (utils/voiceGap.js importedSceneLength): the clip's
+    // duration, its played span (trimEnd - trimStart, which is what the export
+    // is sent) and the next block's start are all this one number. A voice
+    // that outruns the trimmed video lengthens the block; a video longer than
+    // its voice keeps its full length.
+    const dur    = importedSceneLength(sc);
+    const trimStart = Number(sc.trimStart) || 0;
     const clip = makeClip({
       trackKey:        "video",
       startTime:       cursor,
       duration:        dur,
-      trimStart:       Number(sc.trimStart) || 0,
-      trimEnd:         Number(sc.trimEnd)   || dur,
-      sourceDuration:  (Number(sc.trimEnd) || dur) - (Number(sc.trimStart) || 0),
+      trimStart,
+      trimEnd:         trimStart + dur,
+      sourceDuration:  dur,
       src:             sc.mediaUrl || sc.url || "",
       type:            "video",
       volume:          Number(sc.volume   ?? 100),
@@ -208,6 +212,9 @@ export function importFromScenes(scenes = [], globalMusicUrl = "", globalMusicNa
         volume:    100,
         label:     `VO S${i + 1}`,
         sceneId:   sc.id,
+        // a lip-synced scene's voice is baked into its video: the editor does not let it be moved, trimmed or split
+        // (the export ignores trim/offset for it)
+        ...(sc.lipSynced ? { lipSynced: true } : {}),
       }));
     }
 
@@ -278,20 +285,7 @@ export function snapTargets(state, excludeClipId = null) {
 /** Piecewise-linear interpolation of a volume envelope at time t (seconds,
  *  local to the clip). Holds flat before the first / after the last point.
  *  Returns 100 (no attenuation) when points is null/empty/length 1. */
-export function evalVolumeEnvelope(points, t) {
-  if (!points || points.length < 2) return points?.[0]?.v ?? 100;
-  const pts = [...points].sort((a, b) => a.t - b.t);
-  if (t <= pts[0].t) return pts[0].v;
-  if (t >= pts[pts.length - 1].t) return pts[pts.length - 1].v;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const a = pts[i], b = pts[i + 1];
-    if (t >= a.t && t <= b.t) {
-      const frac = b.t === a.t ? 0 : (t - a.t) / (b.t - a.t);
-      return a.v + (b.v - a.v) * frac;
-    }
-  }
-  return 100;
-}
+export { evalVolumeEnvelope } from "../utils/clipTiming.js"; // one implementation, shared with the clip-cutting helpers
 
 /** Overlap duration (seconds) between two ranges; <= 0 means no overlap. */
 export function rangesOverlapDuration(aStart, aEnd, bStart, bEnd) {
@@ -337,7 +331,33 @@ function snapVoToScene(tracks, voClipId) {
 
 // ─── reducer ─────────────────────────────────────────────────────────────────
 
+// ── Voiceover rules (the editor and the export must agree: see utils/voiceoverExport.js) ──
+const voiceClip = (state, clipId) => state.tracks.find(t => t.key === "voiceover")?.clips.find(c => c.id === clipId) || null;
+// a lip-synced scene's voice is baked into its video: it cannot be moved, trimmed or split
+const isLockedVoice = (state, clipId) => !!voiceClip(state, clipId)?.lipSynced;
+const sceneVideoClips = (state, sceneId) =>
+  (state.tracks.find(t => t.key === "video")?.clips || []).filter(c => sceneId != null && String(c.sceneId) === String(sceneId))
+    .sort((a, b) => a.startTime - b.startTime);
+const clipLen = (c) => (Number(c.trimEnd) || 0) - (Number(c.trimStart) || 0);
+// a voice never starts before its scene, and always starts inside it
+function clampVoiceStart(state, vo, startTime) {
+  const g = sceneVideoClips(state, vo.sceneId);
+  if (!g.length) return Math.max(0, startTime);
+  const lo = g[0].startTime;
+  const last = g[g.length - 1];
+  const hi = Math.max(lo, last.startTime + clipLen(last) - 0.1);
+  return Math.min(hi, Math.max(lo, startTime));
+}
+// Video blocks stay end to end (utils/videoPack.js): after any action that
+// deletes, trims, re-speeds or moves a video block, the track is repacked and
+// each scene's voiceover/avatar follows its scene.
 export function timelineReducer(state, action) {
+  const next = baseTimelineReducer(state, action);
+  if (next === state || !actionTouchesVideo(state, next, action)) return next;
+  const tracks = packVideoTrack(next.tracks, state.tracks);
+  return tracks === next.tracks ? next : { ...next, tracks };
+}
+function baseTimelineReducer(state, action) {
   switch (action.type) {
 
     // ── clip CRUD ──────────────────────────────────────────────────────────
@@ -460,6 +480,7 @@ export function timelineReducer(state, action) {
     case "SPLIT_CLIP": {
       // action: { clipId, atTime } — split clip at absolute timeline time
       const { clipId, atTime } = action;
+      if (isLockedVoice(state, clipId)) return state;
       const tracks = state.tracks.map(t => {
         const idx = t.clips.findIndex(c => c.id === clipId);
         if (idx < 0) return t;
@@ -480,9 +501,12 @@ export function timelineReducer(state, action) {
 
       if (!trackKey) {
         // same track move
+        if (isLockedVoice(state, clipId)) return state;
+        const vo = voiceClip(state, clipId);
+        const at = vo ? clampVoiceStart(state, vo, startTime) : Math.max(0, startTime);
         const tracks = state.tracks.map(t => ({
           ...t,
-          clips: t.clips.map(c => c.id === clipId ? { ...c, startTime: Math.max(0, startTime) } : c),
+          clips: t.clips.map(c => c.id === clipId ? { ...c, startTime: at } : c),
         }));
         return { ...state, tracks };
       }
@@ -525,17 +549,43 @@ export function timelineReducer(state, action) {
 
     // ── trim / fade / volume ───────────────────────────────────────────────
 
+    // Snap cuts to beat: the scenes' new starts and lengths, all at once (so one undo step). Same rewrite as
+    // a trim (trimEnd = trimStart + length, sourceDuration = length * speed); each scene keeps its in-point.
+    // Voiceovers re-anchor to their scene's new start; music, SFX and overlays stay where they are.
+    case "SNAP_CUTS_TO_BEAT": {
+      const changes = Array.isArray(action.changes) ? action.changes : [];
+      if (!changes.length) return state;
+      const by = new Map(changes.map((c) => [c.clipId, c]));
+      let tracks = state.tracks.map((t) => {
+        if (t.key !== "video") return t;
+        return {
+          ...t,
+          clips: t.clips.map((c) => {
+            const ch = by.get(c.id);
+            if (!ch) return c;
+            const speed = Number(c.speed) > 0 ? Number(c.speed) : 1;
+            return { ...c, startTime: ch.startTime, duration: ch.length, trimEnd: (Number(c.trimStart) || 0) + ch.length, sourceDuration: ch.length * speed };
+          }),
+        };
+      });
+      tracks = anchorVoiceoverClips(tracks);
+      return { ...state, tracks };
+    }
+
     case "TRIM_CLIP": {
       // action: { clipId, trimStart, trimEnd }
       // sourceDuration follows the trims: the export and every later speed
       // change read it (see utils/clipTiming.js).
+      if (isLockedVoice(state, action.clipId)) return state;
       const tracks = state.tracks.map(t => ({
         ...t,
         clips: t.clips.map(c => {
           if (c.id !== action.clipId) return c;
           const speed = Number(c.speed) > 0 ? Number(c.speed) : 1;
           return { ...c, trimStart: action.trimStart, trimEnd: action.trimEnd,
-            sourceDuration: (action.trimEnd - action.trimStart) * speed };
+            sourceDuration: (action.trimEnd - action.trimStart) * speed,
+            // a left trim re-cuts the volume points (utils/clipTiming trimVolumePointsStart); none given = unchanged
+            ...(action.volumePoints !== undefined ? { volumePoints: action.volumePoints } : {}) };
         }),
       }));
       return { ...state, tracks };
