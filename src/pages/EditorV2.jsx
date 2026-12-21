@@ -49,6 +49,7 @@ import BeatSnapSheet from "../components/BeatSnapSheet.jsx";
 import { createHistory, newGestureId } from "../utils/historyStack.js";
 import { mergeVoiceoverSettings } from "../utils/timelineReload.js";
 import { voicePiecesForVideoClip, karaokeFileTime } from "../utils/voiceoverExport.js";
+import { chunkKaraokeWords, activeBlockIndex, blockColourFor } from "../utils/captionBlocks.js";
 import { previewGain, explainSilentGain } from "../utils/previewGain.js";
 import { trackLevel, clipFadeSeconds } from "../utils/audioLevels.js";
 import { queueNotice, applyQueueNotice, requestCancel, pollRenderJob, calmEnd, CANCELLED_TEXT } from "../utils/largeReelQueue.js";
@@ -1161,6 +1162,22 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
             const cBg    = sd.bg === "transparent" ? "transparent" : previewBg(userBg || sd.bg, captionScene.caption_bg_alpha);
             const hasBg  = cBg !== "transparent";
 
+            // Karaoke shows ONE block of words at a time, each block in its own background colour (the export does the same, see
+            // utils/captionBlocks.js). kOffset = seconds into the voice file at the playhead; null = no voice here.
+            let kBlocks = null, kActive = -1, kOffset = null, kBlockBg = null;
+            if (style === 'karaoke' && captionScene.word_timestamps?.length) {
+              kBlocks = chunkKaraokeWords(captionScene.word_timestamps);
+              const kVideoTrack = tracks?.find(t => t.key === "video");
+              const kClip = kVideoTrack?.clips?.find(c =>
+                playhead >= c.startTime && playhead < c.startTime + (c.trimEnd - c.trimStart)
+              );
+              kOffset = karaokeFileTime({ playhead, activeClip: kClip, voClips: tracks?.find(t => t.key === "voiceover")?.clips || [] });
+              kActive = activeBlockIndex(kBlocks, kOffset);
+              const kColour = blockColourFor(captionScene, kActive);
+              if (kColour && cBg !== "transparent") kBlockBg = previewBg(kColour, captionScene.caption_bg_alpha);
+            }
+            if (kBlocks && kActive === -1) return null; // between blocks the export shows nothing either
+
             // cSize is authored in export-resolution px (matches render.js's
             // burnCaptions, which draws at these same native widths) but this
             // preview box is CSS-scaled down to fit the sidebar -- FX text/emoji
@@ -1193,7 +1210,7 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
               fontSize: cSize * (sd.fontScale || 1) * captionScale,
               color: sd.gradient ? "transparent" : cColor,
               fontFamily: sd.mono ? "'Courier New', monospace" : cFont,
-              background: cBg,
+              background: kBlockBg || cBg,
               borderRadius: sd.radius ?? 0,
               padding: hasBg ? "6px 14px" : "2px 6px",
               lineHeight: 1.4,
@@ -1223,27 +1240,18 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
                 <div style={lineBoxes ? { ...textStyle, ...lineBoxes.outer } : textStyle}>
                   <span style={lineBoxes ? lineBoxes.inner : undefined}>
                   {(() => {
-                    const timings = captionScene.word_timestamps;
-                    if (!timings?.length || style !== 'karaoke') return captionText;
-                    const videoTrack = tracks?.find(t => t.key === "video");
-                    const activeClip = videoTrack?.clips?.find(c =>
-                      playhead >= c.startTime && playhead < c.startTime + (c.trimEnd - c.trimStart)
-                    );
-                    // seconds into the voice's audio FILE at the playhead (follows where the voice was moved and how it was trimmed);
-                    // null = no voice playing here, so nothing is lit
-                    const offset = karaokeFileTime({ playhead, activeClip, voClips: tracks?.find(t => t.key === "voiceover")?.clips || [] });
+                    if (!kBlocks) return captionText;
+                    const block = kBlocks[kActive];
                     const highlightColor = captionScene.caption_highlight_color || brand?.caption_highlight_color || '#ffe566';
 
-                    // Last word whose start time has passed — fills gaps, no unlit frames
-                    const activeIdx = offset == null ? -1 : timings.reduce((best, w, i) =>
-                      offset >= w.start ? i : best, -1);
-                    const lastWord = timings[timings.length - 1];
-                    const pastEnd = offset != null && offset > (lastWord?.end ?? Infinity);
+                    // Last word of THIS block whose start time has passed — fills gaps, no unlit frames inside the block
+                    const activeIdx = kOffset == null ? -1 : block.words.reduce((best, w, i) =>
+                      kOffset >= w.start ? i : best, -1);
 
-                    return timings.map((w, i) => {
-                      const isActive = !pastEnd && i === activeIdx;
+                    return block.words.map((w, i) => {
+                      const isActive = i === activeIdx;
                       return (
-                        <span key={i} style={{
+                        <span key={block.firstWord + i} style={{
                           color: isActive ? highlightColor : 'inherit',
                           fontWeight: isActive ? 700 : 'inherit',
                           transition: 'color 0.08s ease',
@@ -1637,6 +1645,9 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
       caption_highlight_color: scene.caption_highlight_color || brand?.caption_highlight_color || undefined,
       // The 0-100% background opacity slider (0..1); undefined (never set) leaves the export exactly as it was.
       caption_bg_alpha:  clampAlpha(scene.caption_bg_alpha) ?? undefined,
+      // Karaoke block colours (Styles > Custom): per-block picks and the auto palette switch. Absent = one colour for all blocks, as before.
+      caption_block_auto:   scene.caption_block_auto === true ? true : undefined,
+      caption_block_colors: Array.isArray(scene.caption_block_colors) && scene.caption_block_colors.length ? scene.caption_block_colors : undefined,
       caption_font:      scene.caption_font || brand?.caption_font || "sans-serif",
       caption_size:      scene.caption_size || brand?.caption_size || 16,
       // No "bottom" fallback: with none set the backend applies the ratio default (middle on 9:16).
