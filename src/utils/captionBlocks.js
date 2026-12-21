@@ -52,3 +52,20 @@ export function withBlockColour(colors, index, colour) {
   next[index] = colour && HEX6.test(colour) ? colour.toLowerCase() : null;
   return next;
 }
+
+// ── Spoken-word fill ─────────────────────────────────────────────────────────
+// scene.caption_highlight_fill === true: the word being spoken sits on a pill in the highlight colour
+// (scene / brand caption_highlight_color) instead of only changing its text colour. The text on the pill is black or white,
+// whichever reads better on that colour, so a yellow pill never carries yellow text. Mirrored by the backend's lib/captionBlocks.js.
+export const HIGHLIGHT_DEFAULT = "#ffe566";
+
+// "#000000" or "#ffffff" for text on `bg` (#rgb / #rrggbb; anything else is treated as the default highlight yellow).
+export function contrastText(bg) {
+  let h = String(bg ?? "").trim().replace(/^#/, "");
+  if (/^[0-9a-f]{3}$/i.test(h)) h = h.replace(/(.)/g, "$1$1");
+  if (!/^[0-9a-f]{6}$/i.test(h)) h = HIGHLIGHT_DEFAULT.slice(1);
+  const [r, g, b] = [0, 2, 4].map((k) => parseInt(h.slice(k, k + 2), 16) / 255);
+  const lin = (c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  return lum > 0.4 ? "#000000" : "#ffffff";
+}

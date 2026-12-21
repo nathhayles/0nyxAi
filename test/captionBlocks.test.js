@@ -70,3 +70,22 @@ test("choosing the Karaoke style turns automatic block colours on; the Custom ta
   assert.match(panel, /data-testid="karaoke-block-colours"/);
   assert.match(panel, /Block \$\{b\.index \+ 1\} background colour/);
 });
+
+// ── spoken-word fill ──
+import { contrastText } from "../src/utils/captionBlocks.js";
+test("contrastText: dark text on light fills, light text on dark fills; junk reads as the default yellow", () => {
+  assert.equal(contrastText("#ffe566"), "#000000");
+  assert.equal(contrastText("#ffffff"), "#000000");
+  assert.equal(contrastText("#fff"), "#000000");
+  assert.equal(contrastText("#000000"), "#ffffff");
+  assert.equal(contrastText("#7c3aed"), "#ffffff");
+  assert.equal(contrastText("#00ff00"), "#000000");
+  assert.equal(contrastText("not a colour"), "#000000");
+});
+test("the spoken word's pill: preview, payloads and the Styles toggle are wired", () => {
+  assert.match(editor, /caption_highlight_fill === true/);
+  assert.match(editor, /contrastText\(highlightColor\)/);
+  assert.match(review, /caption_highlight_fill/);
+  assert.match(panel, /caption_highlight_fill: !!style\.karaoke/);
+  assert.match(panel, /data-testid="karaoke-highlight-fill"/);
+});
