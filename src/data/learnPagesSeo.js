@@ -137,21 +137,21 @@ export const learnPages = [
     imageAlt: "Wan prompting guide illustration — cyan camera with an amber lightning bolt and speed-lines symbolizing fast generation, Onyx Reelz",
   },
   {
-    title: "How Much Does AI Video Generation Really Cost? (2026 Breakdown)",
+    title: "How Much Does AI Video Generation Cost? (2026)",
     description: "A real breakdown of what AI video generation actually costs — what drives the price up or down, and what to watch out for.",
     path: "/learn/ai-video-pricing",
     ogImage: "https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/learn-hero-images/ai-video-pricing-breakdown-illustration.png",
     imageAlt: "AI video pricing breakdown illustration — cyan price tag with a glowing amber dollar sign beside a stack of violet coins, Onyx Reelz",
   },
   {
-    title: "AI Video Model Comparison: Duration, Resolution & Aspect Ratio (2026 Guide)",
+    title: "AI Video Model Comparison: Duration & Resolution",
     description: "A real breakdown of what today's leading AI video models actually support — duration limits, resolution, and aspect ratio.",
     path: "/learn/model-comparison",
     ogImage: "https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/learn-hero-images/ai-video-model-comparison-illustration.png",
     imageAlt: "AI video model comparison illustration — three cyan film reels of different sizes with an amber arrow and checkmark, violet accents, Onyx Reelz",
   },
   {
-    title: "Do You Need an AI Disclosure Label on Your Videos? The EU AI Act, Explained",
+    title: "Do You Need an AI Disclosure Label? EU AI Act Explained",
     description: "What the EU AI Act's Article 50 actually requires for AI-generated video, who it applies to, and how Onyx Reelz helps you stay compliant.",
     path: "/learn/eu-ai-act-disclosure",
     ogImage: "https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/learn-hero-images/eu-ai-act-disclosure-illustration.png",
@@ -173,7 +173,7 @@ export const learnPages = [
     path: "/learn/onyx-reelz-vs-higgsfield",
   },
   {
-    title: "How to Choose an AI Video Generator With Voiceover and Auto-Posting",
+    title: "How to Choose an AI Video Generator With Voiceover",
     description: "What to check when choosing an AI video generator that also does voiceover, captions, timeline editing and posting, and where Onyx Reelz fits.",
     path: "/learn/best-ai-video-generator-with-voiceover",
   },

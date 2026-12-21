@@ -15,7 +15,7 @@
 // Safe because #root is untouched (just the empty div + script tags) --
 // React mounts into it exactly as it does for the generic dist/index.html,
 // so there's no hydration mismatch to worry about. The one addition: a page
-// with noscriptHtml gets it in a <noscript> AFTER #root (never inside it),
+// with noscriptHtml gets it in a <noscript> AFTER #root (never inside it; its H1 alone is also placed hidden inside #root),
 // for visitors and crawlers without JavaScript.
 
 import { readFileSync, writeFileSync, mkdirSync } from "fs";
@@ -27,6 +27,7 @@ import { staticPages } from "../src/data/staticPagesSeo.js";
 import { SECTIONS as SUPPORT_SECTIONS } from "../src/data/supportSections.js";
 import { homeFaq } from "../src/data/homeFaq.js";
 import { createBodyRenderer } from "./prerender-body.mjs";
+import { rootWithHiddenH1 } from "./prerender-h1.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DIST = process.env.PRERENDER_DIST || join(__dirname, "..", "dist");
@@ -180,7 +181,11 @@ function buildHead(page, bodyHtml) {
   if (noscript) {
     const root = '<div id="root"></div>';
     if (!html.includes(root)) throw new Error(`prerender: no empty #root in dist/index.html for ${page.path}'s noscript`);
-    html = html.replace(root, `${root}\n    <noscript>${noscript}</noscript>`);
+    // Some scanners (Bing Site Scan flagged 31 pages "H1 tag missing") do not read <noscript>. So the page's real H1, taken from that same
+    // body, is also placed in the raw HTML inside #root, hidden. React's createRoot clears #root's children when the app mounts, so a
+    // visitor never sees it, and nothing hydrates against it.
+    const rootWithH1 = rootWithHiddenH1(noscript);
+    html = html.replace(root, `${rootWithH1}\n    <noscript>${noscript}</noscript>`);
   }
 
   return html;
