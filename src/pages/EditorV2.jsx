@@ -49,7 +49,7 @@ import BeatSnapSheet from "../components/BeatSnapSheet.jsx";
 import { createHistory, newGestureId } from "../utils/historyStack.js";
 import { mergeVoiceoverSettings } from "../utils/timelineReload.js";
 import { voicePiecesForVideoClip, karaokeFileTime } from "../utils/voiceoverExport.js";
-import { chunkKaraokeWords, activeBlockIndex, blockColourFor } from "../utils/captionBlocks.js";
+import { chunkKaraokeWords, activeBlockIndex, blockColourFor, contrastText } from "../utils/captionBlocks.js";
 import { previewGain, explainSilentGain } from "../utils/previewGain.js";
 import { trackLevel, clipFadeSeconds } from "../utils/audioLevels.js";
 import { queueNotice, applyQueueNotice, requestCancel, pollRenderJob, calmEnd, CANCELLED_TEXT } from "../utils/largeReelQueue.js";
@@ -1248,14 +1248,19 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
                     const activeIdx = kOffset == null ? -1 : block.words.reduce((best, w, i) =>
                       kOffset >= w.start ? i : best, -1);
 
+                    // Fill on: the spoken word sits on a pill in the highlight colour, its text black or white for contrast. Every word
+                    // gets the same padding and an equal negative margin so the pill grows outward and nothing moves when it lights.
+                    const fill = captionScene.caption_highlight_fill === true;
                     return block.words.map((w, i) => {
                       const isActive = i === activeIdx;
                       return (
                         <span key={block.firstWord + i} style={{
-                          color: isActive ? highlightColor : 'inherit',
+                          color: isActive ? (fill ? contrastText(highlightColor) : highlightColor) : 'inherit',
+                          background: fill && isActive ? highlightColor : 'transparent',
                           fontWeight: isActive ? 700 : 'inherit',
-                          transition: 'color 0.08s ease',
-                          marginRight: '0.25em',
+                          transition: 'color 0.08s ease, background 0.08s ease',
+                          marginRight: fill ? '0.05em' : '0.25em',
+                          ...(fill ? { padding: '0 0.2em', marginLeft: '-0.2em', borderRadius: 4 } : {}),
                           display: 'inline-block',
                         }}>{w.word}</span>
                       );
@@ -1648,6 +1653,8 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
       // Karaoke block colours (Styles > Custom): per-block picks and the auto palette switch. Absent = one colour for all blocks, as before.
       caption_block_auto:   scene.caption_block_auto === true ? true : undefined,
       caption_block_colors: Array.isArray(scene.caption_block_colors) && scene.caption_block_colors.length ? scene.caption_block_colors : undefined,
+      // Karaoke: the spoken word on a pill in the highlight colour. Absent = the highlight colour only changes the text colour, as before.
+      caption_highlight_fill: scene.caption_highlight_fill === true ? true : undefined,
       caption_font:      scene.caption_font || brand?.caption_font || "sans-serif",
       caption_size:      scene.caption_size || brand?.caption_size || 16,
       // No "bottom" fallback: with none set the backend applies the ratio default (middle on 9:16).

@@ -290,6 +290,7 @@ export default function Review() {
         caption_bg_alpha: s.caption_bg_alpha,
         caption_block_auto: s.caption_block_auto === true ? true : undefined,
         caption_block_colors: Array.isArray(s.caption_block_colors) && s.caption_block_colors.length ? s.caption_block_colors : undefined,
+        caption_highlight_fill: s.caption_highlight_fill === true ? true : undefined,
       }));
   }
 

@@ -16,5 +16,6 @@ test("the preview reads the same chain: scene, then brand, then yellow", () => {
   assert.match(editor, /captionScene\.caption_highlight_color \|\| brand\?\.caption_highlight_color \|\| '#ffe566'/);
 });
 test("the preview lights only the word being spoken (the others inherit the text colour)", () => {
-  assert.match(editor, /color: isActive \? highlightColor : 'inherit'/);
+  // with the fill option off the lit word's text is the highlight colour; with it on, black/white on a highlight-coloured pill
+  assert.match(editor, /color: isActive \? \(fill \? contrastText\(highlightColor\) : highlightColor\) : 'inherit'/);
 });

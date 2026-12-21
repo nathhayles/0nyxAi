@@ -421,6 +421,7 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
             caption_bg_alpha: null, // a new style starts from its own box: an opacity chosen earlier (even 0%) must not carry over
         caption_style: style.karaoke ? "karaoke" : (style.id || "normal"),
         caption_block_auto: !!style.karaoke, // Karaoke starts with a different colour per block; other styles ignore block colours
+        caption_highlight_fill: !!style.karaoke, // ...and with the spoken word on a pill in the highlight colour
         caption_tiktok: style.tiktok || false,
         caption_bubble: style.bubble || false,
         caption_typewriter: style.typewriter || false,
@@ -735,6 +736,23 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
                 <span style={{ fontSize: 11, color: "var(--onyx-text-dim)" }}>{customCaption.highlightColor || "#ffe566"}</span>
               </div>
             </div>
+
+            {/* Karaoke: put the spoken word on a pill in the highlight colour (applies to the scene being previewed straight away) */}
+            {karaokeBlocks && (
+              <div style={{ marginBottom: 12, display: "flex", alignItems: "center", gap: 8 }}>
+                <input
+                  type="checkbox"
+                  id="highlightFill"
+                  data-testid="karaoke-highlight-fill"
+                  checked={activeSceneObj.caption_highlight_fill === true}
+                  onChange={e => patchActiveScene({ caption_highlight_fill: e.target.checked }, true)}
+                  style={{ accentColor: "var(--onyx-cyan)", cursor: "pointer" }}
+                />
+                <label htmlFor="highlightFill" style={{ fontSize: 11, color: "#94a3b8", cursor: "pointer" }}>
+                  Fill the spoken word with the highlight colour
+                </label>
+              </div>
+            )}
 
             {/* Position */}
             <div style={{ marginBottom: 12 }}>
