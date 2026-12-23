@@ -73,6 +73,7 @@ import { defaultVideoModelFor } from "../utils/defaultVideoModel.js";
 import { sceneResolution } from "../utils/videoResolution.js";
 import TipWrap from "../components/TipWrap.js";
 import { previewBg, clampAlpha } from "../utils/captionBg.js";
+import { previewFrameStyle } from "../utils/previewFrame.js";
 
 const previewWarnOnce = makeWarnOnce(); // "why is this clip silent", once per clip per page session
 
@@ -162,15 +163,6 @@ const RATIOS = {
   "4:3":  { label: "4:3",  css: "4/3",   icon: "▭" },
   "3:4":  { label: "3:4",  css: "3/4",   icon: "▮" },
   "21:9": { label: "21:9", css: "21/9",  icon: "▬" },
-};
-
-const ratioStyles = {
-  "9:16": { width: "auto", height: "100%", aspectRatio: "9/16" },
-  "3:4":  { width: "auto", height: "100%", aspectRatio: "3/4"  },
-  "1:1":  { width: "min(100%,100vh)", height: "min(100%,100vw)", aspectRatio: "1/1" },
-  "16:9": { width: "100%", height: "auto", aspectRatio: "16/9" },
-  "4:3":  { width: "100%", height: "auto", aspectRatio: "4/3"  },
-  "21:9": { width: "100%", height: "auto", aspectRatio: "21/9" },
 };
 
 const SIDEBAR_TABS = [
@@ -827,9 +819,7 @@ function PreviewCanvas({ scenes, activeScene, setActiveScene, isPlaying, livePla
           onMouseLeave={() => { handleFxMouseUp(); handleBrollMouseUp(); }}
           onClick={() => onSelectClip?.(null)}
           style={{
-            ...(ratioStyles[ratio] || ratioStyles["9:16"]),
-            maxWidth: "100%",
-            maxHeight: "100%",
+            ...previewFrameStyle(ratio),
             flexShrink: 0, position: "relative", borderRadius: 12, overflow: "hidden",
             boxShadow: "0 24px 64px rgba(0,0,0,0.75), 0 0 0 0.5px rgba(255,255,255,0.07)",
             background: "linear-gradient(135deg,#0d1f38,#1a3260,#0a1628,#040d1a)",
