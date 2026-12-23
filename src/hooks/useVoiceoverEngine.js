@@ -6,7 +6,7 @@
 import { useMemo, useRef, useState } from "react";
 import { getAuthHeaders } from "../utils/auth.js";
 import { stripNarrationTags } from "../utils/narrationTags.js";
-import { voiceFitDuration, isImageScene } from "../utils/voiceGap.js";
+import { voiceFitDuration, sceneFootageLength } from "../utils/voiceGap.js";
 import { premiumVoicesUrl, mergeVoicePage } from "../utils/premiumVoiceQuery.js";
 import { voiceoverReplacedChanges } from "../utils/lipSyncState.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
@@ -427,7 +427,7 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
           // Mirror render.js / importFromScenes: scene length must track the
           // freshly generated VO audio (+0.3s of silence), or the VO clip overlaps
           // into the next scene because the video clip keeps its old duration.
-          const clipDuration = voDuration > 0 ? voiceFitDuration({ voiceoverDuration: voDuration, mediaDuration: isImageScene(scene) ? null : scene.sourceDuration }) : (Number(scene.duration) || 3);
+          const clipDuration = voDuration > 0 ? voiceFitDuration({ voiceoverDuration: voDuration, mediaDuration: sceneFootageLength(scene) }) : (Number(scene.duration) || 3);
 
           // manualVoiceOverridden (Option 1, 2026-08-12): every turn in this
           // scene resolved to its own tagged character's linked voice, so

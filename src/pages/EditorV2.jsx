@@ -57,7 +57,7 @@ import { stripNarrationTags } from "../utils/narrationTags.js";
 import { TALKING_PRESENTER, PRESENTER_CAPABILITIES, presenterSceneBody } from "../utils/talkingPresenter.js";
 import { voiceoverReplacedChanges, resyncedChanges, voiceInVideoSceneIds, mediaReplacedChanges } from "../utils/lipSyncState.js";
 import { fitSceneDuration, anchorVoiceoverClips } from "../utils/sceneAutoFit.js";
-import { voiceFitDuration, planTightenGaps, isImageScene, planLengthFromProbe } from "../utils/voiceGap.js";
+import { voiceFitDuration, planTightenGaps, isImageScene, planLengthFromProbe, sceneFootageLength } from "../utils/voiceGap.js";
 import { checkOwnRecording, applyOwnRecording } from "../utils/ownRecording.js";
 import { probeAudioSeconds, fetchWordTimings } from "../utils/ownRecordingNet.js";
 import { shouldHoldForVoiceover } from "../utils/voiceoverStartGate.js";
@@ -4037,7 +4037,7 @@ export default function EditorV2() {
           avatar_position: updated.avatar_position,
         };
         if (updated.__voDuration > 0) {
-          changes.duration = voiceFitDuration({ voiceoverDuration: updated.__voDuration, mediaDuration: isImageScene(updated) ? null : updated.sourceDuration });
+          changes.duration = voiceFitDuration({ voiceoverDuration: updated.__voDuration, mediaDuration: sceneFootageLength(original) });
         }
         // Same rule as useVoiceoverEngine: a new voiceover invalidates an
         // earlier lip-sync (the backend clears it too, see brandApply.js).
