@@ -17,6 +17,17 @@ export function voiceFitDuration({ voiceoverDuration, mediaDuration = null }) {
   return Number.isFinite(media) && media > target + EPS ? round3(media) : target;
 }
 
+// How long the footage a scene plays is, for voiceFitDuration. The recorded file length (sourceDuration) when the scene
+// has one. A video scene that never recorded it (a reel built outside the editor, an older scene) falls back to the length
+// it already has, so a new voice shorter than the video does not cut the video down to voice + 0.3 s. A still is null.
+export function sceneFootageLength(sc) {
+  if (!sc || isImageScene(sc)) return null;
+  const file = Number(sc.sourceDuration);
+  if (Number.isFinite(file) && file > 0) return file;
+  const dur = Number(sc.duration);
+  return sc.mediaType === "video" && Number.isFinite(dur) && dur > 0 ? dur : null;
+}
+
 // "Tighten gaps" on an existing reel. One item per scene:
 //   { sceneId, clipCount, duration, voiceoverDuration, mediaType, mediaDuration }
 // A scene is shortened to voice + 0.3 s only when that cuts nothing but held

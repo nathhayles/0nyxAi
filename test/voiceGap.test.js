@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { VOICE_SILENCE, sceneLengthForVoice, voiceFitDuration, planTightenGaps, isImageScene } from "../src/utils/voiceGap.js";
+import { VOICE_SILENCE, sceneLengthForVoice, voiceFitDuration, planTightenGaps, isImageScene, sceneFootageLength } from "../src/utils/voiceGap.js";
 import { importFromScenes } from "../src/reducers/timelineReducer.js";
 import { VOICEOVER_OFFSET } from "../src/utils/sceneAutoFit.js";
 
@@ -88,4 +88,28 @@ test("scenes record their kind in mediaType (the editor's field), and type is ac
   const ed = fs.readFileSync(new URL("../src/pages/EditorV2.jsx", import.meta.url), "utf8");
   assert.match(ed, /isImageScene\(sc\)/);
   assert.doesNotMatch(ed, /sc\.type === "image"/);
+});
+
+test("sceneFootageLength: the recorded file length, else the length a video scene already has, never for a still", () => {
+  near(sceneFootageLength({ mediaType: "video", sourceDuration: 20.15, duration: 19.7 }), 20.15, "recorded length wins");
+  near(sceneFootageLength({ mediaType: "video", duration: 20 }), 20, "no recorded length: the scene's own length");
+  assert.equal(sceneFootageLength({ mediaType: "image", duration: 5 }), null);
+  assert.equal(sceneFootageLength({ type: "image", sourceDuration: 5 }), null);
+  assert.equal(sceneFootageLength({ duration: 5 }), null, "kind unknown: not assumed to be video");
+  assert.equal(sceneFootageLength(null), null);
+});
+
+test("a new 8.5 s voice on a 20 s video scene that never recorded its file length keeps the 20 s (reel 22501619 bug)", () => {
+  const scene = { mediaType: "video", duration: 20, trimEnd: 20 }; // no sourceDuration
+  near(voiceFitDuration({ voiceoverDuration: 8.5, mediaDuration: sceneFootageLength(scene) }), 20, "video not cut to the voice");
+  // a still, or a voice longer than the video, still follows the voice
+  near(voiceFitDuration({ voiceoverDuration: 8.5, mediaDuration: sceneFootageLength({ mediaType: "image", duration: 20 }) }), 8.8, "still");
+  near(voiceFitDuration({ voiceoverDuration: 25, mediaDuration: sceneFootageLength(scene) }), 25.3, "voice longer than the video");
+});
+
+test("both places that apply a new voice read the footage length through sceneFootageLength", () => {
+  for (const f of ["src/hooks/useVoiceoverEngine.js", "src/pages/EditorV2.jsx"]) {
+    const src = fs.readFileSync(new URL("../" + f, import.meta.url), "utf8");
+    assert.ok(/mediaDuration: sceneFootageLength\(/.test(src), f);
+  }
 });
