@@ -335,18 +335,20 @@ function snapVoToScene(tracks, voClipId) {
 const voiceClip = (state, clipId) => state.tracks.find(t => t.key === "voiceover")?.clips.find(c => c.id === clipId) || null;
 // a lip-synced scene's voice is baked into its video: it cannot be moved, trimmed or split
 const isLockedVoice = (state, clipId) => !!voiceClip(state, clipId)?.lipSynced;
-const sceneVideoClips = (state, sceneId) =>
-  (state.tracks.find(t => t.key === "video")?.clips || []).filter(c => sceneId != null && String(c.sceneId) === String(sceneId))
-    .sort((a, b) => a.startTime - b.startTime);
 const clipLen = (c) => (Number(c.trimEnd) || 0) - (Number(c.trimStart) || 0);
 // a voice never starts before its scene, and always starts inside it
-function clampVoiceStart(state, vo, startTime) {
-  const g = sceneVideoClips(state, vo.sceneId);
-  if (!g.length) return Math.max(0, startTime);
+export function voiceStartBounds(videoClips, sceneId) {
+  const g = (videoClips || []).filter(c => sceneId != null && String(c.sceneId) === String(sceneId))
+    .sort((a, b) => a.startTime - b.startTime);
+  if (!g.length) return null;
   const lo = g[0].startTime;
   const last = g[g.length - 1];
-  const hi = Math.max(lo, last.startTime + clipLen(last) - 0.1);
-  return Math.min(hi, Math.max(lo, startTime));
+  return { lo, hi: Math.max(lo, last.startTime + clipLen(last) - 0.1) };
+}
+function clampVoiceStart(state, vo, startTime) {
+  const b = voiceStartBounds(state.tracks.find(t => t.key === "video")?.clips, vo.sceneId);
+  if (!b) return Math.max(0, startTime);
+  return Math.min(b.hi, Math.max(b.lo, startTime));
 }
 // Video blocks stay end to end (utils/videoPack.js): after any action that
 // deletes, trims, re-speeds or moves a video block, the track is repacked and

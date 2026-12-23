@@ -89,7 +89,7 @@ describe("trimming the start re-cuts volume points", () => {
   test("the handler passes the re-cut points with the trim, computed from the clip as it was when the drag began", async () => {
     // the handler's dispatches now come from trimStartActions (utils/clipTiming.js)
     const src = await readFile(new URL("../src/components/SequencerPanel.jsx", import.meta.url), "utf8");
-    assert.match(src, /trimStartActions\(clip, dSec, gesture\)/);
+    assert.match(src, /trimStartActions\(clip, dSec, gesture, bounds\)/);
     const clip = { id: "m", trackKey: "music", startTime: 0, trimStart: 0, trimEnd: 10, volumePoints: P };
     const [trim] = trimStartActions(clip, 2, "g");
     assert.equal(trim.type, "TRIM_CLIP");

@@ -15,7 +15,7 @@ import { usePlayheadTicker } from "../hooks/usePlayheadTicker.js";
 import { PLATFORM_SAFE_ZONES, SAFE_ZONE_PLATFORMS } from "../data/platformSafeZones.js";
 import {
   TRACK_TYPES, makeClip, totalDuration, snapTargets, nearestSnap, evalVolumeEnvelope,
-  SPEED_RAMP_PRESETS,
+  SPEED_RAMP_PRESETS, voiceStartBounds,
 } from "../reducers/timelineReducer.js";
 import { isDropAllowed, resolveTimelineDrop } from "../utils/timelineDrop.js";
 import { AUDIO_CEILING_MULTIPLIERS } from "@shared/audioConstants.js";
@@ -851,11 +851,13 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
     e.preventDefault();
     const startX     = e.clientX;
     const gesture    = newGestureId(); // the whole trim is one undo step
+    // a voice's start stays inside its scene, so its head trim stops there too
+    const bounds     = track.key === "voiceover" ? voiceStartBounds(videoTrack?.clips, clip.sceneId) : null;
 
     function onMove(ev) {
       const dSec = (ev.clientX - startX) / zoom;
       // utils/clipTiming.js trimStartActions: the trim (and, off the video track, the move with the head)
-      for (const action of trimStartActions(clip, dSec, gesture)) dispatch(action);
+      for (const action of trimStartActions(clip, dSec, gesture, bounds)) dispatch(action);
     }
     function onUp() {
       window.removeEventListener("mousemove", onMove);
@@ -863,7 +865,7 @@ function TrackRowBase({ track, zoom, scrollLeft, selected, totalWidth, onSelect,
     }
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
-  }, [zoom, dispatch]);
+  }, [zoom, dispatch, videoTrack, track.key]);
 
   // ── trim end ───────────────────────────────────────────────────────────────
   const onTrimEnd = useCallback((e, clip) => {

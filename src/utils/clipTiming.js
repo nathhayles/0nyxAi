@@ -177,8 +177,15 @@ export function sourceAudioVolumeAt(scene, clip, playhead) {
 // pull up. A separate MOVE to "original start + shift" would be a drag past
 // the next block and REORDER it, so none is sent. Clips on other tracks are
 // not packed, so they still move with their head.
-export function trimStartActions(clip, dSec, gesture) {
-  const { trimStart, trimEnd, shift } = trimStartBy(clip, dSec);
+// startBounds ({lo, hi}, a voice's limits) stops the trim where the start would
+// be clamped, so the cut and the move stay the same length.
+export function trimStartActions(clip, dSec, gesture, startBounds = null) {
+  let d = dSec;
+  if (startBounds) {
+    const at = Number(clip.startTime) || 0;
+    d = Math.min(Math.max(0, startBounds.hi - at), Math.max(Math.min(0, startBounds.lo - at), d));
+  }
+  const { trimStart, trimEnd, shift } = trimStartBy(clip, d);
   const volumePoints = clip.volumePoints ? trimVolumePointsStart(clip.volumePoints, shift) : undefined;
   const actions = [{ type: "TRIM_CLIP", clipId: clip.id, trimStart, trimEnd, volumePoints, gesture }];
   if (clip.trackKey !== "video") {
