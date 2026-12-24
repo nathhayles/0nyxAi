@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import LearnPageLayout from "../components/LearnPageLayout";
-import { LearnImage, LearnVideo } from "../components/LearnMedia";
+import { LearnImage } from "../components/LearnMedia";
 import { learnPages } from "../data/learnPagesSeo";
 
 const ASSETS = "https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/learn-assets/music-promotion";
@@ -97,49 +97,6 @@ export default function LearnMusicPromotion() {
           <rect key={i} x={220 + i * 33} y="30" width="28" height="20" rx="3" fill="var(--onyx-cyan)" />
         ))}
       </svg>
-
-      <h2 style={h2Style} id="worked-example">A worked example: a library track under a promo clip</h2>
-      <p style={pStyle}>
-        You don't need a finished song to try this part. Onyx's Music Library
-        has ready-made tracks you can preview and put under any reel with one
-        button, and applying one costs no credits. We used a 15-second
-        three-clip reel and a track from the Upbeat genre. (AI Rapper and the
-        Fadr tools do use credits, so we didn't run them for this guide.)
-      </p>
-      <ol style={{ paddingLeft: 22, margin: "16px 0" }}>
-        <li style={{ ...pStyle, marginBottom: 14 }}>
-          <strong style={{ color: "var(--onyx-text)" }}>Open the Music Library tab</strong>{" "}
-          in <Link to="/music" style={{ color: "var(--onyx-cyan)" }}>Music Studio</Link> and
-          narrow it with the Mood and Genre chips. Genre → upbeat leaves three
-          tracks. Press play on a card to hear it.
-          <LearnImage src={`${ASSETS}/music-library-upbeat-filter-v2.jpg`} width={1600} height={740}
-            alt="The Music Library tab in Onyx Reelz with the upbeat genre selected, showing three tracks: Upbeat Pop, Dance Floor and Sprint Mode"
-            caption="Step 1. Genre set to upbeat: Upbeat Pop, Dance Floor and Sprint Mode." />
-        </li>
-        <li style={{ ...pStyle, marginBottom: 14 }}>
-          <strong style={{ color: "var(--onyx-text)" }}>Press Apply</strong> on the one you want.
-          A dialog lists your reels. Pick one (or Create New Project, or Save
-          to My Music instead).
-          <LearnImage src={`${ASSETS}/music-library-apply-to-reel.jpg`} width={1600} height={1000}
-            alt="The Apply to Reel dialog in Onyx Reelz listing a reel, with Create New Project and Save to My Music instead options"
-            caption="Step 2. The Apply to Reel dialog." />
-        </li>
-        <li style={{ ...pStyle, marginBottom: 14 }}>
-          <strong style={{ color: "var(--onyx-text)" }}>Open the reel in the editor.</strong>{" "}
-          The track now runs along the Music track for the full length of the
-          reel — 15.1 seconds here — at 60% volume, with its waveform drawn
-          on the timeline. The{" "}
-          <Link to="/learn/editor-tools" style={{ color: "var(--onyx-cyan)" }}>editor tools tour</Link>{" "}
-          covers trimming and polishing the cut underneath it.
-          <LearnImage src={`${ASSETS}/music-track-on-timeline.jpg`} width={1600} height={1000}
-            alt="The Onyx Reelz editor timeline with the Upbeat Pop track and its waveform on the Music track under three video clips"
-            caption="Step 3. Upbeat Pop on the Music track, spanning the 15.1-second reel." />
-        </li>
-      </ol>
-      <LearnVideo src={`${ASSETS}/music-library-to-reel.mp4`} poster={`${ASSETS}/music-library-to-reel-poster.jpg`}
-        width={1120} height={700} maxWidth={760}
-        label="Screen recording: choose a track in the Music Library, apply it to a reel, see it on the editor's Music track"
-        caption="The whole flow, 27 seconds, muted: filter the library, apply, open the reel." />
 
       <h2 style={h2Style}>Consistent artist presence</h2>
       <p style={pStyle}>

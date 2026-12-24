@@ -111,17 +111,13 @@ export default function LearnHistoricalCinematic() {
         <li><strong style={{ color: "var(--onyx-text)" }}>"Shot on Sony A7, shallow depth of field"</strong> — a lens look: the background falls out of focus and the face stays sharp.</li>
       </ul>
       <p style={pStyle}>
-        To be straight about it: this is a presenter clip, not a period piece,
-        and we haven't generated a historical example for this guide. What
-        carries over to historical work is the habit of naming the camera and
-        the light, one decision at a time. A prompt to start from (we haven't
-        run this one): "A weathered sea captain at the rail of a wooden
-        sailing ship at dawn, 1805, low angle, slow tracking shot, warm low sun
-        through sea mist, soft key light with gentle fill, shallow depth of
-        field, period costume, no modern objects in frame." Change one thing
-        at a time and compare, and see the{" "}
-        <Link to="/learn/kling-prompting" style={linkStyle}>Kling Prompting Guide</Link>{" "}
-        for the four-part structure behind it.
+        What carries over to historical work is the habit of naming the
+        camera and the light, one decision at a time. A prompt to start from:
+        "A weathered sea captain at the rail of a wooden sailing ship at dawn,
+        1805, low angle, slow tracking shot, warm low sun through sea mist,
+        soft key light with gentle fill, shallow depth of field, period
+        costume, no modern objects in frame." Change one thing at a time and
+        compare.
       </p>
 
       <h2 style={h2Style}>Keep a character consistent across a long story</h2>
