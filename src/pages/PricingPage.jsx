@@ -7,6 +7,7 @@ import { isNative, openExternal } from "../capacitor.js";
 import { purchasesAllowed } from "../utils/nativeApp.js";
 import PricingCreditCallout from "../components/PricingCreditCallout";
 import { DOWNLOAD_PER_MINUTE, MUSIC_PER_SONG, PREMIUM_VOICE_PER_100_CHARS, AVATAR_PER_MINUTE, AVATAR_IV_PER_MINUTE, TRANSLATION_PER_MINUTE, AI_SCENE_FROM } from "../data/creditPrices.js";
+import { TRANSLATION_AVAILABLE } from "../data/features.js";
 
 const EASE_OUT = [0.23, 1, 0.32, 1];
 const fadeUp = {
@@ -147,7 +148,7 @@ const FEATURE_ITEMS = [
   { feature:"AI Music",            cost:`${MUSIC_PER_SONG} credits`,               note:"Per song",                                          accent:"var(--onyx-rose)" },
   { feature:"Avatar Standard",     cost:`${AVATAR_PER_MINUTE} credits/min`,        note:"HeyGen presenter",                                  accent:"var(--onyx-cyan)" },
   { feature:"Avatar IV",           cost:`${AVATAR_IV_PER_MINUTE} credits/min`,     note:"Photorealistic",                                    accent:"var(--onyx-amber)" },
-  { feature:"Reel Translation",    cost:`${TRANSLATION_PER_MINUTE} credits/min`,   note:"AI lip sync",                                       accent:"var(--onyx-violet)" },
+  ...(TRANSLATION_AVAILABLE ? [{ feature:"Reel Translation",    cost:`${TRANSLATION_PER_MINUTE} credits/min`,   note:"AI lip sync",                                       accent:"var(--onyx-violet)" }] : []),
 ];
 
 const CREDIT_PACKS = [

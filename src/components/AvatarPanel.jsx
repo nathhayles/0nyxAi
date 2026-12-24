@@ -4,6 +4,7 @@ import { creditErrorMessage } from "../utils/creditErrors.js";
 import HelpTooltip from "./HelpTooltip.jsx";
 import { readAvatarList, supportsAvatarIV, photoToDataUrl, MAX_PHOTO_BYTES } from "../utils/heygenAvatars.js";
 import { AVATAR_IV_PER_MINUTE, TRANSLATION_PER_MINUTE } from "../data/creditPrices.js";
+import { TRANSLATION_AVAILABLE } from "../data/features.js";
 
 const AVATAR_POSITIONS = [
   { id: "bottom-left",  label: "↙ Bottom Left" },
@@ -226,7 +227,7 @@ export default function AvatarPanel({ scenes, setScenes, activeScene, reelVideoU
       <div style={{ display: "flex", gap: 6, marginBottom: 14 }}>
         <button onClick={() => setTab("stock")} style={btnStyle(tab === "stock")}>Stock Avatars</button>
         <button onClick={() => setTab("photo")} style={btnStyle(tab === "photo")}>My Photo</button>
-        <button onClick={() => setTab("translate")} style={btnStyle(tab === "translate")}>Translate</button>
+        {TRANSLATION_AVAILABLE && <button onClick={() => setTab("translate")} style={btnStyle(tab === "translate")}>Translate</button>}
       </div>
 
       {/* Stock avatars */}
