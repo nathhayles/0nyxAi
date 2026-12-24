@@ -93,6 +93,7 @@ export default function LearnVeoPrompting() {
         difference is most visible in detail-heavy or texture-heavy scenes —
         skin, fabric, water, reflective surfaces — where Veo's extra fidelity
         actually shows.
+        Most reels only need Veo for one or two shots, so build the character-driven scenes on Kling first (see the <Link to="/learn/kling-prompting" style={{ color: "var(--onyx-cyan)" }}>Kling Prompting Guide</Link>) and compare every option in <Link to="/learn/choosing-a-model" style={{ color: "var(--onyx-cyan)" }}>Choosing the Right AI Video Model</Link>.
       </p>
 
       <p style={{ ...pStyle, marginBottom: 0 }}>

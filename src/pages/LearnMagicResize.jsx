@@ -93,6 +93,7 @@ export default function LearnMagicResize() {
         cut, or a square 1:1 version for a feed post — without touching your
         original storyboard or spending any AI generation credits on scenes
         you've already generated.
+        Tidy the cut first: the <Link to="/learn/editor-tools" style={{ color: "var(--onyx-cyan)" }}>editor tools tour</Link> covers Trim, Split and Transitions.
       </p>
 
       <p style={{ ...pStyle, marginBottom: 0 }}>

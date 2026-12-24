@@ -153,3 +153,19 @@ html[data-theme="opal"] .lp {
   .lp-js .lp-row-media { clip-path: none; }
   .lp-js .lp-row-text { opacity: 1; transform: none; }
 }
+
+/* Guides: text cards that link to the Learn guides. The whole card is the link (the title's ::after covers it), so the
+   link text stays the guide's real title. Colours come from the same tokens as every other section (onyx and opal). */
+.lp-guides { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px,100%),1fr)); gap: 16px; }
+.lp-guide { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 22px 22px 20px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); transition: border-color .2s, transform .2s; }
+.lp-guide:hover, .lp-guide:focus-within { border-color: var(--acc); transform: translateY(-2px); }
+.lp-guide-tag { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--acc); }
+.lp .lp-guide h3 { margin: 0; font-size: 19px; line-height: 1.25; }
+.lp .lp-guide h3 a { color: var(--text); text-decoration: none; }
+.lp .lp-guide h3 a::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+.lp .lp-guide h3 a:focus-visible { outline: none; }
+.lp-guide:focus-within { outline: 2px solid var(--acc); outline-offset: 2px; }
+.lp-guide p { margin: 0; font-size: 15px; line-height: 1.55; color: var(--mute); }
+.lp-guides-all { margin: 24px 0 0; }
+.lp .lp-guides-all a { display: inline-block; padding: 12px 0; font-size: 14px; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .lp-guide { transition: none; } .lp-guide:hover { transform: none; } }

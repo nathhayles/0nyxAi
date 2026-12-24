@@ -153,6 +153,7 @@ export default function LearnChoosingAModel() {
         pacing and composition, finalize the character-driven dialogue scenes
         on Kling, and reserve Veo or Seedance for the one or two shots that
         need to look or sound exceptional.
+        For a worked example of that split on a dramatic, story-led reel, see <Link to="/learn/historical-cinematic" style={{ color: "var(--onyx-cyan)" }}>Historical and Cinematic Storytelling</Link>.
       </p>
 
       <h2 style={h2Style}>Or let Auto pick for you</h2>
