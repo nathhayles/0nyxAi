@@ -58,3 +58,11 @@ export function actionTouchesVideo(prevState, nextState, action) {
   const has = (st) => !!st?.tracks?.find((t) => t.key === "video")?.clips?.some((c) => c.id === action.clipId);
   return has(prevState) || has(nextState);
 }
+
+// A reel saved before the save-side layout matched the editor can come back with the video track NOT end to end (a trim, split
+// or speed change was saved with the following clips still at their old start times). When such a reel is opened, lay the
+// track end to end ONCE, so what the editor shows is exactly what the next save stores. Voice and avatar clips follow their
+// scene; music, SFX, text and B-roll are not touched. Returns the SAME tracks array when nothing has to move.
+export function packOnLoad(tracks) {
+  return packVideoTrack(tracks, tracks);
+}
