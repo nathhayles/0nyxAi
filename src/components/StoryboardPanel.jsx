@@ -9,6 +9,9 @@ import ReportOutputButton from "./ReportOutputButton.jsx";
 import { sceneMediaIsAiGenerated } from "../utils/reportOutput.js";
 import { useVideoModels, LONG_SCENE_SECONDS } from "../utils/videoModels.js";
 import { DEFAULT_VIDEO_MODEL } from "../utils/defaultVideoModel.js";
+import AddLogoModal from "./AddLogoModal.jsx";
+import FrameShapeNotice from "./FrameShapeNotice.jsx";
+import { endFrameNeedsStart } from "../utils/frameImages.js";
 import { sceneResolution } from "../utils/videoResolution.js";
 import HookPicker from "./HookPicker.jsx";
 import { narrationOpeningRequest, applyNarrationHook } from "../utils/copyWriter.js";
@@ -113,6 +116,9 @@ export default function StoryboardPanel({
   supportsRefs = false,
   supportsEndFrame = false,
   supportsStartImage = false,
+  supportsAddLogo = false,
+  imageLimits = null,
+  logoModels = "",
   durationSpec = null,
   supports1080pUpgrade = false,
   resolutionOptions = null,
@@ -357,12 +363,15 @@ export default function StoryboardPanel({
     }
   };
 
+  const [logoSceneId, setLogoSceneId] = useState(null);
+
   // Distinct from handleUpload -- writes sourceImageUrl only, never
   // mediaUrl/mediaType/mode, so it can't be clobbered by a generation
   // completion the way the old mediaType==="image" workaround was.
-  const handleUploadSourceImage = async (sceneId, file) => {
+  const handleUploadSourceImage = async (sceneId, file, field = "sourceImageUrl") => {
     if (!file) return;
-    setUploadingSourceImage((prev) => ({ ...prev, [sceneId]: true }));
+    const busyKey = `${sceneId}:${field}`;
+    setUploadingSourceImage((prev) => ({ ...prev, [busyKey]: true }));
     try {
       const headers = await getAuthHeaders();
       const form = new FormData();
@@ -373,12 +382,12 @@ export default function StoryboardPanel({
       const data = await res.json();
       const uploaded = data?.files?.[0];
       if (uploaded) {
-        updateField(sceneId, "sourceImageUrl", uploaded.url);
+        updateField(sceneId, field, uploaded.url);
       }
     } catch (e) {
-      console.error("Start Image upload failed:", e);
+      console.error("Start / end image upload failed:", e);
     } finally {
-      setUploadingSourceImage((prev) => ({ ...prev, [sceneId]: false }));
+      setUploadingSourceImage((prev) => ({ ...prev, [busyKey]: false }));
     }
   };
 
@@ -1012,9 +1021,12 @@ export default function StoryboardPanel({
                         className="sceneSmallBtn"
                         style={{ cursor: supportsStartImage ? "pointer" : "not-allowed", display: "inline-block" }}
                       >
-                        {uploadingSourceImage[sc.id] ? "Uploading…" : "Upload image"}
+                        {uploadingSourceImage[`${sc.id}:sourceImageUrl`] ? "Uploading…" : "Upload image"}
                       </span>
                     </label>
+                    {supportsAddLogo && supportsStartImage && (
+                      <button type="button" className="sceneSmallBtn" onClick={() => setLogoSceneId(sc.id)}>Add your logo</button>
+                    )}
                   </div>
                   <input
                     type="url"
@@ -1033,6 +1045,10 @@ export default function StoryboardPanel({
                       boxSizing: "border-box",
                     }}
                   />
+                  {supportsStartImage && (
+                    <FrameShapeNotice url={(sc.sourceImageUrl || "").trim()} limits={imageLimits} ratio={aspectRatio}
+                      onFitted={(url) => updateField(sc.id, "sourceImageUrl", url)} />
+                  )}
                 </div>
 
                 <div
@@ -1047,12 +1063,36 @@ export default function StoryboardPanel({
                   onClick={(e) => e.stopPropagation()}
                   title={supportsEndFrame ? undefined : `${regenOptions.find(o => o.id === regenModel)?.label || regenModel} doesn't support an end frame`}
                 >
-                  <div style={{ fontSize: 11, opacity: 0.6, marginBottom: 4 }}>End Frame URL</div>
+                  <div style={{ fontSize: 11, opacity: 0.6, marginBottom: 4 }}>End Frame</div>
+                  {(sc.endImageUrl || "").trim() && (
+                    <div style={{ position: "relative", marginBottom: 8 }}>
+                      <img src={sc.endImageUrl} alt="End frame" style={{ width: "100%", borderRadius: 6, maxHeight: 100, objectFit: "contain", display: "block" }} />
+                      <button
+                        onClick={() => updateField(sc.id, "endImageUrl", "")}
+                        aria-label="Remove end frame"
+                        style={{ position: "absolute", top: 4, right: 4, background: "var(--onyx-inset)", border: "none", borderRadius: "50%", color: "#fff", cursor: "pointer", width: 20, height: 20, fontSize: 12, lineHeight: "20px", padding: 0, textAlign: "center" }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  )}
+                  <div style={{ display: "flex", gap: 6, marginBottom: 6, flexWrap: "wrap" }}>
+                    <label style={{ display: "inline-block" }}>
+                      <input type="file" accept="image/*" style={{ display: "none" }} disabled={!supportsEndFrame}
+                        onChange={(e) => handleUploadSourceImage(sc.id, e.target.files?.[0], "endImageUrl")} />
+                      <span className="sceneSmallBtn" style={{ cursor: supportsEndFrame ? "pointer" : "not-allowed", display: "inline-block" }}>
+                        {uploadingSourceImage[`${sc.id}:endImageUrl`] ? "Uploading…" : "Upload image"}
+                      </span>
+                    </label>
+                    {supportsAddLogo && supportsEndFrame && (
+                      <button type="button" className="sceneSmallBtn" onClick={() => setLogoSceneId(sc.id)}>Add your logo</button>
+                    )}
+                  </div>
                   <input
                     type="url"
                     value={sc.endImageUrl || ""}
                     onChange={(e) => updateField(sc.id, "endImageUrl", e.target.value)}
-                    placeholder="https://example.com/end-frame.jpg"
+                    placeholder="Or paste a direct image URL"
                     disabled={!supportsEndFrame}
                     style={{
                       width: "100%",
@@ -1065,6 +1105,34 @@ export default function StoryboardPanel({
                       boxSizing: "border-box",
                     }}
                   />
+                  {supportsEndFrame && (
+                    <FrameShapeNotice url={(sc.endImageUrl || "").trim()} limits={imageLimits} ratio={aspectRatio}
+                      onFitted={(url) => updateField(sc.id, "endImageUrl", url)} />
+                  )}
+                  {supportsEndFrame && endFrameNeedsStart({
+                    model: regenModel, endUrl: sc.endImageUrl, startUrl: supportsStartImage ? sc.sourceImageUrl : "",
+                    continues: !!(sc.continueFromPrevious && previousSceneVideoUrl(scenes, index)),
+                    tagged: parseTaggedNames(sc.action).length > 0,
+                  }) && (
+                    <div role="alert" style={{ fontSize: 12, color: "#f5a524", marginTop: 6 }}>
+                      An end frame needs a start image.
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+                        {sc.mediaType === "image" && (sc.mediaUrl || sc.url) && (
+                          <button type="button" className="sceneSmallBtn" onClick={() => updateField(sc.id, "sourceImageUrl", sc.mediaUrl || sc.url)}>Use this scene's picture</button>
+                        )}
+                        {index > 0 && previousSceneVideoUrl(scenes, index) && (
+                          <button type="button" className="sceneSmallBtn" onClick={() => updateField(sc.id, "continueFromPrevious", true)}>Continue from previous scene</button>
+                        )}
+                        <label style={{ display: "inline-block" }}>
+                          <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => handleUploadSourceImage(sc.id, e.target.files?.[0])} />
+                          <span className="sceneSmallBtn" style={{ cursor: "pointer", display: "inline-block" }}>Upload a start image</span>
+                        </label>
+                      </div>
+                    </div>
+                  )}
+                  {!supportsAddLogo && logoModels && (
+                    <div style={{ fontSize: 11, opacity: 0.6, marginTop: 6 }}>To end on your logo, pick {logoModels}.</div>
+                  )}
                 </div>
 
                 {sc.mediaType === "video" && (
@@ -1536,6 +1604,14 @@ export default function StoryboardPanel({
       })}
       </div>
       </div>
+      {logoSceneId !== null && (
+        <AddLogoModal
+          ratio={aspectRatio} brandId={brandId}
+          canUseStart={supportsStartImage} canUseEnd={supportsEndFrame}
+          onUse={(field, url) => updateField(logoSceneId, field, url)}
+          onClose={() => setLogoSceneId(null)}
+        />
+      )}
     </div>
   );
 }
