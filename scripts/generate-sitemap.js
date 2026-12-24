@@ -36,7 +36,11 @@ const urls = [
   ...blogPosts.map((p) => p.path),
 ];
 
-const body = urls.map((path) => `  <url>\n    <loc>${SITE_URL}${path}</loc>\n  </url>`).join("\n");
+// <lastmod> only where a page records one (learnPagesSeo.js `lastmod`, set when a guide gets a real content update):
+// a date on every page that never changes would teach crawlers to ignore it.
+const lastmodByPath = Object.fromEntries(learnPages.filter((p) => p.lastmod).map((p) => [p.path, p.lastmod]));
+const entry = (path) => `  <url>\n    <loc>${SITE_URL}${path}</loc>${lastmodByPath[path] ? `\n    <lastmod>${lastmodByPath[path]}</lastmod>` : ""}\n  </url>`;
+const body = urls.map(entry).join("\n");
 const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${body}\n</urlset>\n`;
 
 writeFileSync(join(DIST, "sitemap.xml"), xml);

@@ -24,7 +24,7 @@ export default function PromptResultShowcase({ videoUrl, posterUrl, prompt, labe
           loop
           muted
           playsInline
-          preload="metadata"
+          preload={posterUrl ? "none" : "metadata"}
           style={{
             width: "100%",
             aspectRatio: "9 / 16",

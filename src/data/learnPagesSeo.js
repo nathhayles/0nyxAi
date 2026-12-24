@@ -47,6 +47,7 @@ export const learnPages = [
     title: "Onyx Editor Tools: A Complete Tour",
     description: "A tool-by-tool guide to the Onyx Reelz editor — Split, Trim, Text, B-Roll, Transitions, Voiceover, and more, with real screen recordings of each one.",
     path: "/learn/editor-tools",
+    lastmod: "2026-12-24", // worked examples and real screenshots added; shown as <lastmod> in the sitemap
     ogImage: "https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/learn-hero-images/onyx-editor-tools-complete-tour-illustration.png",
     imageAlt: "Onyx Editor Tools guide illustration — circular toolbar with Split, Trim, Text, and Voiceover icons around a colorful video timeline",
   },
@@ -61,6 +62,7 @@ export const learnPages = [
     title: "Historical & Cinematic Storytelling",
     description: "How to create dramatic, film-quality historical and narrative content with Onyx Reelz.",
     path: "/learn/historical-cinematic",
+    lastmod: "2026-12-24", // worked examples and real screenshots added; shown as <lastmod> in the sitemap
     ogImage: "https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/learn-hero-images/historical-cinematic-storytelling-illustration.png",
     imageAlt: "Historical and cinematic storytelling illustration — large cyan film camera center stage with violet curtains and a narrow amber spotlight beam, Onyx Reelz",
   },
@@ -82,6 +84,7 @@ export const learnPages = [
     title: "AI Video for Musicians & Music Promotion",
     description: "How musicians use Onyx Reelz to create music videos, lyric videos, and promotional content.",
     path: "/learn/music-promotion",
+    lastmod: "2026-12-24", // worked examples and real screenshots added; shown as <lastmod> in the sitemap
     ogImage: "https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/learn-hero-images/ai-video-musicians-music-promotion-illustration.png",
     imageAlt: "AI video for musicians and music promotion illustration — cyan camera merged with an amber musical note beside a dark violet vinyl record, Onyx Reelz",
   },
