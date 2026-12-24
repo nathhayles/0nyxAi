@@ -58,3 +58,32 @@ export function actionTouchesVideo(prevState, nextState, action) {
   const has = (st) => !!st?.tracks?.find((t) => t.key === "video")?.clips?.some((c) => c.id === action.clipId);
   return has(prevState) || has(nextState);
 }
+
+// A reel saved before the save-side layout matched the editor can come back with the video track NOT end to end (a trim, split
+// or speed change was saved with the following clips still at their old start times). When such a reel is opened, lay the
+// track end to end ONCE, so what the editor shows is exactly what the next save stores. Voice and avatar clips follow their
+// scene; music, SFX, text and B-roll are not touched.
+//
+// Never when a voice would be left running past its own scene, past the end of the video, or overlapping the next voice: then
+// the reel is left exactly as saved. Returns the SAME tracks array when nothing moves or when closing is not safe.
+const TOL = 0.05;
+const playedSpan = (c) => { const s = (Number(c?.trimEnd) || 0) - (Number(c?.trimStart) || 0); return s > 0 ? s : Number(c?.duration) || 0; };
+export function voiceTrouble(tracks) {
+  const blocks = (tracks || []).find((t) => t?.key === "video")?.clips || [];
+  const voices = ((tracks || []).find((t) => t?.key === "voiceover")?.clips || []).slice().sort((a, b) => (a.startTime || 0) - (b.startTime || 0));
+  const blockEnd = new Map(); let videoEnd = 0;
+  for (const b of blocks) { const e = (Number(b.startTime) || 0) + playedSpan(b); videoEnd = Math.max(videoEnd, e); if (b.sceneId != null) blockEnd.set(String(b.sceneId), Math.max(blockEnd.get(String(b.sceneId)) ?? 0, e)); }
+  let n = 0;
+  voices.forEach((v, i) => {
+    const end = (Number(v.startTime) || 0) + playedSpan(v);
+    if (v.sceneId != null && blockEnd.has(String(v.sceneId)) && end > blockEnd.get(String(v.sceneId)) + TOL) n++; // runs past its own scene
+    if (blocks.length && end > videoEnd + TOL) n++;                                                             // runs past the end of the video
+    if (i > 0 && (Number(v.startTime) || 0) < (Number(voices[i - 1].startTime) || 0) + playedSpan(voices[i - 1]) - TOL) n++; // overlaps the voice before it
+  });
+  return n;
+}
+export function packOnLoad(tracks) {
+  const packed = packVideoTrack(tracks, tracks);
+  if (packed === tracks) return tracks;
+  return voiceTrouble(packed) > 0 ? tracks : packed;
+}

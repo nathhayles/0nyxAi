@@ -74,6 +74,7 @@ import { sceneResolution } from "../utils/videoResolution.js";
 import TipWrap from "../components/TipWrap.js";
 import { previewBg, clampAlpha } from "../utils/captionBg.js";
 import { previewFrameStyle } from "../utils/previewFrame.js";
+import { packOnLoad } from "../utils/videoPack.js";
 
 const previewWarnOnce = makeWarnOnce(); // "why is this clip silent", once per clip per page session
 
@@ -2481,7 +2482,8 @@ export default function EditorV2() {
             }
             timelineToLoad = { ...d.timeline, tracks: anchorVoiceoverClips(mergedTracks) };
           }
-          dispatch({ type: "LOAD_STATE", state: timelineToLoad });
+          // Close any gaps an older save left in the video track, so the editor shows what the next save will store (utils/videoPack.js).
+          dispatch({ type: "LOAD_STATE", state: { ...timelineToLoad, tracks: packOnLoad(timelineToLoad.tracks) } });
           if (timelineToLoad.tracks?.some(t => t.key?.startsWith("stem-"))) hasStemTracks.current = true;
           const musicTrack = d.timeline.tracks?.find(t => t.key === "music");
           const musicClip = musicTrack?.clips?.[0];
