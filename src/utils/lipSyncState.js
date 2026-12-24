@@ -11,8 +11,11 @@
 // a clip the user hadn't muted themselves.
 export function voiceoverReplacedChanges(scene, newVoiceoverUrl) {
   if (!newVoiceoverUrl || newVoiceoverUrl === scene?.voiceoverUrl) return {};
-  if (!scene?.lipSynced) return { lipSynced: false };
+  // applying a voice lifts a "removed on purpose" mark (utils/serverVoicing.js)
+  const lift = scene?.voiceoverRemoved ? { voiceoverRemoved: false } : {};
+  if (!scene?.lipSynced) return { lipSynced: false, ...lift };
   return {
+    ...lift,
     lipSynced: false,
     voiceoverChangedAfterLipSync: true,
     sourceAudioMuted: true,

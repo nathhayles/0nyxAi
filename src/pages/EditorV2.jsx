@@ -75,6 +75,7 @@ import TipWrap from "../components/TipWrap.js";
 import { previewBg, clampAlpha } from "../utils/captionBg.js";
 import { previewFrameStyle } from "../utils/previewFrame.js";
 import { packOnLoad } from "../utils/videoPack.js";
+import { mergeServerVoicing, sceneVoiceRemovedBy, removedVoiceFields } from "../utils/serverVoicing.js";
 
 const previewWarnOnce = makeWarnOnce(); // "why is this clip silent", once per clip per page session
 
@@ -1865,7 +1866,10 @@ export default function EditorV2() {
   const dispatchWithHistory = useCallback((action) => {
     const noRecord = ["SEEK", "TRACK_VOLUME", "LOAD_STATE", "SELECT"];
     if (!noRecord.includes(action.type)) pushHistorySnapshot(action.gesture);
+    // Deleting a scene's last voice clip removes its voiceover for good (the snapshot above lets Undo bring it back).
+    const removedFrom = sceneVoiceRemovedBy(action, tracksRef.current);
     dispatch(action);
+    if (removedFrom != null) setScenes(prev => prev.map(s => (s.id === removedFrom ? { ...s, ...removedVoiceFields() } : s)));
   }, [dispatch, pushHistorySnapshot]);
 
   const undoTimeline = useCallback(() => {
@@ -2595,6 +2599,15 @@ export default function EditorV2() {
         const data = await res.json().catch(() => null);
         if (data?.updated_at) lastKnownUpdatedAtRef.current = data.updated_at;
         lastSavedBodyRef.current = body;
+        // The server voiced (or re-used a voice for) some scenes: take that into the editor, or the next save undoes it.
+        if (data?.serverVoicedSceneIds?.length) {
+          const args = { ids: data.serverVoicedSceneIds, sent: { scenes: normalizedScenes, timeline: cleanedTimeline }, saved: data };
+          const timeline = { tracks: tracksRef.current };
+          const merged = mergeServerVoicing({ ...args, current: { scenes: scenesRef.current, timeline } });
+          merged.clipChanges.forEach(c => dispatch({ type: "UPDATE_CLIP", clipId: c.clipId, changes: c.changes }));
+          merged.newVoiceClips.forEach(v => dispatch({ type: "ADD_CLIP", clip: makeClip({ trackKey: "voiceover", sceneId: v.sceneId, startTime: v.startTime, duration: v.duration, trimStart: 0, trimEnd: v.duration, sourceDuration: v.duration, src: v.src, type: "audio", volume: 100, label: "VO" }) }));
+          setScenes(prev => mergeServerVoicing({ ...args, current: { scenes: prev, timeline } }).scenes);
+        }
         return true;
       };
 
