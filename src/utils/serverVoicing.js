@@ -29,6 +29,10 @@ export function mergeServerVoicing({ ids, sent, current, saved }) {
     if (words(now.narration) !== words(was.narration)) return now;
     const next = { ...now };
     for (const k of VOICE_FIELDS) if (got[k] !== undefined) next[k] = got[k];
+    // "Voiceover out of date" is cleared only when the voice was made from the words the scene has now
+    const madeFrom = words(got.voiceoverSourceText);
+    if (madeFrom) next.voiceoverStale = madeFrom !== words(next.narration);
+    else if (got.voiceoverStale) next.voiceoverStale = true;
     for (const k of ["duration", "trimEnd"]) if (now[k] === was[k] && got[k] !== undefined) next[k] = got[k];
     changed = true;
     return next;

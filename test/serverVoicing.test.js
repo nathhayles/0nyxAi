@@ -48,3 +48,15 @@ test("the editor merges after a save and marks removal on delete", () => {
   assert.match(src, /mergeServerVoicing\(/);
   assert.match(src, /sceneVoiceRemovedBy\(action, tracksRef\.current\)/);
 });
+
+test("the out-of-date mark is cleared only when the voice was made from the scene's current words", () => {
+  const stale = () => { const s = sent(); s.scenes[0].voiceoverStale = true; return s; };
+  const ok = mergeServerVoicing({ ids: ["s1"], sent: stale(), current: stale(), saved: saved() });
+  assert.equal(ok.scenes[0].voiceoverStale, false, "made from these words");
+  const other = saved(); other.scenes[0].voiceoverSourceText = "Different words"; other.scenes[0].voiceoverStale = true;
+  const kept = mergeServerVoicing({ ids: ["s1"], sent: stale(), current: stale(), saved: other });
+  assert.equal(kept.scenes[0].voiceoverUrl, "u.mp3");
+  assert.equal(kept.scenes[0].voiceoverStale, true, "carried over, but made from different words");
+  const unmarked = saved(); unmarked.scenes[0].voiceoverSourceText = "Different words";
+  assert.equal(mergeServerVoicing({ ids: ["s1"], sent: sent(), current: sent(), saved: unmarked }).scenes[0].voiceoverStale, true);
+});
