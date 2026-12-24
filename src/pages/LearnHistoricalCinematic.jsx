@@ -1,7 +1,11 @@
 import { Link } from "react-router-dom";
 import LearnPageLayout from "../components/LearnPageLayout";
 import PromptResultShowcase from "../components/PromptResultShowcase";
+import { LearnImage } from "../components/LearnMedia";
 import { learnPages } from "../data/learnPagesSeo";
+
+const ASSETS = "https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/learn-assets/historical-cinematic";
+const linkStyle = { color: "var(--onyx-cyan)" };
 
 const h2Style = { fontSize: 20, fontWeight: 700, color: "var(--onyx-text)", marginTop: 36, marginBottom: 12 };
 const pStyle = { color: "var(--onyx-text-dim)", fontSize: 15, marginBottom: 16 };
@@ -23,6 +27,29 @@ export default function LearnHistoricalCinematic() {
         storytelling, or any narrative content where visual atmosphere
         carries real weight, this is the natural starting point.
       </p>
+
+      <h2 style={h2Style}>Setting it up in Onyx</h2>
+      <p style={pStyle}>
+        On the Create page, set Generation mode to AI Video. Two settings then
+        matter for story work. Visual theme is Cinematic by default, and
+        Content mode offers Cinematic ("dramatic, story-driven visuals") or
+        Marketing ("polished, commercial ad-style visuals"). The app
+        describes Cinematic as a slower, story-paced scene count with dramatic
+        camera direction, tuned for narrative content.
+      </p>
+      <LearnImage src={`${ASSETS}/create-cinematic-content-mode-v2.jpg`} width={1600} height={980} maxWidth={720}
+        alt="The Create page in Onyx Reelz with Generation mode set to AI Video, Visual theme Cinematic and Content mode Cinematic, dramatic story-driven visuals"
+        caption="Create, with Generation mode on AI Video: Visual theme and Content mode both on Cinematic." />
+      <p style={pStyle}>
+        For a story that follows the same person, open the Characters panel
+        below it and turn on Character Lock. The app's own description of it:
+        it extracts a reference frame from scene 1 and pins the character
+        across all scenes. The character itself comes from your{" "}
+        <Link to="/characters" style={linkStyle}>Character Library</Link>.
+      </p>
+      <LearnImage src={`${ASSETS}/create-character-lock.jpg`} width={1600} height={1100} maxWidth={720}
+        alt="The Characters panel on the Create page in Onyx Reelz showing the Character Lock option and the Talking presenter option"
+        caption="The Characters panel on Create, with Character Lock." />
 
       <h2 style={h2Style}>Use the full camera vocabulary deliberately</h2>
       <p style={pStyle}>
@@ -60,9 +87,38 @@ export default function LearnHistoricalCinematic() {
       </p>
       <PromptResultShowcase
         label="Real Kling generation"
+        posterUrl="https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/learn-assets/historical-cinematic/low-angle-presenter-poster.jpg"
         videoUrl="https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/kling_0ea27dfe-1bdb-4d00-bd16-a077710cea9b.mp4"
         prompt="A confident on-screen presenter appears in one smooth continuous cinematic cut, consistent editorial styling and mood throughout, warm cinematic lighting, low angle, handheld follow, soft warm key light with gentle fill creating flattering shadows, shot on Sony A7, shallow depth of field, crisp commercial clarity, vertical portrait format, mobile-first framing, clean product-ad composition."
       />
+
+      <h2 style={h2Style}>Reading that prompt, phrase by phrase</h2>
+      <p style={pStyle}>
+        The clip above came from this exact prompt on Kling 2.6 Pro, 9:16:
+        "A confident on-screen presenter appears in one smooth continuous
+        cinematic cut, consistent editorial styling and mood throughout, warm
+        cinematic lighting, low angle, handheld follow, soft warm key light
+        with gentle fill creating flattering shadows, shot on Sony A7, shallow
+        depth of field, crisp commercial clarity, vertical portrait format,
+        mobile-first framing, clean product-ad composition." Here is what each
+        part asks the model for:
+      </p>
+      <ul style={{ ...pStyle, paddingLeft: 22 }}>
+        <li><strong style={{ color: "var(--onyx-text)" }}>"One smooth continuous cinematic cut"</strong> — a single unbroken shot, not a montage.</li>
+        <li><strong style={{ color: "var(--onyx-text)" }}>"Low angle"</strong> — where the camera sits: below the subject, looking up, which is the powerful angle from the diagram above.</li>
+        <li><strong style={{ color: "var(--onyx-text)" }}>"Handheld follow"</strong> — how it moves: trailing the subject with a little human wobble.</li>
+        <li><strong style={{ color: "var(--onyx-text)" }}>"Warm cinematic lighting, soft warm key light with gentle fill"</strong> — the light does the mood; naming a key and a fill is what keeps the shadows soft.</li>
+        <li><strong style={{ color: "var(--onyx-text)" }}>"Shot on Sony A7, shallow depth of field"</strong> — a lens look: the background falls out of focus and the face stays sharp.</li>
+      </ul>
+      <p style={pStyle}>
+        What carries over to historical work is the habit of naming the
+        camera and the light, one decision at a time. A prompt to start from:
+        "A weathered sea captain at the rail of a wooden sailing ship at dawn,
+        1805, low angle, slow tracking shot, warm low sun through sea mist,
+        soft key light with gentle fill, shallow depth of field, period
+        costume, no modern objects in frame." Change one thing at a time and
+        compare.
+      </p>
 
       <h2 style={h2Style}>Keep a character consistent across a long story</h2>
       <p style={pStyle}>

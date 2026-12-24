@@ -1,6 +1,9 @@
 import { Link } from "react-router-dom";
 import LearnPageLayout from "../components/LearnPageLayout";
+import { LearnImage } from "../components/LearnMedia";
 import { learnPages } from "../data/learnPagesSeo";
+
+const ASSETS = "https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/learn-assets/music-promotion";
 
 const h2Style = { fontSize: 20, fontWeight: 700, color: "var(--onyx-text)", marginTop: 36, marginBottom: 12 };
 const pStyle = { color: "var(--onyx-text-dim)", fontSize: 15, marginBottom: 16 };
@@ -16,9 +19,9 @@ export default function LearnMusicPromotion() {
 
       <h2 style={h2Style}>Original content, start to finish</h2>
       <p style={pStyle}>
-        Onyx Reelz's AI Rapper feature generates an instrumental beat and
-        matching lyrics, then performs them in your chosen voice — a complete
-        original track built from a single prompt, without needing a
+        Onyx Reelz's AI Rapper writes lyrics from a topic and a mood, then
+        generates the vocals and the instrumental together in one pass — a
+        complete original track built from a single prompt, without needing a
         producer, a studio session, or a separate vocalist. Once you have a
         track with real lyrics, Turn into Music Video builds a complete,
         synced video from it automatically — see our{" "}
@@ -27,6 +30,20 @@ export default function LearnMusicPromotion() {
         </Link>{" "}
         for the full walkthrough.
       </p>
+
+      <h2 style={h2Style}>AI Rapper, step by step</h2>
+      <p style={pStyle}>
+        Open the AI Rapper tab in{" "}
+        <Link to="/music" style={{ color: "var(--onyx-cyan)" }}>Music Studio</Link>.
+        You give it a topic (what the song is about), an optional mood, and a
+        length: Short (about 30–45 seconds), Standard (60–90 seconds) or Full
+        song (2.5–3 minutes). Then press Write Lyrics. The lyrics step is
+        free, so you can rewrite until you like them; only the track itself,
+        generated once you're happy, uses credits.
+      </p>
+      <LearnImage src={`${ASSETS}/ai-rapper-tab-v2.jpg`} width={1440} height={650} maxWidth={640}
+        alt="The AI Rapper tab in Onyx Reelz Music Studio, with Topic, Mood and Length fields and a Write Lyrics button"
+        caption="The AI Rapper tab: topic, optional mood, length, then Write Lyrics." />
 
       <h2 style={h2Style}>Turn an existing song into a promo video</h2>
       <p style={pStyle}>
@@ -37,6 +54,16 @@ export default function LearnMusicPromotion() {
         genuinely useful for promoting a release without needing separate
         audio production tools.
       </p>
+      <p style={pStyle}>
+        The Tools tab in Music Studio is where this happens. Upload an MP3,
+        WAV, M4A or OGG file (or paste a link to one) and choose Analyse for
+        the track's BPM, key and mode, Remove Vocals for an instrumental, or
+        Separate Stems for vocals, drums, bass and melody. The tab shows what
+        each one costs before you run it.
+      </p>
+      <LearnImage src={`${ASSETS}/audio-tools-fadr-v2.jpg`} width={1440} height={710} maxWidth={640}
+        alt="The Tools tab in Onyx Reelz Music Studio with an upload area and three buttons: Analyse, Remove Vocals and Separate Stems"
+        caption="The Tools tab, powered by Fadr: Analyse, Remove Vocals, Separate Stems." />
       <svg viewBox="0 0 400 120" role="img" aria-labelledby="music-stems-title" style={{ width: "100%", maxWidth: 400, margin: "24px auto", display: "block" }}>
         <title id="music-stems-title">Fadr stem separation splits a song into isolated vocal and instrumental tracks</title>
         <rect x="10" y="40" width="80" height="30" rx="6" fill="var(--onyx-text-dim)" />
