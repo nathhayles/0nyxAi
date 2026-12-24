@@ -148,10 +148,9 @@ export default function LearnEditorTools() {
         label="Screen recording of the rough-cut edit: trim, add text, apply a Fade transition"
         caption="The whole edit, 28 seconds, muted. Trim the last clip, add the title, set the Fade." />
       <p style={pStyle}>
-        Once the cut is tight, add sound from the Sound tab — our{" "}
-        <Link to="/learn/music-promotion" style={linkStyle}>guide for musicians</Link>{" "}
-        walks through putting a library track under a reel — or scale the cut
-        for other platforms with{" "}
+        Once the cut is tight, add sound from the Sound tab (see the{" "}
+        <Link to="/learn/music-promotion" style={linkStyle}>guide for musicians</Link>),
+        or scale the cut for other platforms with{" "}
         <Link to="/learn/magic-resize" style={linkStyle}>Magic Resize</Link>.
       </p>
 
