@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { CLIENT_WAIT_MS } from "../utils/videoJobs.js";
 import { useNavigate } from 'react-router-dom';
 import { getAuthHeaders } from '../utils/auth.js';
 import CharacterTagTextarea from '../components/CharacterTagTextarea.jsx';
@@ -173,9 +174,9 @@ export default function ReshootVideo() {
       if (!jobId) throw new Error('No jobId returned');
 
       setStatusText('Editing your clip — this can take a few minutes…');
-      // Same 5s-poll / 20min-deadline pattern as Create.jsx/QuickCreatePanel.jsx
+      // Same 5s-poll / 50min-deadline pattern as Create.jsx/QuickCreatePanel.jsx
       // — falPoll takes up to 10 min server-side, plus download time.
-      const deadline = Date.now() + 1200000;
+      const deadline = Date.now() + CLIENT_WAIT_MS;
       let result = null;
       while (Date.now() < deadline) {
         await new Promise((r) => setTimeout(r, 5000));
@@ -194,7 +195,7 @@ export default function ReshootVideo() {
         }
         if (poll.status === 'failed') throw new Error(poll.error || 'Edit failed');
       }
-      if (!result) throw new Error('Timed out waiting for the edited video');
+      if (!result) throw new Error('This is still generating. It will appear in your projects when it is ready; if it fails, your credits are refunded.');
 
       setResultUrl(result.videoUrl);
       setResultJobId(jobId);
