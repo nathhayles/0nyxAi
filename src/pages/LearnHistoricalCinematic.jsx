@@ -167,6 +167,7 @@ export default function LearnHistoricalCinematic() {
         close-up meant to linger. Our full{" "}
         <Link to="/learn/choosing-a-model" style={{ color: "var(--onyx-cyan)" }}>model comparison</Link>{" "}
         walks through when each choice earns its cost.
+        For writing the Kling scenes themselves, the <Link to="/learn/kling-prompting" style={{ color: "var(--onyx-cyan)" }}>Kling Prompting Guide</Link> covers the structure.
       </p>
 
       <h2 style={h2Style}>Getting started</h2>

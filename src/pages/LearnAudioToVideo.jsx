@@ -51,6 +51,7 @@ export default function LearnAudioToVideo() {
         you recorded on the fly, a recorded narration you don't want to
         re-type as a script. Skip the "write a script, then generate" flow
         entirely and start straight from the recording.
+        Once the reel is built, the <Link to="/learn/editor-tools" style={{ color: "var(--onyx-cyan)" }}>editor tools tour</Link> shows how to trim and polish it. If what you have is a finished song rather than speech, <Link to="/learn/music-video" style={{ color: "var(--onyx-cyan)" }}>Turn a Song Into a Music Video</Link> and <Link to="/learn/music-promotion" style={{ color: "var(--onyx-cyan)" }}>AI Video for Musicians and Music Promotion</Link> cover that route.
       </p>
 
       <p style={{ ...pStyle, marginBottom: 0 }}>

@@ -104,6 +104,7 @@ export default function LearnSeedancePrompting() {
         character's appearance — use Kling with Character Lock for that, and
         reach for Seedance when the scene's own motion or audio is what matters
         most.
+        Our <Link to="/learn/kling-prompting" style={{ color: "var(--onyx-cyan)" }}>Kling Prompting Guide</Link> covers that character workflow, and <Link to="/learn/choosing-a-model" style={{ color: "var(--onyx-cyan)" }}>Choosing the Right AI Video Model</Link> compares all four models side by side.
       </p>
 
       <h2 style={h2Style}>When to reach for Seedance 2.0</h2>

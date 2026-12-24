@@ -178,6 +178,7 @@ export default function LearnKlingPrompting() {
         Reelz automatically carries the character's appearance forward —
         including a real extracted frame from the previous scene — so
         continuity holds without you managing it manually.
+        The full setup is in the <Link to="/learn/character-consistency" style={{ color: "var(--onyx-cyan)" }}>Character Consistency Guide</Link>, and <Link to="/learn/historical-cinematic" style={{ color: "var(--onyx-cyan)" }}>Historical and Cinematic Storytelling</Link> shows it carrying a story across many scenes.
       </p>
 
       <h2 style={h2Style}>A note on negative space</h2>
@@ -197,6 +198,7 @@ export default function LearnKlingPrompting() {
         doesn't support seed-locking (see our Wan and Veo guides for that
         workflow), so treat each generation as its own attempt rather than
         something to fine-tune iteratively with a fixed seed.
+        To see where Kling sits against the other models, read <Link to="/learn/choosing-a-model" style={{ color: "var(--onyx-cyan)" }}>Choosing the Right AI Video Model</Link>.
       </p>
 
       <p style={{ ...pStyle, marginBottom: 0 }}>

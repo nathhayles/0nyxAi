@@ -174,6 +174,7 @@ export default function LearnCameraGlossary() {
         urgency and a sense of being physically present in the action. There's
         no universally "correct" pairing — the right combination depends
         entirely on what the moment in your story needs to feel like.
+        For a worked example of these choices across a longer story, see <Link to="/learn/historical-cinematic" style={{ color: "var(--onyx-cyan)" }}>Historical and Cinematic Storytelling</Link>.
       </p>
 
       <p style={{ ...pStyle, marginBottom: 0 }}>

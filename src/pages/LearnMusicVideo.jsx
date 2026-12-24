@@ -78,6 +78,7 @@ export default function LearnMusicVideo() {
         Onyx Reelz. Swap in a scene built specifically around your song's
         lyrics, your brand, or a Character Library reference, one scene at a
         time, without rebuilding the rest of the video.
+        Once the video is in the editor, the <Link to="/learn/editor-tools" style={{ color: "var(--onyx-cyan)" }}>editor tools tour</Link> shows how to trim, split and add transitions, and if the song calls for a dramatic, filmic look, <Link to="/learn/historical-cinematic" style={{ color: "var(--onyx-cyan)" }}>Historical and Cinematic Storytelling</Link> covers the lighting and camera choices. Releasing the song? <Link to="/learn/music-promotion" style={{ color: "var(--onyx-cyan)" }}>AI Video for Musicians and Music Promotion</Link> covers the promotional side.
       </p>
 
       <h2 style={h2Style}>Getting started</h2>

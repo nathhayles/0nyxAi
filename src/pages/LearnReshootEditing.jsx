@@ -80,6 +80,7 @@ export default function LearnReshootEditing() {
         prop looks wrong, or you just want a different mood on the same
         shot, Reshoot changes that one thing rather than rolling a brand new
         generation and hoping the rest comes out the same.
+        And when the fix is a cut rather than a regeneration, the <Link to="/learn/editor-tools" style={{ color: "var(--onyx-cyan)" }}>editor tools tour</Link> shows Split, Trim and Transitions.
       </p>
 
       <h2 style={h2Style}>Kling O1 vs O3 Pro: which to pick</h2>
@@ -93,6 +94,7 @@ export default function LearnReshootEditing() {
         demanding edit — a change with a lot riding on getting the physical
         detail right, or footage headed straight to a final export — is
         where the extra time for O3 Pro tends to pay for itself.
+        Writing a fresh Kling prompt instead? The <Link to="/learn/kling-prompting" style={{ color: "var(--onyx-cyan)" }}>Kling Prompting Guide</Link> covers the four-part structure.
       </p>
 
       <h2 style={h2Style}>Keep the audio if you want it</h2>
