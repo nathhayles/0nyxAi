@@ -4,6 +4,7 @@ import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures } from "../utils/ambassador.js";
 import { readAvatarList } from "../utils/heygenAvatars.js";
 import { PREMIUM_VOICE_PER_100_CHARS, AVATAR_PER_MINUTE, AVATAR_IV_PER_MINUTE } from "../data/creditPrices.js";
+import { BRAND_LIBRARY_EMPTY } from "../utils/musicLibraryState.js";
 const LOGO_POSITIONS = ["top-left", "top-right", "top-center", "bottom-left", "bottom-right", "bottom-center"];
 const AVATAR_POSITIONS = ["bottom-left", "bottom-right", "bottom-center", "left", "right"];
 const CAPTION_POSITIONS = ["top", "middle", "bottom"];
@@ -862,8 +863,10 @@ export default function BrandingPanel({ onApply }) {
               {/* ── Music tab ── */}
               {activeTab === "Music" && (
                 <div style={{ maxWidth: 600 }}>
-                  <input value={musicSearch} onChange={e => setMusicSearch(e.target.value)}
-                    placeholder="Search tracks..." style={{ ...inp, marginBottom: 10 }} />
+                  {(tracksLoading || stockTracks.length > 0) && (
+                    <input value={musicSearch} onChange={e => setMusicSearch(e.target.value)}
+                      placeholder="Search tracks..." style={{ ...inp, marginBottom: 10 }} />
+                  )}
                   {musicTags.length > 0 && (
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: 12 }}>
                       <button onClick={() => setMusicTag("")} style={{ padding: "4px 12px", borderRadius: 20, fontSize: 11, fontWeight: 600, cursor: "pointer",
@@ -901,7 +904,12 @@ export default function BrandingPanel({ onApply }) {
                           </div>
                         );
                       })}
-                      {!filteredTracks.length && <div style={{ color: "var(--onyx-text-faint)", fontSize: 13, textAlign: "center", padding: 20 }}>No tracks found</div>}
+                      {!filteredTracks.length && (stockTracks.length === 0
+                        ? <div style={{ color: "var(--onyx-text-faint)", fontSize: 13, textAlign: "center", padding: 20, lineHeight: 1.6 }}>
+                            {BRAND_LIBRARY_EMPTY}
+                            {!ambF.musicGeneration && (<>{" "}<a href="/music" target="_blank" rel="noopener noreferrer" style={{ color: "var(--onyx-cyan)" }}>Open Music Studio</a></>)}
+                          </div>
+                        : <div style={{ color: "var(--onyx-text-faint)", fontSize: 13, textAlign: "center", padding: 20 }}>No tracks found</div>)}
                     </div>
                   )}
                   {ambF.musicGeneration && (

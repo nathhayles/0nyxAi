@@ -8,6 +8,7 @@ import { storeSafeMessage } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
 import ReportOutputButton from "../components/ReportOutputButton.jsx";
 import { isGeneratedMediaUrl } from "../utils/reportOutput.js";
+import { libraryIsEmpty, LIBRARY_EMPTY_TITLE, LIBRARY_EMPTY_BODY } from "../utils/musicLibraryState.js";
 
 // Fetches the file as a blob and saves it directly, instead of relying on
 // the anchor `download` attribute -- R2-hosted track URLs are cross-origin
@@ -290,6 +291,7 @@ export default function Music() {
   const [session, setSession] = useState(null);
   const [sessionLoading, setSessionLoading] = useState(true);
   const [tab, setTab] = useState("generate");
+  const [libEmpty, setLibEmpty] = useState(false); // the whole built-in library is empty (not just this search)
   // Fixes a real mobile-web overflow bug (not part of the PWA project --
   // affects any narrow-viewport browser today, PWA or not): the Generate
   // and AI Rapper tabs' right-hand panel used a hardcoded 380px grid
@@ -490,7 +492,9 @@ export default function Music() {
       const res = await fetch(`/api/music/stock?${params}`, { headers: await getAuthHeaders() });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || "Failed to load");
-      setLibTracks(Array.isArray(data.tracks) ? data.tracks : []);
+      const list = Array.isArray(data.tracks) ? data.tracks : [];
+      setLibTracks(list);
+      if (!q.trim() && mood === "all" && genre === "all") setLibEmpty(libraryIsEmpty({ q, mood, genre }, list.length));
     } catch (err) {
       setLibError(err.message);
       setLibTracks([]);
@@ -1268,7 +1272,18 @@ export default function Music() {
         )}
 
         {/* ======================== LIBRARY TAB ======================== */}
-        {tab === "library" && (
+        {tab === "library" && libEmpty && !libLoading && !libError && (
+          <div style={{ textAlign: "center", padding: "48px 24px", border: "1px dashed var(--onyx-hairline-strong)", borderRadius: 12 }}>
+            <div style={{ fontSize: 16, fontWeight: 700, color: "var(--onyx-text)", marginBottom: 8 }}>{LIBRARY_EMPTY_TITLE}</div>
+            <div style={{ fontSize: 14, color: "var(--onyx-text-dim)", maxWidth: 460, margin: "0 auto 20px", lineHeight: 1.6 }}>{LIBRARY_EMPTY_BODY}</div>
+            <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
+              {[["generate", "Generate music"], ["rapper", "AI Rapper"], ["saved", "My Music"]].map(([key, label]) => (
+                <button key={key} onClick={() => setTab(key)} style={{ padding: "10px 18px", minHeight: 44, borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: "pointer", background: "transparent", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text)" }}>{label}</button>
+              ))}
+            </div>
+          </div>
+        )}
+        {tab === "library" && !(libEmpty && !libLoading && !libError) && (
           <div>
             <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
               <input value={libSearch} onChange={e => setLibSearch(e.target.value)}
