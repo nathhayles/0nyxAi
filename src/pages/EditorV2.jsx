@@ -1,3 +1,4 @@
+import { waitForJob, jobOutcome, sceneMedia, isStillGenerating, lateResultAction, CLIENT_WAIT_MS } from "../utils/videoJobs.js";
 import { logoModelNames } from "../utils/frameImages.js";
 // EditorV2.jsx — Hybrid NLE Editor
 // Preview-first + Classic NLE, Onyx design system, theme switcher, all 3 ratios
@@ -3895,6 +3896,73 @@ export default function EditorV2() {
   const reconcilingJobsRef = useRef(new Set());
   const applyLipSyncResultRef = useRef(() => {});
   const applyPresenterResultRef = useRef(async () => {});
+  // Job ids a live Generate is already waiting on.
+  const liveJobsRef = useRef(new Set());
+
+  // Puts a finished video on its scene. force: the user asked for it.
+  const applyKlingResult = useCallback(async (id, poll, { force = false } = {}) => {
+    const scene = (scenesRef.current || []).find(s => s.id === id);
+    if (!scene) return;
+    if (!force && lateResultAction(scene) === "offer") {
+      updateSceneRef.current(id, {
+        generationPending: false, jobId: null, jobReplaces: null,
+        lateResult: { videoUrl: poll.videoUrl, thumbnailUrl: poll.thumbnailUrl || null, lipSynced: !!poll.lipSynced, needsBleedFade: !!poll.needsBleedFade },
+      });
+      return;
+    }
+    // Probe the real length of what came back: the scene's duration has no
+    // relationship to it. If the probe fails the scene keeps what it had.
+    const realDuration = await probeVideoDuration(poll.videoUrl);
+    const durationChanges = realDuration != null ? { duration: realDuration, sourceDuration: realDuration } : {};
+    // A clip well short of the voiceover gets freeze-padded at export: say so.
+    const expected = scene.voiceoverDuration;
+    const shortfall = realDuration != null && Number.isFinite(expected) && expected > 0
+      && realDuration <= expected * 0.75 && (expected - realDuration) > 1;
+    const current = (scenesRef.current || []).find(s => s.id === id) || scene;
+    updateSceneRef.current(id, {
+      // mediaType stamped with the URL, so a second Generate doesn't send this
+      // video back as the start image.
+      mediaUrl: poll.videoUrl, url: poll.videoUrl, mediaType: "video",
+      isAiGenerated: true, aiMediaUrl: poll.videoUrl,
+      thumbnail: poll.thumbnailUrl || poll.videoUrl,
+      lipSynced: !!poll.lipSynced, needsBleedFade: !!poll.needsBleedFade,
+      generationPending: false, jobId: null, jobReplaces: null, lateResult: null,
+      ...durationChanges,
+      ...(shortfall ? { durationShortfall: true, durationShortfallExpected: expected, durationShortfallDelivered: realDuration } : { durationShortfall: false }),
+      ...resyncedChanges(current),
+    });
+  }, []);
+
+  // Picks up video jobs nothing is waiting on: after a reload, a closed
+  // laptop, or a wait that ran out.
+  const reconcileKlingJobs = useCallback(async () => {
+    const pending = (scenesRef.current || []).filter(sc =>
+      isStillGenerating(sc) && !liveJobsRef.current.has(sc.jobId) && !reconcilingJobsRef.current.has(sc.jobId));
+    for (const sc of pending) {
+      reconcilingJobsRef.current.add(sc.jobId);
+      try {
+        const res = await fetch(`/api/kling/status/${sc.jobId}`, { headers: await getAuthHeaders() });
+        const outcome = jobOutcome({ httpStatus: res.status, body: await res.json() });
+        if (outcome?.status === "completed") await applyKlingResult(sc.id, outcome.poll);
+        else if (outcome?.status === "failed") {
+          updateSceneRef.current(sc.id, { generationPending: false, jobId: null, jobReplaces: null });
+          toast.show(outcome.error, "error");
+        }
+      } catch (e) {
+        console.warn("[EditorV2] reconcile pending scene failed:", sc.id, e);
+      } finally {
+        reconcilingJobsRef.current.delete(sc.jobId);
+      }
+    }
+  }, [applyKlingResult, toast]);
+
+  const hasPendingVideo = scenes.some(isStillGenerating);
+  useEffect(() => {
+    if (!hasPendingVideo) return undefined;
+    const timer = setInterval(reconcileKlingJobs, 30000);
+    return () => clearInterval(timer);
+  }, [hasPendingVideo, reconcileKlingJobs]);
+
   const reconcilePendingScenes = useCallback(async () => {
     const list = scenesRef.current || [];
     // Lip-sync jobs (see lipSyncScene below) leave the same kind of trail:
@@ -3931,39 +3999,8 @@ export default function EditorV2() {
       }
     }
 
-    const pending = list.filter(sc =>
-      sc.generationPending && sc.jobId && !(sc.mediaUrl || sc.url) && !reconcilingJobsRef.current.has(sc.jobId)
-    );
-    if (!pending.length) return;
-    for (const sc of pending) {
-      reconcilingJobsRef.current.add(sc.jobId);
-      try {
-        const ph = await getAuthHeaders();
-        const poll = await (await fetch(`/api/kling/status/${sc.jobId}`, { headers: ph })).json();
-        if (poll.status === "completed" && poll.videoUrl) {
-          // Same mediaType stamp as the normal completion handler above --
-          // this reconciler hits the exact same staleness bug for jobs that
-          // finished while the tab was closed/reloaded.
-          updateSceneRef.current(sc.id, {
-            mediaUrl: poll.videoUrl, url: poll.videoUrl, mediaType: "video",
-            isAiGenerated: true, aiMediaUrl: poll.videoUrl,
-            thumbnail: poll.thumbnailUrl || poll.videoUrl,
-            lipSynced: !!poll.lipSynced, needsBleedFade: !!poll.needsBleedFade,
-            generationPending: false, jobId: null,
-            ...resyncedChanges(sc),
-          });
-        } else if (poll.status === "failed") {
-          updateSceneRef.current(sc.id, { generationPending: false });
-        }
-        // else still genuinely pending -- leave as-is, picked up again next
-        // load or the next visibility/focus reconciliation pass.
-      } catch (e) {
-        console.warn("[EditorV2] reconcile pending scene failed:", sc.id, e);
-      } finally {
-        reconcilingJobsRef.current.delete(sc.jobId);
-      }
-    }
-  }, []);
+    await reconcileKlingJobs();
+  }, [reconcileKlingJobs]);
 
   // Re-arm reconciliation whenever the tab regains focus/visibility -- catches
   // "backgrounded the tab mid-generation, came back later" without requiring
@@ -4529,8 +4566,18 @@ export default function EditorV2() {
   const regenerateScene = useCallback(async (id) => {
     if (regenModel === TALKING_PRESENTER) return generatePresenterSceneRef.current(id);
     setGeneratingScenes(p => ({ ...p, [id]: { status: "submitting" } }));
+    let submittedJobId = null;
     try {
       const scene = scenes.find(s => s.id === id); if (!scene) return;
+      // Never pay twice for one scene. If the earlier job has just finished,
+      // it is applied and the user decides whether to generate again.
+      if (isStillGenerating(scene)) {
+        await reconcileKlingJobs();
+        if (isStillGenerating((scenesRef.current || []).find(s => s.id === id))) {
+          toast.show("This scene is still generating. It will appear here when it's ready.", "success");
+        }
+        return;
+      }
       const h = await getAuthHeaders(); h["Content-Type"] = "application/json";
       // Sourced from the dedicated, persistent sourceImageUrl field (set via
       // StoryboardPanel's Start Image block), NOT scene.mediaUrl -- mediaUrl
@@ -4624,81 +4671,43 @@ export default function EditorV2() {
       const submitData = await submitRes.json().catch(() => ({}));
       const { jobId, error: submitErr } = submitData;
       if (!jobId) throw new Error(creditErrorMessage(submitRes.status, submitData) || submitErr || "No jobId returned");
+      submittedJobId = jobId;
 
       // Persisted onto the scene immediately (not just tracked in local
       // generatingScenes state) so the jobId survives a poll-loop death --
       // network suspension, tab backgrounded/slept, any uncaught fetch error
       // -- via the next autosave tick. Without this, a dead poll loop leaves
       // no trace of the job anywhere the reel itself can recover from.
-      updateSceneRef.current(id, { jobId, generationPending: true });
+      updateSceneRef.current(id, { jobId, generationPending: true, jobReplaces: sceneMedia(scene), lateResult: null });
       setGeneratingScenes(p => ({ ...p, [id]: { status: "polling" } }));
 
-      // Poll until completed or failed (max 20 min — backend falPoll takes up to 10 min +
-      // download, then an optional Sync.so lip-sync pass adds up to another 5 min when
-      // this scene has a voiceoverUrl; rounded up with buffer for extraction/upload overhead)
-      const deadline = Date.now() + 1200000;
-      while (Date.now() < deadline) {
-        await new Promise(r => setTimeout(r, 5000));
-        let poll;
-        try {
-          const ph = await getAuthHeaders();
-          poll = await (await fetch(`/api/kling/status/${jobId}`, { headers: ph })).json();
-        } catch (pollErr) {
-          // Transient failure (offline, DNS, a 502/504 HTML body instead of
-          // JSON -- exactly what tends to come back right after a laptop
-          // wakes from sleep). The job itself is unaffected server-side --
-          // keep polling instead of treating one hiccup as a hard failure.
-          console.warn("[EditorV2] regen poll transient failure, retrying:", pollErr);
-          continue;
+      liveJobsRef.current.add(jobId);
+      try {
+        const outcome = await waitForJob({
+          check: async () => {
+            const res = await fetch(`/api/kling/status/${jobId}`, { headers: await getAuthHeaders() });
+            return { httpStatus: res.status, body: await res.json() };
+          },
+        });
+        if (outcome.status === "completed") await applyKlingResult(id, outcome.poll);
+        else if (outcome.status === "failed") {
+          updateSceneRef.current(id, { generationPending: false, jobId: null, jobReplaces: null });
+          toast.show(outcome.error, "error");
+        } else {
+          // Left pending: the periodic check picks it up.
+          toast.show("Still generating. It will appear here when it's ready.", "success");
         }
-        if (poll.status === "completed") {
-          if (!poll.videoUrl) throw new Error("Job completed but no video URL returned");
-          // mediaType: "video" stamped alongside mediaUrl -- previously left
-          // whatever it was before (often "image" from the scene's original
-          // upload), so a second regenerate's `scene.mediaType === "image"`
-          // check at the top of this function would treat THIS generation's
-          // own video output as if it were still the original source image,
-          // sending it as image_url. Now a second regenerate on a scene
-          // that's already been generated once correctly falls back to
-          // text-to-video instead of feeding a video into an image field.
-          // Probe the real length of what actually came back -- a scene's
-          // pre-existing `duration` (e.g. a music-video slot computed as
-          // track-duration / scene-count) has no relationship to how long
-          // this particular regenerated clip actually is. Only overrides
-          // duration/sourceDuration when the probe succeeds; on failure the
-          // scene keeps whatever duration it already had rather than being
-          // corrupted with a bad value. updateScene (see updateSceneRef)
-          // already reflows every later clip via RESIZE_CLIP_REFLOW whenever
-          // `duration` is included and actually changes, so this alone keeps
-          // the whole timeline contiguous, no separate repack call needed.
-          const realDuration = await probeVideoDuration(poll.videoUrl);
-          const durationChanges = realDuration != null ? { duration: realDuration, sourceDuration: realDuration } : {};
-          // Same shortfall signal as the bulk pipeline (Create.jsx) -- if
-          // this scene already has a real voiceover, that's the actual
-          // length the video needs to cover; a regenerated clip landing
-          // meaningfully short of it means render.js's addVoiceover() will
-          // freeze-pad the gap. Flag it instead of leaving that silent.
-          const expectedDuration = scene.voiceoverDuration;
-          const shortfall = realDuration != null && Number.isFinite(expectedDuration) && expectedDuration > 0
-            && realDuration <= expectedDuration * 0.75
-            && (expectedDuration - realDuration) > 1;
-          const shortfallChanges = shortfall
-            ? { durationShortfall: true, durationShortfallExpected: expectedDuration, durationShortfallDelivered: realDuration }
-            : { durationShortfall: false };
-          const current = (scenesRef.current || []).find(s => s.id === id) || scene;
-          updateSceneRef.current(id, { mediaUrl: poll.videoUrl, url: poll.videoUrl, mediaType: "video", isAiGenerated: true, aiMediaUrl: poll.videoUrl, thumbnail: poll.thumbnailUrl || poll.videoUrl, lipSynced: !!poll.lipSynced, needsBleedFade: !!poll.needsBleedFade, generationPending: false, jobId: null, ...durationChanges, ...shortfallChanges, ...resyncedChanges(current) });
-          return;
-        }
-        if (poll.status === "failed") throw new Error(poll.error || "Generation failed");
+      } finally {
+        liveJobsRef.current.delete(jobId);
       }
-      throw new Error("Timed out waiting for video");
     } catch(e) {
       console.error("[EditorV2] regen", e);
       toast.show(e.message || "Generation failed", "error");
-      updateSceneRef.current(id, { generationPending: false });
+      // A job the server accepted stays pending, so its result isn't lost.
+      if (!submittedJobId) updateSceneRef.current(id, { generationPending: false });
     }
     finally { setGeneratingScenes(p => ({ ...p, [id]: false })); }
-  }, [scenes, ratio, regenModel, toast, supportsRefs, supportsEndFrame, supportsStartImage, requiresStartAndEnd, modelCapabilities, supports1080pUpgrade, resolutionOptions, aspectRatioSupported, aspectRatioSpec]);
+  }, [scenes, ratio, regenModel, toast, reconcileKlingJobs, applyKlingResult, supportsRefs, supportsEndFrame, supportsStartImage, requiresStartAndEnd, modelCapabilities, supports1080pUpgrade, resolutionOptions, aspectRatioSupported, aspectRatioSpec]);
 
   // Talking presenter (routes/presenter.js): one call makes the voiceover if
   // the scene has none, the start frame, and the lip-synced video. The
@@ -4829,7 +4838,7 @@ export default function EditorV2() {
       if (!scene.draftMediaUrl) updateSceneRef.current(id, { draftMediaUrl: sourceUrl });
       setUpscalingScenes(p => ({ ...p, [id]: { status: "polling" } }));
 
-      const deadline = Date.now() + 1200000;
+      const deadline = Date.now() + CLIENT_WAIT_MS;
       while (Date.now() < deadline) {
         await new Promise(r => setTimeout(r, 5000));
         let poll;
@@ -4848,7 +4857,8 @@ export default function EditorV2() {
         }
         if (poll.status === "failed") throw new Error(poll.error || "Upscale failed");
       }
-      throw new Error("Timed out waiting for upscale");
+      // The server is still on it, and refunds the credits if it fails.
+      toast.show("Still processing. If the upscale fails, your credits are refunded.", "success");
     } catch (e) {
       console.error("[EditorV2] upscale", e);
       toast.show(e.message || "Upscale failed", "error");
@@ -5289,7 +5299,7 @@ export default function EditorV2() {
         <div className="onyx-middle">
           {/* Sidebar */}
           <Sidebar open={sidebarOpen} activeTab={activeMenu} setActiveTab={setActiveMenu}>
-            {activeMenu==="storyboard" && <Safe name="StoryboardPanel"><StoryboardPanel brandId={selectedBrandId} scenes={scenes} activeScene={activeScene} setActiveScene={setActiveScene} updateScenes={handleSetScenes} onSaveScene={() => { saveNow(); saveSceneToAiStudio(activeScene); }} onDeleteScene={deleteScene} onGenerateScene={regenerateScene} generatingScenes={generatingScenes} onAddScene={addScene} regenModel={regenModel} onRegenModelChange={setRegenModel} supportsRefs={supportsRefs} supportsEndFrame={supportsEndFrame} supportsStartImage={supportsStartImage} supportsAddLogo={modelCapabilities[regenModel]?.supportsAddLogo ?? false} imageLimits={modelCapabilities[regenModel]?.imageLimits ?? null} logoModels={logoModelNames(modelCapabilities)} durationSpec={durationSpec} supports1080pUpgrade={supports1080pUpgrade} resolutionOptions={resolutionOptions} aspectRatio={ratio} onUpscaleScene={upscaleScene} upscalingScenes={upscalingScenes} onLipSyncScene={lipSyncScene} lipSyncingScenes={lipSyncingScenes} upscaleCapabilities={upscaleCapabilities} onReorder={moveScene} timelineState={timelineState} dispatch={dispatchWithHistory}/></Safe>}
+            {activeMenu==="storyboard" && <Safe name="StoryboardPanel"><StoryboardPanel brandId={selectedBrandId} scenes={scenes} activeScene={activeScene} setActiveScene={setActiveScene} updateScenes={handleSetScenes} onSaveScene={() => { saveNow(); saveSceneToAiStudio(activeScene); }} onDeleteScene={deleteScene} onGenerateScene={regenerateScene} onUseLateResult={(id) => { const sc = (scenesRef.current || []).find(s => s.id === id); if (sc?.lateResult) applyKlingResult(id, sc.lateResult, { force: true }); }} generatingScenes={generatingScenes} onAddScene={addScene} regenModel={regenModel} onRegenModelChange={setRegenModel} supportsRefs={supportsRefs} supportsEndFrame={supportsEndFrame} supportsStartImage={supportsStartImage} supportsAddLogo={modelCapabilities[regenModel]?.supportsAddLogo ?? false} imageLimits={modelCapabilities[regenModel]?.imageLimits ?? null} logoModels={logoModelNames(modelCapabilities)} durationSpec={durationSpec} supports1080pUpgrade={supports1080pUpgrade} resolutionOptions={resolutionOptions} aspectRatio={ratio} onUpscaleScene={upscaleScene} upscalingScenes={upscalingScenes} onLipSyncScene={lipSyncScene} lipSyncingScenes={lipSyncingScenes} upscaleCapabilities={upscaleCapabilities} onReorder={moveScene} timelineState={timelineState} dispatch={dispatchWithHistory}/></Safe>}
             {activeMenu==="visuals"    && <Safe name="VisualsPanel"><VisualsPanel
               tab={visualsTab} setTab={setVisualsTab}
               scenes={scenes} activeScene={activeScene}

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { CLIENT_WAIT_MS } from "../utils/videoJobs.js";
 import { getAuthHeaders } from "../utils/auth.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
 import { TEMPLATES } from "../data/templates.js";
@@ -128,11 +129,11 @@ export default function QuickCreatePanel({ brand, videoModelOptions, onCreated }
       if (!jobId) throw new Error(creditErrorMessage(submitRes.status, submitData) || submitErr || "No jobId returned");
 
       setStatusText("Generating your clip — this can take a few minutes…");
-      // Same 5s-poll / 20min-deadline pattern as EditorV2.jsx's
+      // Same 5s-poll / 50min-deadline pattern as EditorV2.jsx's
       // regenerateScene, copied verbatim (see that function's own comment
       // for why: falPoll takes up to 10 min + download, plus an optional
       // lip-sync pass).
-      const deadline = Date.now() + 1200000;
+      const deadline = Date.now() + CLIENT_WAIT_MS;
       let result = null;
       while (Date.now() < deadline) {
         await new Promise(r => setTimeout(r, 5000));
@@ -151,7 +152,7 @@ export default function QuickCreatePanel({ brand, videoModelOptions, onCreated }
         }
         if (poll.status === "failed") throw new Error(poll.error || "Generation failed");
       }
-      if (!result) throw new Error("Timed out waiting for video");
+      if (!result) throw new Error("This is still generating. If it fails, your credits are refunded.");
 
       setStatusText("Saving your reel…");
       const scene = {

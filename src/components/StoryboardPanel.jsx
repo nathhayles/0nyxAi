@@ -12,6 +12,7 @@ import { DEFAULT_VIDEO_MODEL } from "../utils/defaultVideoModel.js";
 import AddLogoModal from "./AddLogoModal.jsx";
 import FrameShapeNotice from "./FrameShapeNotice.jsx";
 import { endFrameNeedsStart } from "../utils/frameImages.js";
+import { isStillGenerating } from "../utils/videoJobs.js";
 import { sceneResolution } from "../utils/videoResolution.js";
 import HookPicker from "./HookPicker.jsx";
 import { narrationOpeningRequest, applyNarrationHook } from "../utils/copyWriter.js";
@@ -109,6 +110,7 @@ export default function StoryboardPanel({
   onSaveScene,
   onDeleteScene,
   onGenerateScene,
+  onUseLateResult,
   generatingScenes = {},
   onAddScene,
   regenModel = DEFAULT_VIDEO_MODEL,
@@ -1504,12 +1506,21 @@ export default function StoryboardPanel({
               );
             })()}
 
+              {sc.lateResult?.videoUrl && (
+                <div role="status" style={{ fontSize: 12, margin: "6px 0" }} onClick={(e) => e.stopPropagation()}>
+                  A video you generated finished after this scene's media changed.
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+                    <button type="button" className="sceneSmallBtn" onClick={() => onUseLateResult?.(sc.id)}>Use the finished video</button>
+                    <button type="button" className="sceneSmallBtn" onClick={() => updateField(sc.id, "lateResult", null)}>Keep what's here</button>
+                  </div>
+                </div>
+              )}
               {modelPicker}
               <div className="onyx-scene-buttons">
               {!isStock && ambF.regenerate && (
                 <button
                   className="sceneSmallBtn primary"
-                  disabled={!!generatingScenes[sc.id] || (isPresenter && sc.id === activeScene && !!estimate?.presenter && !!estimate?.blocker)}
+                  disabled={!!generatingScenes[sc.id] || isStillGenerating(sc) || (isPresenter && sc.id === activeScene && !!estimate?.presenter && !!estimate?.blocker)}
                   title={isPresenter && sc.id === activeScene && estimate?.presenter && estimate?.blocker ? estimate.blocker : undefined}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -1535,7 +1546,7 @@ export default function StoryboardPanel({
                     // any path (regenerate, stock swap, upload) -- none of those
                     // paths explicitly clear the flag, so the flag alone isn't a
                     // reliable signal once media exists.
-                    : sc.generationPending && !(sc.mediaUrl || sc.url)
+                    : isStillGenerating(sc) || (sc.generationPending && !(sc.mediaUrl || sc.url))
                     ? "Still generating…"
                     : "Generate"}
                 </button>

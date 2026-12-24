@@ -1,3 +1,4 @@
+import { CLIENT_WAIT_MS } from "./videoJobs.js";
 // Model Compare: the parts that are not React, so they can be tested with
 // plain `node --test` (see test/compareLogic.test.js).
 //
@@ -12,7 +13,7 @@ export const MAX_COMPARE_MODELS = 3;
 export const COMPARE_DURATION = 5;
 export const COMPARE_ASPECT_RATIO = "9:16";
 export const POLL_INTERVAL_MS = 5000;
-export const POLL_DEADLINE_MS = 20 * 60 * 1000;
+export const POLL_DEADLINE_MS = CLIENT_WAIT_MS;
 
 export const IDLE_RESULT = Object.freeze({ status: "idle", videoUrl: null, thumbnailUrl: null, error: null });
 
@@ -110,7 +111,7 @@ export async function runOneModel(modelId, { prompt, fetchFn, getHeaders, onUpda
         return set({ status: "failed", videoUrl: null, thumbnailUrl: null, error: poll.error || "Generation failed", jobId: submitData.jobId, refunded: true });
       }
     }
-    return set({ status: "timeout", videoUrl: null, thumbnailUrl: null, error: "Still running after 20 minutes. If it fails later the server refunds it.", jobId: submitData.jobId });
+    return set({ status: "timeout", videoUrl: null, thumbnailUrl: null, error: "Still running. If it fails later the server refunds it.", jobId: submitData.jobId });
   } catch (e) {
     return set({ status: "failed", videoUrl: null, thumbnailUrl: null, error: e?.message || "Failed" });
   }
