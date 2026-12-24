@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import SEO from "../components/SEO";
 import { staticPages } from "../data/staticPagesSeo";
 import { homeDefinition, homeFaq } from "../data/homeFaq";
+import { homeGuides } from "../data/homeGuides";
 import { LANDING_IDEA_KEY } from "../data/landingIdea";
 import "../style.css";
 import "../styles/landing.css";
@@ -291,6 +292,21 @@ export default function LandingPage({ session }) {
       </section>
 
       {/* PROBLEM */}
+      <section id="guides" className="lp-section" aria-labelledby="lp-guides-title">
+        <h2 className="lp-title" id="lp-guides-title">Guides</h2>
+        <p className="lp-lede">Short, practical guides to making reels in Onyx Reelz.</p>
+        <div className="lp-guides">
+          {homeGuides.map(g => (
+            <article key={g.path} className="lp-guide">
+              <span className="lp-guide-tag">{g.tag}</span>
+              <h3><Link to={g.path}>{g.title}</Link></h3>
+              <p>{g.description}</p>
+            </article>
+          ))}
+        </div>
+        <p className="lp-guides-all"><Link to="/learn">Browse every guide</Link></p>
+      </section>
+
       <section className="landing-section landing-problem">
         <div className="landing-container landing-split">
           <div className="landing-split-text">

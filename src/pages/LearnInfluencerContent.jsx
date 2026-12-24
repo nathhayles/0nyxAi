@@ -85,6 +85,7 @@ export default function LearnInfluencerContent() {
         fidelity. Our full{" "}
         <Link to="/learn/choosing-a-model" style={{ color: "var(--onyx-cyan)" }}>model guide</Link>{" "}
         walks through the complete tradeoffs.
+        The <Link to="/learn/kling-prompting" style={{ color: "var(--onyx-cyan)" }}>Kling Prompting Guide</Link> covers how to write for the character-driven scenes, and if you release your own music, <Link to="/learn/music-promotion" style={{ color: "var(--onyx-cyan)" }}>AI Video for Musicians and Music Promotion</Link> shows how that fits in.
       </p>
 
       <h2 style={h2Style}>Getting started</h2>

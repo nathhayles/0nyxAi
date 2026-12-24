@@ -103,6 +103,7 @@ export default function LearnWanPrompting() {
         for high-volume content where the lowest generation cost matters more
         than maximum visual fidelity. It's also the natural starting point for
         the seed-lock workflow described above.
+        Once a draft holds up, move the scenes built around a character to Kling (the <Link to="/learn/kling-prompting" style={{ color: "var(--onyx-cyan)" }}>Kling Prompting Guide</Link> shows how to write for it), and use <Link to="/learn/choosing-a-model" style={{ color: "var(--onyx-cyan)" }}>our guide to choosing the right model</Link> to weigh cost against quality.
       </p>
 
       <p style={{ ...pStyle, marginBottom: 0 }}>

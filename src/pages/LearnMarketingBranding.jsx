@@ -91,6 +91,7 @@ export default function LearnMarketingBranding() {
         fidelity genuinely earns its cost. See our full{" "}
         <Link to="/learn/choosing-a-model" style={{ color: "var(--onyx-cyan)" }}>model guide</Link>{" "}
         for the complete breakdown.
+        Once your scenes are generated, the <Link to="/learn/editor-tools" style={{ color: "var(--onyx-cyan)" }}>editor tools tour</Link> covers the trimming, text overlays and transitions that turn them into a finished ad.
       </p>
 
       <h2 style={h2Style}>A dedicated mode is coming</h2>

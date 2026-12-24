@@ -88,6 +88,7 @@ export default function LearnCharacterConsistency() {
         means appearance, lighting, and setting carry forward naturally from
         shot to shot, the way a real continuous scene would, rather than
         resetting with each new generation.
+        See how this plays out across a long narrative in <Link to="/learn/historical-cinematic" style={{ color: "var(--onyx-cyan)" }}>Historical and Cinematic Storytelling</Link>.
       </p>
 
       <h2 style={h2Style}>Reference mode: two settings, two real tradeoffs</h2>
