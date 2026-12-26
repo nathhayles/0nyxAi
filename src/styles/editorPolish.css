@@ -56,9 +56,10 @@
 .onyx-hbtn { display: flex; align-items: center; gap: 6px; padding: 7px 12px; font-size: 12px; white-space: nowrap; }
 .onyx-header .btn-primary { background: linear-gradient(100deg, #6fe0ff, #b9a0ff 55%, #ffb6c9) !important; color: #10142a !important; border: 0 !important; }
 .onyx-header .btn-primary svg { stroke: #10142a; }
-.onyx-spaces-wrap { flex: 1; min-width: 0; display: flex; justify-content: center; }
+.onyx-spaces-wrap { flex: 1; min-width: 0; display: flex; justify-content: center; container-type: inline-size; }
+.onyx-title { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .onyx-spaces { display: flex; gap: 2px; padding: 3px; border-radius: 14px; background: var(--st-well); border: 1px solid var(--st-edge); }
-.onyx-space { display: flex; align-items: center; gap: 7px; border: 0; background: none; cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; color: var(--onyx-text-dim); padding: 8px 14px; white-space: nowrap; }
+.onyx-space { display: flex; align-items: center; gap: 7px; border: 0; background: none; cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; color: var(--onyx-text-dim); padding: 8px 11px; white-space: nowrap; }
 .onyx-space:hover { color: var(--onyx-text); }
 .onyx-space.active { background: linear-gradient(100deg, #6fe0ff, #b9a0ff 55%, #ffb6c9); color: #10142a; }
 
@@ -152,8 +153,6 @@
 @media (min-width: 1360px) { .onyx-tl-label { display: inline; } }
 
 @media (max-width: 1365px) {
-  .onyx-space span { display: none; }
-  .onyx-space.active span { display: inline; }
   .onyx-panel.wide { width: 360px; }
   .onyx-panel.wide ~ .onyx-collapse { left: 360px; }
   .onyx-panel.closed ~ .onyx-collapse { left: 0; }
@@ -175,3 +174,10 @@
 #editor-v2[data-theme="opal"] .onyx-panel-body [style^="color: rgb(248, 113, 113)"],
 #editor-v2[data-theme="opal"] .onyx-panel-body [style*="; color: rgb(248, 113, 113)"] { color: #a11d1d !important; }
 #editor-v2 .onyx-scene-buttons button { white-space: nowrap; }
+
+/* The full menu needs about 370px; with less, only the open workspace keeps
+   its name, so it never runs over Upload or the presenter button. */
+@container (max-width: 374px) {
+  .onyx-space span { display: none; }
+  .onyx-space.active span { display: inline; }
+}
