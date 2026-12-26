@@ -8,6 +8,7 @@ import App from "./App";
 import { CreditsProvider } from "./state/CreditsContext.jsx";
 import { registerServiceWorker, captureInstallPrompt } from "./pwa.js";
 import { installStaleChunkRecovery } from "./staleChunkRecovery.js";
+import { installErrorReporting } from "./errorReporting.js";
 import AppErrorBoundary from "./components/AppErrorBoundary.jsx";
 import { initNativeShell, hideSplashScreen } from "./capacitor.js";
 
@@ -25,6 +26,9 @@ if (!Capacitor.isNativePlatform()) {
 // A tab left open across a deploy requests chunks the new build deleted --
 // reload once to pick up the new build. See src/staleChunkRecovery.js.
 installStaleChunkRecovery();
+
+// Errors in users' browsers go to the ops Telegram chat.
+installErrorReporting();
 
 // Native-only: status bar styling. See src/capacitor.js -- no-op on web.
 initNativeShell();

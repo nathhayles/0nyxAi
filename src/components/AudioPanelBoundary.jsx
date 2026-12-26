@@ -1,11 +1,13 @@
 import React from "react";
 import AudioPanel from "./AudioPanel.jsx";
+import { reportCrash } from "../errorReporting.js";
 
 class AudioPanelBoundary extends React.Component {
   constructor(props) { super(props); this.state = { error: null }; }
   static getDerivedStateFromError(e) { return { error: e }; }
   componentDidCatch(error, info) {
     console.error("[AudioPanel crash]", error, info?.componentStack);
+    reportCrash(error);
   }
   render() {
     if (this.state.error) return (

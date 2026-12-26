@@ -1,4 +1,5 @@
 import React from "react"
+import { reportCrash } from "../errorReporting.js"
 
 export default class ErrorBoundary extends React.Component {
 
@@ -13,6 +14,7 @@ static getDerivedStateFromError(){
 
 componentDidCatch(error,info){
   console.error("Component crash:", error, info)
+  reportCrash(error)
 }
 
 render(){

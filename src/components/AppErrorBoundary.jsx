@@ -1,5 +1,6 @@
 import React from "react";
 import { isChunkLoadError, isReloadingForStaleChunk, reloadOnceForStaleChunk } from "../staleChunkRecovery.js";
+import { reportCrash } from "../errorReporting.js";
 
 // Top-level boundary around the whole app (main.jsx). Without it, any
 // render error -- most often a lazy route's chunk deleted by a deploy, see
@@ -21,7 +22,9 @@ export default class AppErrorBoundary extends React.Component {
     console.error("[AppErrorBoundary]", error, info?.componentStack);
     if (isChunkLoadError(error) && (isReloadingForStaleChunk() || reloadOnceForStaleChunk())) {
       this.setState({ reloading: true });
+      return;
     }
+    reportCrash(error);
   }
 
   render() {
