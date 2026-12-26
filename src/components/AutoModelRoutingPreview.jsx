@@ -1,4 +1,5 @@
-import React, { useState, useMemo } from "react";
+import React from "react";
+import { ANALYSE_SCRIPT } from "../data/creditPrices.js";
 
 // Auto-Model-Routing's pre-flight per-scene review screen
 // (docs/margin-and-feature-scoping-2026-09-08.md Task 2 #3) -- inserted
@@ -10,21 +11,8 @@ import React, { useState, useMemo } from "react";
 // real pipeline submission will use for billing). Nothing here spends
 // credits or calls a provider -- purely a review/confirm step, always
 // cancelable back to editing the script or picking a different model.
-export default function AutoModelRoutingPreview({ preview, modelOptions, onConfirm, onCancel }) {
-  const [overrides, setOverrides] = useState({}); // { [sceneIndex]: modelId }
-
-  const effectiveScenes = useMemo(() => preview.scenes.map(s => ({
-    ...s,
-    effectiveModel: overrides[s.sceneIndex] || s.model,
-  })), [preview.scenes, overrides]);
-
-  function modelLabel(id) {
-    return modelOptions.find(m => m.id === id)?.label || id;
-  }
-
-  function setOverride(sceneIndex, modelId) {
-    setOverrides(prev => ({ ...prev, [sceneIndex]: modelId }));
-  }
+export default function AutoModelRoutingPreview({ preview, modelOptions, onOverride, onConfirm, onCancel }) {
+  const overrides = preview.overrides || {}; // { [sceneIndex]: modelId }
 
   return (
     <div className="auto-model-overlay" onClick={e => e.target === e.currentTarget && onCancel()}>
@@ -42,31 +30,25 @@ export default function AutoModelRoutingPreview({ preview, modelOptions, onConfi
           {preview.cappedAt && <p className="auto-model-hint">This reel is capped at {preview.cappedAt} scenes.</p>}
 
           <div className="auto-model-scenes">
-            {effectiveScenes.map(s => (
+            {preview.scenes.map(s => (
               <div key={s.sceneIndex} className="auto-model-scene-row">
                 <div className="auto-model-scene-num">{s.sceneIndex + 1}</div>
                 <div className="auto-model-scene-main">
                   <div className="auto-model-scene-text">{s.narration || s.visual_direction || "(no narration)"}</div>
-                  <div className="auto-model-scene-reason">{s.reason}</div>
+                  <div className="auto-model-scene-reason">{overrides[s.sceneIndex] ? "Your choice" : s.reason}</div>
                 </div>
                 <div className="auto-model-scene-controls">
                   <select
                     className="auto-model-select"
-                    value={s.effectiveModel}
-                    onChange={(e) => setOverride(s.sceneIndex, e.target.value)}
+                    value={overrides[s.sceneIndex] || s.model}
+                    onChange={(e) => onOverride(s.sceneIndex, e.target.value)}
                   >
                     {modelOptions.filter(m => m.id !== "auto").map(m => (
                       <option key={m.id} value={m.id}>{m.label}</option>
                     ))}
                   </select>
-                  {/* s.cost is the auto-picked model's real server-computed
-                      cost -- once overridden to a different model, the exact
-                      new cost isn't known client-side without a second round
-                      trip, so this is marked an estimate rather than shown
-                      as if it were precise. The real charge always matches
-                      what actually generates, per the total note below. */}
                   <div className="auto-model-scene-cost">
-                    {overrides[s.sceneIndex] ? "cost varies by model" : `${s.cost} cr${s.startFrameCredits ? ` (incl. ${s.startFrameCredits} start frame)` : ""}`}
+                    {preview.loading || preview.error ? "…" : `${s.cost} cr${s.startFrameCredits ? ` (incl. ${s.startFrameCredits} start frame)` : ""}`}
                   </div>
                 </div>
               </div>
@@ -74,17 +56,15 @@ export default function AutoModelRoutingPreview({ preview, modelOptions, onConfi
           </div>
 
           <div className="auto-model-total">
-            {Object.keys(overrides).length > 0 ? (
-              <span>Estimated total (auto picks): <strong>{preview.totalCost} credits</strong> — some scenes overridden above, real total may differ</span>
-            ) : (
-              <span>Total: <strong>{preview.totalCost} credits</strong></span>
-            )}
-            <span className="auto-model-total-note">The final charge always matches what actually generates, not this estimate.</span>
+            <span>Total: <strong>{preview.loading ? "updating…" : preview.error ? "—" : `${preview.totalCost} credits`}</strong></span>
+            {preview.error && <span role="alert">{preview.error} Pick a model again to retry.</span>}
+            <span className="auto-model-total-note">You're never charged more than this total.</span>
+            <span className="auto-model-total-note">The {ANALYSE_SCRIPT}-credit script analysis is separate and has already been charged. Cancelling doesn't refund it.</span>
           </div>
 
           <div className="auto-model-actions">
             <button className="btn btn-ghost" onClick={onCancel}>Cancel</button>
-            <button className="btn btn-primary" onClick={() => onConfirm(overrides)}>Generate</button>
+            <button className="btn btn-primary" onClick={onConfirm} disabled={preview.loading || !!preview.error}>Generate</button>
           </div>
         </div>
       </div>

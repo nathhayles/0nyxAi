@@ -16,7 +16,9 @@ import { useCredits } from "../state/CreditsContext.jsx";
 import { generateReelTitle } from "../utils/autoTitle.js";
 import { STYLE_CHIPS, appendChipModifier } from "../config/styleChips.js";
 import { estimateSceneCount, splitByMarkers, defaultWritingMode, writingModeFor, WRITTEN_SCENE_OPTIONS, DEFAULT_WRITTEN_SCENES } from "../utils/sceneEstimate.js";
-import { analyseWithCache } from "../utils/analysisCache.js";
+import { analyseWithCache, wasAnalysed } from "../utils/analysisCache.js";
+import { createCost, withAnalysisFee, fetchAutoPreview, autoSubmitBody } from "../utils/createCost.js";
+import { ANALYSE_SCRIPT } from "../data/creditPrices.js";
 import { purchasesAllowed, NO_CREDITS_TEXT } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
 import useAmbassador from "../hooks/useAmbassador.js";
@@ -206,7 +208,7 @@ export default function CreatePage() {
   // (e.g. HappyWan 480p/720p/1080p). null = that model's own default.
   const [videoResolution, setVideoResolution] = useState(null);
   const [autoModelPreview, setAutoModelPreview] = useState(null); // { scenes, totalCost } | null while the review modal is open
-  const [autoModelDecision, setAutoModelDecision] = useState(null); // resolver fn for the pending confirm/cancel Promise
+  const autoReviewRef = useRef(null); // { resolve, override } for the pending review Promise
   useEffect(() => {
     if (!session?.access_token) return;
     (async () => {
@@ -355,7 +357,12 @@ export default function CreatePage() {
   // A Pro ambassador's free model doesn't need credits (the server charges
   // them only if this month's free allowance has run out).
   const freeModelForAmbassador = isFreeVideoModel(videoModel, ambassador);
-  const insufficientCredits = mode === "ai" && !isAutoModel && !usePresenter && !freeModelForAmbassador && credits !== null && estimatedCredits !== null && estimatedCredits > credits;
+  // The 4-credit script analysis is charged first, unless this script was
+  // already analysed in this tab.
+  const analysisPaid = wasAnalysed({ userId: session?.user?.id, body: { script, ratio, content_mode: contentMode, writing_mode: writingMode, scene_count: writtenScenes } });
+  const neededCredits = analysisPaid ? estimatedCredits : withAnalysisFee(estimatedCredits);
+  const insufficientCredits = mode === "ai" && !isAutoModel && !usePresenter && !freeModelForAmbassador && credits !== null && neededCredits !== null && neededCredits > credits;
+  const costLines = createCost({ mode, isAuto: isAutoModel, hasScript: !!script.trim(), sceneCredits: estimatedCredits, approximate: !!estimate?.approximate });
 
   const canGenerate = useMemo(() => {
     if (!script.trim()) return false;
@@ -436,50 +443,50 @@ export default function CreatePage() {
           },
         });
 
-        // Auto-Model-Routing's pre-flight review step -- inserted here,
-        // between the analyse call above and the real pipeline submission
-        // below, per the design doc's exact sequencing (the review needs
-        // analysis.scenes' mood/pacing/visual_direction/speakers fields to
-        // compute picks, and must resolve BEFORE any credits are spent).
-        // sceneModelOverrides carries the user's edits from the review
-        // screen through to the real submission -- see routes/kling.js's
-        // pipeline route, which honors an override for a scene over the
-        // auto pick for that scene specifically.
-        let sceneModelOverrides = null;
+        const effectiveTheme = selectedTemplate
+          ? `${selectedTemplate.id} ${selectedTemplate.promptPrefix}`
+          : theme;
+        let klingBody = { prompt: script, theme: effectiveTheme, analysis, aspect_ratio: ratio, model: videoModel, brand_id: brand || null, content_mode: contentMode };
+        if (effectiveResolution) klingBody.resolution = effectiveResolution;
+        if (characterLock) klingBody.character_lock = true;
+        klingBody.start_frame_model = startFrameModel;
+        if (showMotionRef && motionRefUrl.trim()) klingBody.motion_ref_url = motionRefUrl.trim();
+
+        // Auto model review: POST /api/kling/preview-auto-model prices the same
+        // plan the pipeline will charge, again after each model override. The
+        // pipeline is sent the reviewed total and never charges more than it.
         if (videoModel === "auto" && analysis?.scenes?.length) {
           setProgressStep("Reviewing auto-picked models...");
-          const previewRes = await fetch("/api/kling/preview-auto-model", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-            body: JSON.stringify({ scenes: analysis.scenes, aspect_ratio: ratio, character_lock: characterLock, brand_id: brand || null, start_frame_model: startFrameModel }),
-          });
-          const previewData = await previewRes.json().catch(() => null);
-          if (!previewRes.ok || !previewData?.scenes) {
-            throw new Error(previewData?.error || "Couldn't compute auto model picks — try a specific model instead.");
-          }
+          const cappedAt = analysis.capped_at;
+          let overrides = {};
+          const first = await fetchAutoPreview(fetch, token, klingBody, overrides);
           const decision = await new Promise((resolve) => {
-            setAutoModelPreview({ ...previewData, cappedAt: analysis.capped_at });
-            setAutoModelDecision(() => resolve);
+            let latest = 0;
+            autoReviewRef.current = {
+              resolve,
+              override: async (sceneIndex, modelId) => {
+                overrides = { ...overrides, [sceneIndex]: modelId };
+                const mine = ++latest;
+                setAutoModelPreview((prev) => ({ ...prev, overrides, loading: true, error: "" }));
+                try {
+                  const next = await fetchAutoPreview(fetch, token, klingBody, overrides);
+                  if (mine === latest) setAutoModelPreview({ ...next, cappedAt, overrides, loading: false, error: "" });
+                } catch (err) {
+                  if (mine === latest) setAutoModelPreview((prev) => ({ ...prev, loading: false, error: err.message }));
+                }
+              },
+            };
+            setAutoModelPreview({ ...first, cappedAt, overrides, loading: false, error: "" });
           });
           setAutoModelPreview(null);
-          setAutoModelDecision(null);
+          autoReviewRef.current = null;
           if (!decision.confirmed) {
             setLoading(false);
             setProgressStep("");
             return;
           }
-          sceneModelOverrides = decision.overrides;
+          klingBody = autoSubmitBody(klingBody, decision);
         }
-
-        const effectiveTheme = selectedTemplate
-          ? `${selectedTemplate.id} ${selectedTemplate.promptPrefix}`
-          : theme;
-        const klingBody = { prompt: script, theme: effectiveTheme, analysis, aspect_ratio: ratio, model: videoModel, brand_id: brand || null, content_mode: contentMode };
-        if (effectiveResolution) klingBody.resolution = effectiveResolution;
-        if (characterLock) klingBody.character_lock = true;
-        klingBody.start_frame_model = startFrameModel;
-        if (showMotionRef && motionRefUrl.trim()) klingBody.motion_ref_url = motionRefUrl.trim();
-        if (sceneModelOverrides && Object.keys(sceneModelOverrides).length) klingBody.sceneModelOverrides = sceneModelOverrides;
 
         // Without a review screen, ask first when scenes run long, the reel
         // was capped, or it costs more than the Estimator showed. Priced by
@@ -500,6 +507,7 @@ export default function CreatePage() {
               analysis.capped_at && `This reel is capped at ${analysis.capped_at} scenes.`,
               longest > LONG_SCENE_SECONDS && `The longest scene runs about ${Math.round(longest)}s.`,
               `It will cost ${total !== null ? `${total} credits` : "more than usual"} with ${selectedModelOption.label}.`,
+              `The ${ANALYSE_SCRIPT}-credit script analysis is separate and already charged.`,
             ].filter(Boolean).join("\n");
             if (!window.confirm(`${notes}\n\nGenerate it?`)) {
               setLoading(false);
@@ -1123,17 +1131,8 @@ export default function CreatePage() {
                   {estimate.presenterScenes} Talking presenter scene{estimate.presenterScenes === 1 ? "" : "s"}, priced from the word count
                 </div>
               )}
-              <div style={{ color: insufficientCredits ? "#ff5c5c" : "var(--onyx-text)" }}>
-                {mode === "ai" && isAutoModel
-                  ? "AI Credits Needed: shown in the review step before you generate"
-                  : mode !== "ai"
-                  ? "AI Credits Needed: 0"
-                  : !script.trim()
-                  ? "AI Credits Needed: 0"
-                  : estimatedCredits === null
-                  ? "AI Credits Needed: working out…"
-                  : `AI Credits Needed: ${estimate.approximate ? "about " : ""}${estimatedCredits}`}
-              </div>
+              <div style={{ color: insufficientCredits ? "#ff5c5c" : "var(--onyx-text)" }}>{costLines.headline}</div>
+              {costLines.detail && <div style={{ color: "var(--onyx-text-faint)", fontSize: 12 }}>{costLines.detail}</div>}
             </div>
           </div>
           </div>
@@ -1494,7 +1493,7 @@ export default function CreatePage() {
                 <>
                   <h3 style={{ marginTop: 0 }}>Not enough credits</h3>
                   <p style={{ opacity: 0.8 }}>
-                    Your AI video request needs {estimatedCredits} credits, but only {displayCredits} are available.
+                    Your AI video request needs {neededCredits} credits, including script analysis, but only {displayCredits} are available.
                   </p>
                 </>
               ) : (
@@ -1551,8 +1550,9 @@ export default function CreatePage() {
           <AutoModelRoutingPreview
             preview={autoModelPreview}
             modelOptions={pickerOptions}
-            onCancel={() => autoModelDecision?.({ confirmed: false })}
-            onConfirm={(overrides) => autoModelDecision?.({ confirmed: true, overrides })}
+            onOverride={(sceneIndex, modelId) => autoReviewRef.current?.override(sceneIndex, modelId)}
+            onCancel={() => autoReviewRef.current?.resolve({ confirmed: false })}
+            onConfirm={() => autoReviewRef.current?.resolve({ confirmed: true, overrides: autoModelPreview.overrides, totalCost: autoModelPreview.totalCost })}
           />
         )}
       </div>
