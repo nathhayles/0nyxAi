@@ -14,6 +14,8 @@ import { listenForDeepLinks, isNative } from "./capacitor.js";
 import { purchasesAllowed } from "./utils/nativeApp.js";
 import { initAttribution } from "./utils/attribution.js";
 
+const Academy = lazy(() => import("./pages/Academy"));
+const AcademyFirstProductAd = lazy(() => import("./pages/AcademyFirstProductAd"));
 const Signup = lazy(() => import("./pages/Signup"));
 const Admin = lazy(() => import("./pages/Admin"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
@@ -430,6 +432,8 @@ export default function App() {
         <Route path="/learn/audio-to-video" element={<LearnAudioToVideo />} />
         <Route path="/learn/onyx-reelz-vs-higgsfield" element={<LearnVsHiggsfield />} />
         <Route path="/learn/best-ai-video-generator-with-voiceover" element={<LearnChooseVideoGenerator />} />
+        <Route path="/academy" element={<Academy />} />
+        <Route path="/academy/lessons/first-ai-product-ad" element={<AcademyFirstProductAd />} />
         <Route path="/blog" element={<Blog />} />
         <Route path="/blog/ai-video-marketing-budget" element={<BlogAiVideoMarketingBudget />} />
         <Route path="/blog/reshoot-and-style-system-launch" element={<BlogReshootAndStyleSystemLaunch />} />

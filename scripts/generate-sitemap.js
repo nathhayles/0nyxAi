@@ -19,6 +19,8 @@ import { dirname, join } from "path";
 import { learnHub, learnPages } from "../src/data/learnPagesSeo.js";
 import { blogHub, blogPosts } from "../src/data/blogPostsSeo.js";
 
+import { academyHub, academyLessons } from "../src/data/academyPagesSeo.js";
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DIST = join(__dirname, "..", "dist");
 const SITE_URL = "https://onyx-reelz.com";
@@ -32,6 +34,8 @@ const urls = [
   "/delete-account",
   learnHub.path,
   ...learnPages.map((p) => p.path),
+  academyHub.path,
+  ...academyLessons.map((p) => p.path),
   blogHub.path,
   ...blogPosts.map((p) => p.path),
 ];

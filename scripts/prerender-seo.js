@@ -23,6 +23,7 @@ import { fileURLToPath } from "url";
 import { dirname, join } from "path";
 import { learnHub, learnPages } from "../src/data/learnPagesSeo.js";
 import { blogHub, blogPosts } from "../src/data/blogPostsSeo.js";
+import { academyHub, academyLessons } from "../src/data/academyPagesSeo.js";
 import { staticPages } from "../src/data/staticPagesSeo.js";
 import { SECTIONS as SUPPORT_SECTIONS } from "../src/data/supportSections.js";
 import { homeFaq } from "../src/data/homeFaq.js";
@@ -169,6 +170,7 @@ function buildHead(page, bodyHtml) {
   // Every Learn/Blog subpage (not its own hub) gets a BreadcrumbList on top
   // of its Article node.
   if (page.path.startsWith("/learn/")) jsonLdNodes.push(buildBreadcrumb(page, "Learn", "/learn"));
+  if (page.path.startsWith("/academy/")) jsonLdNodes.push(buildBreadcrumb(page, "Academy", "/academy"));
   if (page.path.startsWith("/blog/")) jsonLdNodes.push(buildBreadcrumb(page, "Blog", "/blog"));
 
   const jsonLdTags = jsonLdNodes.map((node) => `<script type="application/ld+json">${JSON.stringify(node)}</script>`).join("\n    ");
@@ -228,10 +230,12 @@ try {
 }
 await writeRoute(learnHub);
 for (const page of learnPages) await writeRoute(page);
+await writeRoute(academyHub);
+for (const page of academyLessons) await writeRoute(page);
 await writeRoute(blogHub);
 for (const page of blogPosts) await writeRoute(page);
 for (const page of staticPages) await writeRoute(page);
 if (bodyRenderer) await bodyRenderer.close();
 
-const total = 1 + learnPages.length + 1 + blogPosts.length + staticPages.length;
+const total = 1 + academyLessons.length + 1 + learnPages.length + 1 + blogPosts.length + staticPages.length;
 console.log(`Done: ${total} static routes prerendered.`);
