@@ -1,5 +1,6 @@
 import React from "react";
 import { purchasesAllowed, NO_CREDITS_TEXT } from "../utils/nativeApp.js";
+import { ANALYSE_SCRIPT } from "../data/creditPrices.js";
 
 // Speaker labels ("@Opal: ") are never spoken, and a mention reads as the
 // name -- show the line the way it will sound.
@@ -15,7 +16,7 @@ function spokenText(text) {
 //
 // A presenter scene has a switch to use the video model instead; flipping it
 // asks the server again (onToggle), since it can change other scenes' costs
-// too (e.g. which scene opens the video chain and gets a start frame).import { ANALYSE_SCRIPT } from "../data/creditPrices.js";
+// too (e.g. which scene opens the video chain and gets a start frame).
 
 export default function TalkingPresenterReview({ review, loading, videoModelLabel, cappedAt, credits, onToggle, onConfirm, onCancel }) {
   const scenes = review?.scenes || [];
