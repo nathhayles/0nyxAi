@@ -18,7 +18,8 @@ import { sceneResolution } from "../utils/videoResolution.js";
 import HookPicker from "./HookPicker.jsx";
 import { narrationOpeningRequest, applyNarrationHook } from "../utils/copyWriter.js";
 import { effectiveSceneDuration } from "../utils/sceneDuration.js";
-import { referenceNote } from "../utils/createCost.js";
+import ScenePrice from "./ScenePrice.jsx";
+import { sceneEstimateBody, estimateFor, UNPRICED_TEXT } from "../utils/scenePrice.js";
 
 function normalizeNarrationText(value) {
   return String(value || "").replace(/\s+/g, " ").trim();
@@ -208,68 +209,49 @@ export default function StoryboardPanel({
   // the same functions as the real charge.
   // Talking presenter scenes use POST /api/presenter/estimate instead, which
   // also returns the lip-sync credits and anything blocking the scene.
-  const [estimate, setEstimate] = useState(null); // { videoCredits, startFrameCredits, startFrameApplies, total, startFrameModels } | presenter: { presenter, blocker, startFrameCredits, lipSyncCredits, total, secondsSource, ... }
-  const [estimateLoading, setEstimateLoading] = useState(false);
-  const estimatedCredits = estimate?.total ?? null;
+  const [savedEstimate, setSavedEstimate] = useState({ key: null, value: null }); // value: { videoCredits, startFrameCredits, startFrameApplies, total, startFrameModels } | presenter: { presenter, blocker, startFrameCredits, lipSyncCredits, total, secondsSource, ... }
+  // The strip shows every scene; only the selected one's settings are open,
+  // and that is the one priced.
+  const shownId = scenes.some((s) => s.id === activeScene) ? activeScene : scenes[0]?.id;
 
-  const activeIndex = scenes.findIndex((s) => s.id === activeScene);
+  const activeIndex = scenes.findIndex((s) => s.id === shownId);
   const activeSceneObj = activeIndex >= 0 ? scenes[activeIndex] : null;
   const activeDuration = effectiveSceneDuration(activeSceneObj?.duration, durationSpec);
   const activeResolution = sceneResolution(activeSceneObj?.resolution, { resolutionOptions, supports1080pUpgrade });
-  const activeText = [activeSceneObj?.stylePromptPrefix, activeSceneObj?.action || activeSceneObj?.narration].filter(Boolean).join(" ");
-  const activeReferenceMode = supportsRefs ? (activeSceneObj?.referenceMode || null) : null;
-  const activeHasStartImage = !!(supportsStartImage && (activeSceneObj?.sourceImageUrl || "").trim());
-  const activeContinues = !!(activeSceneObj?.continueFromPrevious && previousSceneVideoUrl(scenes, activeIndex));
-  const activeStartFrameModel = activeSceneObj?.startFrameModel || null;
   const isPresenter = regenModel === TALKING_PRESENTER;
-  const presenterBodyKey = isPresenter && activeSceneObj ? JSON.stringify(presenterSceneBody(activeSceneObj)) : null;
+  const estimateKey = !activeSceneObj ? null : JSON.stringify(isPresenter
+    ? { url: "/api/presenter/estimate", body: { ...presenterSceneBody(activeSceneObj), brand_id: brandId || null } }
+    : { url: "/api/kling/estimate-scenes", body: sceneEstimateBody({
+        scene: activeSceneObj, model: regenModel, aspectRatio, brandId, supportsRefs, supportsStartImage, supportsEndFrame,
+        resolution: activeResolution,
+        continueUrl: activeSceneObj.continueFromPrevious ? previousSceneVideoUrl(scenes, activeIndex) : null,
+      }) });
+  const { estimate, loading: estimateLoading } = estimateFor(savedEstimate, estimateKey);
+  const estimatedCredits = estimate?.total ?? null;
   useEffect(() => {
+    if (!estimateKey) return;
     let cancelled = false;
-    setEstimateLoading(true);
+    const save = (value) => { if (!cancelled) setSavedEstimate({ key: estimateKey, value }); };
     const timer = setTimeout(async () => {
       try {
+        const { url, body } = JSON.parse(estimateKey);
         const headers = await getAuthHeaders();
         headers["Content-Type"] = "application/json";
-        if (presenterBodyKey) {
-          const res = await fetch("/api/presenter/estimate", {
-            method: "POST",
-            headers,
-            body: JSON.stringify({ ...JSON.parse(presenterBodyKey), brand_id: brandId || null }),
-          });
-          const data = await res.json().catch(() => null);
+        const res = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
+        const data = await res.json().catch(() => null);
+        if (url === "/api/presenter/estimate") {
           const usable = res.ok && data && (data.blocker || Number.isFinite(data.total));
-          if (!cancelled) setEstimate(usable ? { ...data, presenter: true } : null);
+          save(usable ? { ...data, presenter: true } : null);
           return;
         }
-        const res = await fetch("/api/kling/estimate-scenes", {
-          method: "POST",
-          headers,
-          body: JSON.stringify({
-            scenes: [{
-              text: activeText,
-              model: regenModel,
-              duration: activeDuration,
-              resolution: activeResolution,
-              reference_mode: activeReferenceMode,
-              has_start_image: activeHasStartImage,
-              continue_from_previous: activeContinues,
-            }],
-            aspect_ratio: aspectRatio,
-            brand_id: brandId || null,
-            start_frame_model: activeStartFrameModel,
-          }),
-        });
-        const data = await res.json();
         const sc = data?.scenes?.[0];
-        if (!cancelled) setEstimate(res.ok && sc && sc.videoCredits != null ? { ...sc, startFrameModels: data.startFrameModels || [] } : null);
+        save(res.ok && sc && sc.videoCredits != null ? { ...sc, startFrameModels: data.startFrameModels || [] } : null);
       } catch {
-        if (!cancelled) setEstimate(null);
-      } finally {
-        if (!cancelled) setEstimateLoading(false);
+        save(null);
       }
     }, 400);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [regenModel, activeDuration, activeResolution, aspectRatio, activeText, activeReferenceMode, activeHasStartImage, activeContinues, activeStartFrameModel, brandId, presenterBodyKey]);
+  }, [estimateKey]);
 
   useEffect(() => {
     (async () => {
@@ -401,9 +383,6 @@ export default function StoryboardPanel({
       String(sc.id) !== String(sceneId) ? sc : { ...sc, url: "", mediaUrl: "", thumbnail: "", stockSource: "" }
     ));
   };
-
-  // The strip shows every scene; only the selected one's settings are open.
-  const shownId = scenes.some(sc => sc.id === activeScene) ? activeScene : scenes[0]?.id;
 
   const modelPicker = onRegenModelChange && ambF.regenerate && (
         <div onClick={e => e.stopPropagation()}>
@@ -701,7 +680,7 @@ export default function StoryboardPanel({
               >
                 <span style={{ fontSize: 12, opacity: 0.7, marginRight: 2 }}>Resolution:</span>
                 {[{ id: "768P", label: "768p" }, { id: "480P", label: "480p (cheaper)" }].map((r) => {
-                  const credits = sc.id === activeScene && estimate?.presenter ? estimate.resolutions?.find((x) => x.id === r.id)?.credits : null;
+                  const credits = sc.id === shownId && estimate?.presenter ? estimate.resolutions?.find((x) => x.id === r.id)?.credits : null;
                   return (
                     <button
                       key={r.id}
@@ -724,12 +703,12 @@ export default function StoryboardPanel({
                 aspect-ratio pickers never offer "auto" as a value at all
                 (2026-08-08 decision), so whatever's currently selected is
                 already the exact value that would be billed. ── */}
-            {sc.id === activeScene && isPresenter && (
+            {sc.id === shownId && isPresenter && (
               <div style={{ fontSize: 12, marginBottom: 8, opacity: 0.85 }} onClick={(e) => e.stopPropagation()}>
                 {estimateLoading ? (
                   <span style={{ opacity: 0.5 }}>Estimated cost: calculating…</span>
                 ) : !estimate?.presenter ? (
-                  <span style={{ opacity: 0.5 }}>Estimated cost: unavailable</span>
+                  <span style={{ opacity: 0.5 }}>Estimated cost: {UNPRICED_TEXT}</span>
                 ) : estimate.blocker ? (
                   <span style={{ color: "#f87171" }}>{estimate.blocker}</span>
                 ) : (
@@ -751,25 +730,8 @@ export default function StoryboardPanel({
                 )}
               </div>
             )}
-            {sc.id === activeScene && !isPresenter && (regenOptions.find(o => o.id === regenModel)?.premium || estimate?.startFrameApplies || estimate?.referenceSeconds || activeDuration > LONG_SCENE_SECONDS) && (
-              <div style={{ fontSize: 12, marginBottom: 8, opacity: 0.85, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                <span style={{ opacity: 0.6 }}>Estimated cost:</span>
-                {estimateLoading ? (
-                  <span style={{ opacity: 0.5 }}>calculating…</span>
-                ) : estimatedCredits != null ? (
-                  <span style={{ fontWeight: 600, color: "#fbbf24" }}>
-                    {estimatedCredits} credits
-                    {estimate?.startFrameCredits > 0 && (
-                      <span style={{ fontWeight: 400, opacity: 0.8 }}> (incl. {estimate.startFrameCredits} for the start frame)</span>
-                    )}
-                    {estimate?.referenceSeconds > 0 && (
-                      <span style={{ fontWeight: 400, opacity: 0.8 }}> · this scene will be {referenceNote(estimate.referenceSeconds)}</span>
-                    )}
-                  </span>
-                ) : (
-                  <span style={{ opacity: 0.5 }}>unavailable</span>
-                )}
-              </div>
+            {sc.id === shownId && !isPresenter && !isStock && ambF.regenerate && (
+              <ScenePrice loading={estimateLoading} estimate={estimate} free={isFreeVideoModel(regenModel, ambassador)} />
             )}
 
             {/* ── Narration (both modes) ── */}
@@ -940,7 +902,7 @@ export default function StoryboardPanel({
                     Continue from previous scene
                   </label>
                 )}
-                {sc.id === activeScene && (estimate?.startFrameApplies || (estimate?.presenter && !estimate.blocker)) && (
+                {sc.id === shownId && (estimate?.startFrameApplies || (estimate?.presenter && !estimate.blocker)) && (
                   <div style={{ fontSize: 11, color: "var(--onyx-text-dim)", margin: "4px 0 6px" }} onClick={(e) => e.stopPropagation()}>
                     <div style={{ marginBottom: 4, lineHeight: 1.4 }}>
                       {estimate?.presenter
@@ -1509,16 +1471,16 @@ export default function StoryboardPanel({
               {!isStock && ambF.regenerate && (
                 <button
                   className="sceneSmallBtn primary"
-                  disabled={!!generatingScenes[sc.id] || isStillGenerating(sc) || (isPresenter && sc.id === activeScene && !!estimate?.presenter && !!estimate?.blocker)}
-                  title={isPresenter && sc.id === activeScene && estimate?.presenter && estimate?.blocker ? estimate.blocker : undefined}
+                  disabled={!!generatingScenes[sc.id] || isStillGenerating(sc) || (isPresenter && sc.id === shownId && !!estimate?.presenter && !!estimate?.blocker)}
+                  title={isPresenter && sc.id === shownId && estimate?.presenter && estimate?.blocker ? estimate.blocker : undefined}
                   onClick={(e) => {
                     e.stopPropagation();
                     // Long scenes (HappyWan to 45s, MAGI-2 to 30s) cost a lot
                     // more than the 5s default: confirm the price first.
                     const seconds = effectiveSceneDuration(sc.duration, durationSpec);
                     if (!isPresenter && seconds > LONG_SCENE_SECONDS) {
-                      const cost = sc.id === activeScene && estimatedCredits != null ? `${estimatedCredits} credits` : "more than a short scene";
-                      if (!window.confirm(`This scene is ${seconds}s long. Generating it will cost ${cost}. Generate?`)) return;
+                      const cost = isFreeVideoModel(regenModel, ambassador) ? "It is free for you." : sc.id === shownId && estimatedCredits != null ? `Generating it will cost ${estimatedCredits} credits.` : `Its price ${UNPRICED_TEXT}.`;
+                      if (!window.confirm(`This scene is ${seconds}s long. ${cost} Generate?`)) return;
                     }
                     onGenerateScene(sc.id);
                   }}
