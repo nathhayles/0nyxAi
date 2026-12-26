@@ -664,7 +664,7 @@ export default function StoryboardPanel({
                 title="This scene's video was lip-synced to its previous voiceover. Its own audio is muted so the old and new narration don't play together."
               >
                 <span>⚠️</span>
-                <span>Voiceover changed — regenerate to re-sync. The clip's own audio is muted until then.</span>
+                <span>Voiceover changed — run Lip-sync again to re-sync. The clip's own audio is muted until then.</span>
               </div>
             )}
 
