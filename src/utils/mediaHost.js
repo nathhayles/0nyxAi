@@ -8,8 +8,9 @@
 // deletion and publishing all match on it). Only this module translates, at the edge of the app:
 //   - API/Supabase JSON responses: legacy address -> media address, so every <img>/<video>/Audio gets the reachable one;
 //   - requests going back (a reel being saved, a URL sent for a render): media address -> legacy, so storage stays canonical.
-// It switches itself on only when one real image from the media domain loads in this browser (probe); otherwise nothing
-// changes. Pure and unit-tested (test/mediaHost.test.js); src/mediaHostInstall.js wires it to window.fetch.
+// It stays off only when one real image from the media domain FAILS to load in this browser (probe). A slow answer is not a
+// failure: on a slow connection, falling back would mean the r2.dev address, which some of those networks can't reach at all.
+// Pure and unit-tested (test/mediaHost.test.js); src/mediaHostInstall.js wires it to window.fetch.
 
 export const LEGACY_MEDIA_BASE = "https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev";
 // An object that exists in the bucket (the landing page uses it), loaded as an image to prove the media domain works here.
@@ -19,7 +20,7 @@ const CACHE_KEY = "onyx.mediaHost.v1";
 const trimBase = (s) => String(s || "").trim().replace(/\/+$/, "");
 const swap = (text, from, to) => (from && to && typeof text === "string" && text.includes(from) ? text.split(from).join(to) : text);
 
-// probe(url, timeoutMs) -> Promise<boolean>: true only when the image really loaded.
+// probe(url, timeoutMs, onLateError) -> Promise<boolean>: false when the image failed; onLateError covers a failure after that.
 export function createMediaHost({
   legacyBase = LEGACY_MEDIA_BASE,
   mediaBase = "",
@@ -60,7 +61,7 @@ export function createMediaHost({
       if (!configured) return Promise.resolve(false);
       if (!readyPromise) {
         readyPromise = Promise.resolve()
-          .then(() => probe(`${media}/${PROBE_KEY}`, probeTimeoutMs))
+          .then(() => probe(`${media}/${PROBE_KEY}`, probeTimeoutMs, () => { write(false); set(false); }))
           .then((ok) => !!ok, () => false)
           .then((ok) => { write(ok); set(ok); return ok; });
       }
@@ -105,17 +106,18 @@ export function wrapFetch(host, originalFetch, isOurs) {
   };
 }
 
-// A real image load, with a timeout: the only thing that counts as "the media domain works in this browser". A DNS failure, a
-// timeout or an HTTP error page all read as false.
-export function imageProbe(url, timeoutMs = 4000, ImageCtor = globalThis.Image) {
+// A real image load. A DNS failure or an HTTP error page reads as false. No answer within the timeout reads as true (slow, not
+// broken), and if that load then errors, onLateError turns the switch off again.
+export function imageProbe(url, timeoutMs = 4000, onLateError = () => {}, ImageCtor = globalThis.Image) {
   return new Promise((resolve) => {
     if (typeof ImageCtor !== "function") return resolve(false);
     let done = false;
+    let timedOut = false;
     const finish = (ok) => { if (!done) { done = true; clearTimeout(timer); resolve(ok); } };
     const img = new ImageCtor();
-    const timer = setTimeout(() => finish(false), timeoutMs);
+    const timer = setTimeout(() => { timedOut = true; finish(true); }, timeoutMs);
     img.onload = () => finish(img.naturalWidth > 0 || img.width > 0);
-    img.onerror = () => finish(false);
+    img.onerror = () => (timedOut ? onLateError() : finish(false));
     img.src = `${url}?probe=1`;
   });
 }
