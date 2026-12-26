@@ -24,18 +24,34 @@ export const PROMPT_HELPER_GROUPS = [
   ] },
 ].map((g) => ({ ...g, items: g.items.map(([label, phrase]) => ({ label, phrase })) }));
 
-// Phrases are kept as whole comma-separated parts, so "close-up" inside the
-// user's own sentence is never edited or removed.
-const parts = (text) => String(text || "").split(",").map((p) => p.trim()).filter(Boolean);
+// Phrases are kept as whole parts, separated by commas or sentence ends, so
+// "close-up" inside the user's own sentence is never edited or removed.
+// Splitting keeps the separators: [part, separator, part, ...].
+const SEPARATORS = /(\s*,\s*|(?<=[.!?…]["'”’)]*)\s+)/;
+const SENTENCE_END = /[.!?…]["'”’)]*$/;
 
-export const hasPhrase = (text, phrase) => parts(text).includes(phrase);
+export const hasPhrase = (text, phrase) => String(text || "").split(SEPARATORS).some((p, i) => i % 2 === 0 && p.trim() === phrase);
+
+function removePhrases(text, drop) {
+  const tokens = text.split(SEPARATORS);
+  for (let i = 0; i < tokens.length; i += 2) {
+    if (!drop.includes(tokens[i].trim())) continue;
+    // Take the comma before the phrase, or after it when what comes before is
+    // the end of a sentence (that space stays).
+    const commaBefore = i > 0 && tokens[i - 1].includes(",");
+    const start = i === 0 || (!commaBefore && i + 1 < tokens.length) ? i : i - 1;
+    tokens.splice(start, 2);
+    i -= 2;
+  }
+  return tokens.join("").trim();
+}
 
 export function togglePhrase(text, group, phrase) {
   const value = String(text || "");
   const drop = hasPhrase(value, phrase) ? [phrase] : group.single ? group.items.map((i) => i.phrase) : [];
-  const has = drop.some((p) => hasPhrase(value, p));
-  const kept = has ? value.split(",").filter((p) => !drop.includes(p.trim())).join(",").trim() : value.trimEnd();
+  const kept = drop.some((p) => hasPhrase(value, p)) ? removePhrases(value, drop) : value.trimEnd();
   if (hasPhrase(value, phrase)) return kept;
   if (!kept) return phrase;
-  return `${kept.replace(/,$/, "")}, ${phrase}`;
+  const base = kept.replace(/,$/, "");
+  return `${base}${SENTENCE_END.test(base) ? " " : ", "}${phrase}`;
 }
