@@ -140,14 +140,26 @@ test("empty and error responses survive the rewrite", async () => {
   assert.deepEqual(await out.json(), { error: "nope", url: `${M}/a` });
 });
 
-test("imageProbe: only a real image load counts", async () => {
+test("imageProbe: a failed load is off, a slow one is not", async () => {
   class Good { constructor() { this.naturalWidth = 10; } set src(v) { this._src = v; queueMicrotask(() => this.onload()); } get src() { return this._src; } }
   class Broken { set src(v) { queueMicrotask(() => this.onerror()); } }
-  class Hang { set src(v) { /* never answers: a blocked network */ } }
+  class Slow { set src(v) { /* no answer before the timeout */ } }
   class Empty { constructor() { this.naturalWidth = 0; this.width = 0; } set src(v) { queueMicrotask(() => this.onload()); } }
-  assert.equal(await imageProbe(`${M}/a.png`, 50, Good), true);
-  assert.equal(await imageProbe(`${M}/a.png`, 50, Broken), false);
-  assert.equal(await imageProbe(`${M}/a.png`, 30, Hang), false);
-  assert.equal(await imageProbe(`${M}/a.png`, 50, Empty), false);
-  assert.equal(await imageProbe(`${M}/a.png`, 50, undefined), false);
+  assert.equal(await imageProbe(`${M}/a.png`, 50, undefined, Good), true);
+  assert.equal(await imageProbe(`${M}/a.png`, 50, undefined, Broken), false);
+  assert.equal(await imageProbe(`${M}/a.png`, 30, undefined, Slow), true);
+  assert.equal(await imageProbe(`${M}/a.png`, 50, undefined, Empty), false);
+  assert.equal(await imageProbe(`${M}/a.png`, 50, undefined, null), false);
+});
+
+test("a slow probe that errors later switches the media domain off again", async () => {
+  let img;
+  class LateError { constructor() { img = this; } set src(v) {} }
+  const storage = mem();
+  const h = createMediaHost({ mediaBase: M, storage, probeTimeoutMs: 20, probe: (u, t, late) => imageProbe(u, t, late, LateError) });
+  assert.equal(await h.ready(), true);
+  assert.equal(h.toMedia(`${L}/a.png`), `${M}/a.png`);
+  img.onerror();
+  assert.equal(h.isEnabled(), false);
+  assert.equal(await createMediaHost({ mediaBase: M, storage, probe: okProbe() }).ready(), false, "the failure is what gets cached");
 });
