@@ -1,0 +1,48 @@
+# Daily click-through of the live site with a zero-credit test account. See scripts/daily-check.mjs.
+name: Daily live-site check
+
+on:
+  schedule:
+    - cron: "17 6 * * *" # 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-check
+
+jobs:
+  check:
+    if: github.repository == 'nathhayles/0nyxAi'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install Playwright
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Click through the site
+        env:
+          E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+          PLAYWRIGHT_DIR: ${{ runner.temp }}/pw
+          REASON_FILE: ${{ runner.temp }}/reason.txt
+        run: node scripts/daily-check.mjs
+      - name: Tell Telegram it failed
+        if: failure()
+        env:
+          BOT: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          REASON_FILE: ${{ runner.temp }}/reason.txt
+        run: |
+          reason=$(cat "$REASON_FILE" 2>/dev/null || echo "the job failed before the check could run")
+          curl -fsS --max-time 20 "https://api.telegram.org/bot$BOT/sendMessage" \
+            --data-urlencode "chat_id=$CHAT" \
+            --data-urlencode "text=🔴 Daily site check $reason
+          $RUN_URL" > /dev/null
