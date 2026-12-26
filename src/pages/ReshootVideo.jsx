@@ -3,6 +3,7 @@ import { CLIENT_WAIT_MS } from "../utils/videoJobs.js";
 import { useNavigate } from 'react-router-dom';
 import { getAuthHeaders } from '../utils/auth.js';
 import CharacterTagTextarea from '../components/CharacterTagTextarea.jsx';
+import PromptHelper from '../components/PromptHelper.jsx';
 import ReportOutputButton from '../components/ReportOutputButton.jsx';
 
 // "Reshoot": video-editing mode built on fal.ai's Kling O1/O3 Pro
@@ -265,6 +266,7 @@ export default function ReshootVideo() {
             color: 'var(--onyx-text)', fontSize: 14, resize: 'vertical',
           }}
         />
+        <PromptHelper value={prompt} onChange={setPrompt} />
       </div>
 
       {/* Reference images (Phase 2) — plain uploads only; a Character Library

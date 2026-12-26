@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import HelpTooltip from "./HelpTooltip.jsx";
 import CharacterTagTextarea from "./CharacterTagTextarea.jsx";
+import PromptHelper from "./PromptHelper.jsx";
 import { getAuthHeaders } from "../utils/auth.js";
 import { TALKING_PRESENTER, DEFAULT_PRESENTER_RESOLUTION, presenterSceneBody } from "../utils/talkingPresenter.js";
 import useAmbassador from "../hooks/useAmbassador.js";
@@ -930,6 +931,7 @@ export default function StoryboardPanel({
                   characters={characters}
                   autocompleteDisabled={!supportsRefs}
                 />
+                <PromptHelper value={sc.action || ""} onChange={(text) => updateField(sc.id, "action", text)} />
 
                 {/* Scene start frame (scene start frames build): Kling 3 Pro
                     scenes with a Character consistency character get a still
