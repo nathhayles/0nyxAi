@@ -1,5 +1,6 @@
 import React from "react";
 import { ANALYSE_SCRIPT } from "../data/creditPrices.js";
+import { referenceNote } from "../utils/createCost.js";
 
 // Auto-Model-Routing's pre-flight per-scene review screen
 // (docs/margin-and-feature-scoping-2026-09-08.md Task 2 #3) -- inserted
@@ -36,6 +37,7 @@ export default function AutoModelRoutingPreview({ preview, modelOptions, onOverr
                 <div className="auto-model-scene-main">
                   <div className="auto-model-scene-text">{s.narration || s.visual_direction || "(no narration)"}</div>
                   <div className="auto-model-scene-reason">{overrides[s.sceneIndex] ? "Your choice" : s.reason}</div>
+                  {s.referenceSeconds && !preview.loading && !preview.error && <div className="auto-model-scene-reason">{referenceNote(s.referenceSeconds)}</div>}
                 </div>
                 <div className="auto-model-scene-controls">
                   <select

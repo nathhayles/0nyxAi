@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { referenceNote } from "../utils/createCost.js";
 import { useNavigate } from "react-router-dom";
 import { getAuthHeaders } from "../utils/auth.js";
 import ReportOutputButton from "../components/ReportOutputButton.jsx";
@@ -161,7 +162,7 @@ export default function ComparePage() {
         <div role="group" aria-label="Price confirmation" style={{ border: "1px solid var(--onyx-hairline-strong)", borderRadius: 12, padding: 16, marginBottom: 20, background: "var(--onyx-bg-2)", maxWidth: 520 }}>
           <div style={{ fontWeight: 700, marginBottom: 8 }}>This will use {quote.total} credits</div>
           <ul style={{ margin: "0 0 10px", padding: 0, listStyle: "none", fontSize: 13 }}>
-            {selected.map((id) => <li key={id} style={{ display: "flex", justifyContent: "space-between" }}><span>{label(id)}</span><span>{quote.perModel[id]} credits</span></li>)}
+            {selected.map((id) => <li key={id} style={{ display: "flex", justifyContent: "space-between" }}><span>{label(id)}{quote.referenceSeconds?.[id] ? ` · ${referenceNote(quote.referenceSeconds[id])}` : ""}</span><span>{quote.perModel[id]} credits</span></li>)}
           </ul>
           <div style={{ fontSize: 12, color: "var(--onyx-text-faint)", marginBottom: 12 }}>
             Each model is charged on its own. If one fails, its credits come back automatically and the others are not affected.

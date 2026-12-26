@@ -17,7 +17,7 @@ import { generateReelTitle } from "../utils/autoTitle.js";
 import { STYLE_CHIPS, appendChipModifier } from "../config/styleChips.js";
 import { estimateSceneCount, splitByMarkers, defaultWritingMode, writingModeFor, WRITTEN_SCENE_OPTIONS, DEFAULT_WRITTEN_SCENES } from "../utils/sceneEstimate.js";
 import { analyseWithCache, wasAnalysed } from "../utils/analysisCache.js";
-import { createCost, withAnalysisFee, fetchAutoPreview, autoSubmitBody } from "../utils/createCost.js";
+import { createCost, withAnalysisFee, fetchAutoPreview, autoSubmitBody, reviewConfirmText } from "../utils/createCost.js";
 import { ANALYSE_SCRIPT } from "../data/creditPrices.js";
 import { purchasesAllowed, NO_CREDITS_TEXT } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
@@ -362,7 +362,7 @@ export default function CreatePage() {
   const analysisPaid = wasAnalysed({ userId: session?.user?.id, body: { script, ratio, content_mode: contentMode, writing_mode: writingMode, scene_count: writtenScenes } });
   const neededCredits = analysisPaid ? estimatedCredits : withAnalysisFee(estimatedCredits);
   const insufficientCredits = mode === "ai" && !isAutoModel && !usePresenter && !freeModelForAmbassador && credits !== null && neededCredits !== null && neededCredits > credits;
-  const costLines = createCost({ mode, isAuto: isAutoModel, hasScript: !!script.trim(), sceneCredits: estimatedCredits, approximate: !!estimate?.approximate });
+  const costLines = createCost({ mode, isAuto: isAutoModel, hasScript: !!script.trim(), sceneCredits: estimatedCredits, approximate: !!estimate?.approximate, referenceScenes: estimate?.referenceScenes || 0 });
 
   const canGenerate = useMemo(() => {
     if (!script.trim()) return false;
@@ -488,9 +488,9 @@ export default function CreatePage() {
           klingBody = autoSubmitBody(klingBody, decision);
         }
 
-        // Without a review screen, ask first when scenes run long, the reel
-        // was capped, or it costs more than the Estimator showed. Priced by
-        // the same plan the pipeline charges (/review-pipeline).
+        // Without a review screen, ask first when the price differs from the
+        // one shown, a Veo scene will be 8s, scenes run long, or the reel was
+        // capped. Priced by the same plan the pipeline charges (/review-pipeline).
         if (videoModel !== "auto" && !usePresenter && analysis?.scenes?.length) {
           setProgressStep("Working out the cost...");
           const r = await fetch("/api/kling/review-pipeline", {
@@ -499,24 +499,24 @@ export default function CreatePage() {
             body: JSON.stringify(klingBody),
           });
           const review = await r.json().catch(() => null);
-          const total = r.ok && Number.isFinite(review?.totalCost) ? review.totalCost : null;
-          const longest = Math.max(0, ...analysis.scenes.map(s => Number(s.duration_estimate) || 0));
-          const dearer = total !== null && estimatedCredits !== null && total > estimatedCredits;
-          if (analysis.capped_at || longest > LONG_SCENE_SECONDS || dearer) {
-            const notes = [
-              analysis.capped_at && `This reel is capped at ${analysis.capped_at} scenes.`,
-              longest > LONG_SCENE_SECONDS && `The longest scene runs about ${Math.round(longest)}s.`,
-              `It will cost ${total !== null ? `${total} credits` : "more than usual"} with ${selectedModelOption.label}.`,
-              `The ${ANALYSE_SCRIPT}-credit script analysis is separate and already charged.`,
-            ].filter(Boolean).join("\n");
-            if (!window.confirm(`${notes}\n\nGenerate it?`)) {
-              setLoading(false);
-              setProgressStep("");
-              return;
-            }
+          if (!r.ok || !Number.isFinite(review?.totalCost)) {
+            throw new Error(review?.error || "Couldn't work out this reel's cost. Please try again.");
+          }
+          const total = review.totalCost;
+          const question = reviewConfirmText({
+            total, estimatedCredits, cappedAt: analysis.capped_at,
+            longestSeconds: Math.max(0, ...analysis.scenes.map(s => Number(s.duration_estimate) || 0)),
+            longLimit: LONG_SCENE_SECONDS,
+            referenceScenes: (review.scenes || []).filter((s) => s.referenceSeconds).length,
+            modelLabel: selectedModelOption.label,
+          });
+          if (question && !window.confirm(question)) {
+            setLoading(false);
+            setProgressStep("");
+            return;
           }
           // A motion reference's billed seconds aren't in the review total.
-          if (total !== null && !klingBody.motion_ref_url) klingBody.expected_total = total;
+          if (!klingBody.motion_ref_url) klingBody.expected_total = total;
         }
 
         // Talking presenter review: POST /api/kling/review-pipeline prices
