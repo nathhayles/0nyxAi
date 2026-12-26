@@ -363,7 +363,7 @@ export default function CreatePage() {
   const analysisPaid = wasAnalysed({ userId: session?.user?.id, body: { script, ratio, content_mode: contentMode, writing_mode: writingMode, scene_count: writtenScenes } });
   const neededCredits = analysisPaid ? estimatedCredits : withAnalysisFee(estimatedCredits);
   const insufficientCredits = mode === "ai" && !isAutoModel && !usePresenter && !freeModelForAmbassador && credits !== null && neededCredits !== null && neededCredits > credits;
-  const costLines = createCost({ mode, isAuto: isAutoModel, hasScript: !!script.trim(), sceneCredits: estimatedCredits, approximate: !!estimate?.approximate, referenceScenes: estimate?.referenceScenes || 0 });
+  const costLines = createCost({ mode, isAuto: isAutoModel, hasScript: !!script.trim(), sceneCredits: estimatedCredits, approximate: !!estimate?.approximate, upTo: !!estimate?.upTo, referenceScenes: estimate?.referenceScenes || 0 });
 
   const canGenerate = useMemo(() => {
     if (!script.trim()) return false;
