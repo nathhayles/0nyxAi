@@ -58,6 +58,7 @@ export default function Characters() {
   const [draftFiles, setDraftFiles] = useState(emptyDraftFiles());
   const [primaryIndex, setPrimaryIndex] = useState(0);
   const [refImagesDragging, setRefImagesDragging] = useState(false);
+  const [savedImages, setSavedImages] = useState([]); // already stored on the character; shown read-only in the edit form
   const [formError, setFormError] = useState(null);
   const fileInputRef = useRef(null);
 
@@ -170,6 +171,7 @@ export default function Characters() {
 
   function resetForm() {
     setEditingId(null);
+    setSavedImages([]);
     setName("");
     setDescription("");
     setBrandId(null);
@@ -195,6 +197,7 @@ export default function Characters() {
 
   function openEditForm(character) {
     setEditingId(character.id);
+    setSavedImages(character.character_reference_images || []);
     setName(character.name || "");
     setDescription(character.description || "");
     setBrandId(character.brand_id || null);
@@ -766,6 +769,21 @@ export default function Characters() {
               <div style={{ fontSize: 11, color: "var(--onyx-text-faint)", marginBottom: 8 }}>
                 For best results, upload {MIN_RECOMMENDED}-{MAX_RECOMMENDED} reference images (front, side, 3/4, etc).
               </div>
+
+              {editingId && savedImages.length > 0 && (
+                <div style={{ marginBottom: 10 }}>
+                  <div style={{ fontSize: 11, color: "var(--onyx-text-faint)", marginBottom: 6 }}>
+                    Saved images ({savedImages.length}). Files you add below are kept alongside these.
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                    {savedImages.map((img, i) => (
+                      <a key={img.id} href={img.url} target="_blank" rel="noreferrer" title={img.angle || `Reference image ${i + 1}`}>
+                        <img src={img.url} alt={img.angle || `Reference image ${i + 1}`} style={{ width: 72, height: 72, objectFit: "cover", borderRadius: 6, border: "1px solid var(--onyx-hairline-strong)", display: "block" }} />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div
                 onDragOver={(e) => { e.preventDefault(); setRefImagesDragging(true); }}
