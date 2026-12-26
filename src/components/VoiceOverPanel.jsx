@@ -828,7 +828,7 @@ export default function VoiceOverPanel({
 
         {voiceIsInVideo(selectedScene) && (
           <div style={{ fontSize: 10, color: "var(--onyx-amber)", marginBottom: 6, lineHeight: 1.4 }}>
-            This scene's voice is in its lip-synced video. Applying a new voiceover mutes the video's own audio until you regenerate to re-sync.
+            This scene's voice is in its lip-synced video. Applying a new voiceover mutes the video's own audio until you run Lip-sync again.
           </div>
         )}
 

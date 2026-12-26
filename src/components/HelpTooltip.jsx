@@ -30,7 +30,7 @@ const CONTENT = {
       },
       {
         heading: "Cost",
-        body: "AI scene cost varies by model, length and resolution, and the exact price is shown before you generate. Regenerating a scene that has a voiceover also lip-syncs it, which adds a surcharge (about 86 credits for 5s, 171 for 10s). To lip-sync without regenerating, use the scene's Lip-sync button."
+        body: "AI scene cost varies by model, length and resolution, and the exact price is shown before you generate. Lip-sync is optional and only runs when you click a scene's Lip-sync button (about 86 credits for 5s, 171 for 10s). Regenerating a scene never adds it."
       },
       {
         heading: "Talking presenter",
