@@ -17,6 +17,8 @@ import { isStillGenerating } from "../utils/videoJobs.js";
 import { sceneResolution } from "../utils/videoResolution.js";
 import HookPicker from "./HookPicker.jsx";
 import { narrationOpeningRequest, applyNarrationHook } from "../utils/copyWriter.js";
+import { effectiveSceneDuration } from "../utils/sceneDuration.js";
+import { referenceNote } from "../utils/createCost.js";
 
 function normalizeNarrationText(value) {
   return String(value || "").replace(/\s+/g, " ").trim();
@@ -212,7 +214,7 @@ export default function StoryboardPanel({
 
   const activeIndex = scenes.findIndex((s) => s.id === activeScene);
   const activeSceneObj = activeIndex >= 0 ? scenes[activeIndex] : null;
-  const activeDuration = activeSceneObj?.duration || durationSpec?.default || 5;
+  const activeDuration = effectiveSceneDuration(activeSceneObj?.duration, durationSpec);
   const activeResolution = sceneResolution(activeSceneObj?.resolution, { resolutionOptions, supports1080pUpgrade });
   const activeText = [activeSceneObj?.stylePromptPrefix, activeSceneObj?.action || activeSceneObj?.narration].filter(Boolean).join(" ");
   const activeReferenceMode = supportsRefs ? (activeSceneObj?.referenceMode || null) : null;
@@ -564,7 +566,7 @@ export default function StoryboardPanel({
                     spec.values.map((s) => (
                       <button
                         key={s}
-                        className={"sceneSmallBtn" + ((sc.duration || spec.default) === s ? " primary" : "")}
+                        className={"sceneSmallBtn" + (effectiveSceneDuration(sc.duration, spec) === s ? " primary" : "")}
                         onClick={(e) => { e.stopPropagation(); updateField(sc.id, "duration", s); }}
                         style={{ minWidth: 34 }}
                       >
@@ -578,7 +580,7 @@ export default function StoryboardPanel({
                         min={spec.min}
                         max={spec.max}
                         step={1}
-                        value={Math.min(spec.max, Math.max(spec.min, sc.duration || spec.default))}
+                        value={effectiveSceneDuration(sc.duration, spec)}
                         onChange={(e) => {
                           const v = Math.min(spec.max, Math.max(spec.min, Number(e.target.value) || spec.default));
                           updateField(sc.id, "duration", v);
@@ -593,7 +595,7 @@ export default function StoryboardPanel({
                         min={spec.min}
                         max={spec.max}
                         step={1}
-                        value={Math.min(spec.max, Math.max(spec.min, sc.duration || spec.default))}
+                        value={effectiveSceneDuration(sc.duration, spec)}
                         onChange={(e) => updateField(sc.id, "duration", Number(e.target.value))}
                         style={{ flex: 1, maxWidth: 100 }}
                       />
@@ -603,24 +605,6 @@ export default function StoryboardPanel({
                 </div>
               );
             })()}
-
-            {/* Veo 3.1 ref2v note: its reference-to-video endpoint has a hard
-                fixed 8s duration on fal's own schema (confirmed live,
-                routes/kling.js's VEO_3_REF2V_DURATION_SECONDS) -- whatever
-                this picker shows above is Veo's normal t2v/i2v spec, still
-                real/usable for a plain (no-reference) scene, but silently
-                overridden server-side the moment this scene resolves to a
-                tagged character reference. Same condition already used
-                just below to show/enable the "Reference:" mode select --
-                reusing it here rather than a second, possibly-drifting
-                check for "does this scene have a resolvable reference." */}
-            {regenModel === "veo-3" && parseTaggedNames(sc.action).some((name) =>
-              characters.some((c) => normalizeTagName(c.name) === normalizeTagName(name) && (c.character_reference_images || []).length > 0)
-            ) && (
-              <div style={{ fontSize: 11, opacity: 0.6, marginTop: -4, marginBottom: 8 }} onClick={(e) => e.stopPropagation()}>
-                Duration locked to 8s when using a character reference
-              </div>
-            )}
 
             {/* durationShortfall: set by Create.jsx's bulk-generation poll
                 loop and EditorV2.jsx's regenerateScene when the model's real
@@ -767,7 +751,7 @@ export default function StoryboardPanel({
                 )}
               </div>
             )}
-            {sc.id === activeScene && !isPresenter && (regenOptions.find(o => o.id === regenModel)?.premium || estimate?.startFrameApplies || activeDuration > LONG_SCENE_SECONDS) && (
+            {sc.id === activeScene && !isPresenter && (regenOptions.find(o => o.id === regenModel)?.premium || estimate?.startFrameApplies || estimate?.referenceSeconds || activeDuration > LONG_SCENE_SECONDS) && (
               <div style={{ fontSize: 12, marginBottom: 8, opacity: 0.85, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
                 <span style={{ opacity: 0.6 }}>Estimated cost:</span>
                 {estimateLoading ? (
@@ -777,6 +761,9 @@ export default function StoryboardPanel({
                     {estimatedCredits} credits
                     {estimate?.startFrameCredits > 0 && (
                       <span style={{ fontWeight: 400, opacity: 0.8 }}> (incl. {estimate.startFrameCredits} for the start frame)</span>
+                    )}
+                    {estimate?.referenceSeconds > 0 && (
+                      <span style={{ fontWeight: 400, opacity: 0.8 }}> · this scene will be {referenceNote(estimate.referenceSeconds)}</span>
                     )}
                   </span>
                 ) : (
@@ -1528,7 +1515,7 @@ export default function StoryboardPanel({
                     e.stopPropagation();
                     // Long scenes (HappyWan to 45s, MAGI-2 to 30s) cost a lot
                     // more than the 5s default: confirm the price first.
-                    const seconds = sc.duration || durationSpec?.default || 5;
+                    const seconds = effectiveSceneDuration(sc.duration, durationSpec);
                     if (!isPresenter && seconds > LONG_SCENE_SECONDS) {
                       const cost = sc.id === activeScene && estimatedCredits != null ? `${estimatedCredits} credits` : "more than a short scene";
                       if (!window.confirm(`This scene is ${seconds}s long. Generating it will cost ${cost}. Generate?`)) return;

@@ -48,13 +48,15 @@ export async function fetchCompareQuote(fetchFn, headers, prompt, modelIds) {
       return { error: data?.error || "Could not work out the price" };
     }
     const perModel = {};
+    const referenceSeconds = {};
     modelIds.forEach((id, i) => {
       const t = data.scenes[i]?.total;
       perModel[id] = Number.isFinite(t) ? t : null;
+      if (data.scenes[i]?.referenceSeconds) referenceSeconds[id] = data.scenes[i].referenceSeconds;
     });
     if (Object.values(perModel).some((v) => v === null)) return { error: "Could not work out the price" };
     // The snapshot records what this price was worked out for, so the page can tell when it is stale.
-    return { perModel, total: Object.values(perModel).reduce((a, b) => a + b, 0), snapshot: { prompt: String(prompt).trim(), selected: [...modelIds] } };
+    return { perModel, ...(Object.keys(referenceSeconds).length ? { referenceSeconds } : {}), total: Object.values(perModel).reduce((a, b) => a + b, 0), snapshot: { prompt: String(prompt).trim(), selected: [...modelIds] } };
   } catch {
     return { error: "Could not work out the price" };
   }

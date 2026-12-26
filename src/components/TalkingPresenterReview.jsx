@@ -1,6 +1,7 @@
 import React from "react";
 import { purchasesAllowed, NO_CREDITS_TEXT } from "../utils/nativeApp.js";
 import { ANALYSE_SCRIPT } from "../data/creditPrices.js";
+import { referenceNote } from "../utils/createCost.js";
 
 // Speaker labels ("@Opal: ") are never spoken, and a mention reads as the
 // name -- show the line the way it will sound.
@@ -49,7 +50,7 @@ export default function TalkingPresenterReview({ review, loading, videoModelLabe
                     <div className="tp-mode">
                       {isPresenter
                         ? `🎙 Talking presenter · ${s.character} · ${Number(s.seconds).toFixed(1)}s${s.padded ? " (padded to 5s)" : ""}`
-                        : videoModelLabel}
+                        : s.referenceSeconds ? `${videoModelLabel} · ${referenceNote(s.referenceSeconds)}` : videoModelLabel}
                     </div>
                     <div className="tp-text">{spokenText(s.narration) || s.visual_direction || "(no narration)"}</div>
                     {s.presenterNote && <div className="tp-note">{s.presenterNote}</div>}
