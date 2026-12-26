@@ -29,15 +29,16 @@ export function reviewConfirmText({ total, estimatedCredits, cappedAt, longestSe
 
 const NOT_AGAIN = "Not charged again while the script and settings stay the same.";
 
-export function createCost({ mode, isAuto, hasScript, sceneCredits, approximate = false, referenceScenes = 0 }) {
+export function createCost({ mode, isAuto, hasScript, sceneCredits, approximate = false, upTo = false, referenceScenes = 0 }) {
   const say = (value, detail = "") => ({ headline: `AI Credits Needed: ${value}`, detail });
   if (!hasScript) return say(0);
   if (mode !== "ai") return say(ANALYSE_SCRIPT, `For script analysis. ${NOT_AGAIN}`);
   if (isAuto) return say(`${ANALYSE_SCRIPT} now, scenes priced in the review step`, `The ${ANALYSE_SCRIPT} is for script analysis. ${NOT_AGAIN}`);
   if (sceneCredits === null) return say("working out…", `Includes ${ANALYSE_SCRIPT} for script analysis.`);
+  const refs = referenceLine(referenceScenes);
   return say(
-    `${approximate ? "about " : ""}${withAnalysisFee(sceneCredits)}`,
-    `${sceneCredits} for scenes + ${ANALYSE_SCRIPT} for script analysis. The analysis is not charged again while the script and settings stay the same.${referenceScenes ? ` ${referenceLine(referenceScenes)}` : ""}`,
+    `${upTo ? "up to " : approximate ? "about " : ""}${withAnalysisFee(sceneCredits)}`,
+    `${upTo ? "Up to " : ""}${sceneCredits} for scenes + ${ANALYSE_SCRIPT} for script analysis. The analysis is not charged again while the script and settings stay the same.${refs ? ` ${upTo ? "Up to " : ""}${refs}` : ""}`,
   );
 }
 

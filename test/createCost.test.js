@@ -77,3 +77,10 @@ test("an unchanged script already analysed in this tab is not counted against th
   clearAnalysisCache();
   assert.equal(wasAnalysed({ userId: "u1", body }), false);
 });
+
+test("tags not yet placed in scenes: the price and the 8-second count are ceilings", () => {
+  const c = createCost({ mode: "ai", isAuto: false, hasScript: true, sceneCredits: 426, approximate: true, upTo: true, referenceScenes: 2 });
+  assert.equal(c.headline, "AI Credits Needed: up to 430");
+  assert.match(c.detail, /^Up to 426 for scenes \+ 4 for script analysis\./);
+  assert.match(c.detail, /Up to 2 scenes are 8 seconds \(Veo reference mode\)\.$/);
+});
