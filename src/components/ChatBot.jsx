@@ -63,7 +63,7 @@ export default function ChatBot({ placement }) {
   }
 
   return (
-    <div className={placement === "editor" ? "onyx-help-editor" : undefined}
+    <div className={["onyx-help", placement === "editor" ? "onyx-help-editor" : "", open ? "" : "onyx-help-closed"].filter(Boolean).join(" ")}
       style={{ position: "fixed", bottom: 24, right: 24, zIndex: 9999, fontFamily: "sans-serif" }}>
       {open && (
         <div style={{
