@@ -1,4 +1,5 @@
 import { waitForJob, jobOutcome, sceneMedia, isStillGenerating, lateResultAction, CLIENT_WAIT_MS } from "../utils/videoJobs.js";
+import { createSaveQueue } from "../utils/saveQueue.js";
 import { logoModelNames } from "../utils/frameImages.js";
 // EditorV2.jsx — Hybrid NLE Editor
 // Preview-first + Classic NLE, Onyx design system, theme switcher, all 3 ratios
@@ -2521,17 +2522,16 @@ export default function EditorV2() {
     load();
   }, [reelId]);
 
-  const saveInFlightRef = useRef(false);
+  const persistRef = useRef(null);
+  const [saveNowQueued] = useState(() => createSaveQueue(() => persistRef.current()));
   const exportInFlightRef = useRef(false);
-  const saveNow = useCallback(async () => {
+  const persistReel = useCallback(async () => {
     if (!reelLoaded) return;
-    if (saveInFlightRef.current) return;
     // A prior save was rejected as stale (409) -- retrying with the same
     // expected_updated_at would just 409 again every 30s. Blocked until the
     // conflict banner's reload clears saveConflict, rather than silently
     // discarding edits in a loop the user never sees.
     if (saveConflict) return;
-    saveInFlightRef.current = true;
 
     try {
       const tracks = timelineState.tracks || [];
@@ -2630,8 +2630,9 @@ export default function EditorV2() {
       }
       setSavedMsg(ok ? "Saved " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Save failed");
     } catch { setSavedMsg("Save failed"); }
-    finally { saveInFlightRef.current = false; }
   }, [reelLoaded, title, timelineState, ratio, reelId, globalMusicUrl, globalMusicName, selectedBrandId, saveConflict]);
+  persistRef.current = persistReel;
+  const saveNow = useCallback(() => saveNowQueued(), [persistReel, saveNowQueued]);
 
   useEffect(() => { const id = setInterval(() => saveNowRef.current?.(), 30000); return () => clearInterval(id); }, []);
 
