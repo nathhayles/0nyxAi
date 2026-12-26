@@ -15,6 +15,7 @@ import { useSpeechInput } from "../hooks/useSpeechInput.js";
 import { useCredits } from "../state/CreditsContext.jsx";
 import { generateReelTitle } from "../utils/autoTitle.js";
 import { STYLE_CHIPS, appendChipModifier } from "../config/styleChips.js";
+import PromptHelper from "../components/PromptHelper.jsx";
 import { estimateSceneCount, splitByMarkers, defaultWritingMode, writingModeFor, WRITTEN_SCENE_OPTIONS, DEFAULT_WRITTEN_SCENES } from "../utils/sceneEstimate.js";
 import { analyseWithCache, wasAnalysed } from "../utils/analysisCache.js";
 import { createCost, withAnalysisFee, fetchAutoPreview, autoSubmitBody } from "../utils/createCost.js";
@@ -1006,6 +1007,8 @@ export default function CreatePage() {
                 boxSizing: "border-box",
               }}
             />
+            {/* Only for an idea the AI writes from: in exact-words mode this box is read aloud. */}
+            {mode === "ai" && writingMode === "write" && !hasMarkers && <PromptHelper value={script} onChange={setScript} />}
             {/* "3 hooks": three alternative opening lines. Picking one replaces only the first line/sentence. */}
             <div style={{ display: "flex", justifyContent: isMobile ? "stretch" : "flex-start", marginBottom: 12 }}>
               <button
