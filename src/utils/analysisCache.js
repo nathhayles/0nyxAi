@@ -2,6 +2,9 @@
 // and reused while the request is unchanged. Merging two scenes edits the
 // kept result, so it never needs a new analysis.
 const cache = new Map();
+// The same requests without the voice list, which the page only knows once
+// Generate is pressed. For "will this be charged again?".
+const analysed = new Set();
 
 // What the backend's voice matching reads, so a changed voice list is
 // analysed again. Sorted: order alone isn't a change.
@@ -15,7 +18,10 @@ export async function analyseWithCache({ userId, body, fetchAnalysis }) {
   const key = keyFor(userId, body);
   if (cache.has(key)) return structuredClone(cache.get(key));
   const analysis = await fetchAnalysis();
-  if (analysis?.scenes?.length) cache.set(key, structuredClone(analysis));
+  if (analysis?.scenes?.length) {
+    cache.set(key, structuredClone(analysis));
+    analysed.add(keyFor(userId, { ...body, voices: [] }));
+  }
   return analysis;
 }
 
@@ -47,6 +53,11 @@ export function mergeCachedScenes({ userId, body }, index) {
   return structuredClone(cache.get(key));
 }
 
+export function wasAnalysed({ userId, body }) {
+  return analysed.has(keyFor(userId, { ...body, voices: [] }));
+}
+
 export function clearAnalysisCache() {
   cache.clear();
+  analysed.clear();
 }

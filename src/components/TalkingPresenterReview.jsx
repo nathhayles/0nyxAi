@@ -1,5 +1,6 @@
 import React from "react";
 import { purchasesAllowed, NO_CREDITS_TEXT } from "../utils/nativeApp.js";
+import { ANALYSE_SCRIPT } from "../data/creditPrices.js";
 
 // Speaker labels ("@Opal: ") are never spoken, and a mention reads as the
 // name -- show the line the way it will sound.
@@ -16,6 +17,7 @@ function spokenText(text) {
 // A presenter scene has a switch to use the video model instead; flipping it
 // asks the server again (onToggle), since it can change other scenes' costs
 // too (e.g. which scene opens the video chain and gets a start frame).
+
 export default function TalkingPresenterReview({ review, loading, videoModelLabel, cappedAt, credits, onToggle, onConfirm, onCancel }) {
   const scenes = review?.scenes || [];
   const presenterCount = scenes.filter((s) => s.mode === "presenter").length;
@@ -87,7 +89,8 @@ export default function TalkingPresenterReview({ review, loading, videoModelLabe
               </span>
             )}
             {notEnoughCredits && <span className="tp-warn">{purchasesAllowed() ? `You have ${credits} credits — not enough for this reel.` : NO_CREDITS_TEXT}</span>}
-            <span className="tp-total-note">Nothing is charged until you click Generate. You're never charged more than this total.</span>
+            <span className="tp-total-note">No scene is charged until you click Generate. You're never charged more than this total.</span>
+            <span className="tp-total-note">The {ANALYSE_SCRIPT}-credit script analysis is separate and has already been charged. Cancelling doesn't refund it.</span>
           </div>
 
           <div className="tp-actions">

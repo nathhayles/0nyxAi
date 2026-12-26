@@ -2,6 +2,7 @@
 // Where there is one (/api/music/cost, /api/viral-hooks/cost, the model and
 // presenter quotes), read it instead. Backend sources:
 export const DOWNLOAD_PER_MINUTE = 1;          // routes/render.js
+export const ANALYSE_SCRIPT = 4;               // routes/analyse.js runAnalyseScript
 export const MUSIC_PER_SONG = 15;              // routes/music.js MUSIC_CREDITS
 export const PREMIUM_VOICE_PER_100_CHARS = 1.5; // lib/ttsCharge.js PREMIUM_TTS_RATE
 export const AVATAR_PER_MINUTE = 200;          // routes/heygen.js CREDIT_COSTS
