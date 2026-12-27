@@ -519,11 +519,14 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
         });
 
       if (!isAuto) {
-        setAppliedVoiceName(matchedVoice?.name || voiceId);
+        setAppliedVoiceName(overriddenCount === uniqueIndexes.length ? "Tagged character voices" : matchedVoice?.name || voiceId);
         const overrideNote = overriddenCount > 0
           ? ` (${overriddenCount} scene${overriddenCount > 1 ? "s" : ""} used tagged character voices instead)`
           : "";
-        setStatus(`${matchedVoice?.name || voiceId} applied to reel.${overrideNote}`);
+        // Every line was voiced by its tagged character: don't name the picked voice, it was not used.
+        setStatus(overriddenCount === uniqueIndexes.length
+          ? "Voiceover applied using your tagged character voices."
+          : `${matchedVoice?.name || voiceId} applied to reel.${overrideNote}`);
       } else {
         setStatus("Edited voiceover refreshed.");
       }
