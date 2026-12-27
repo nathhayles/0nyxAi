@@ -120,5 +120,6 @@ test("sceneFootageLength: a trimmed video counts only the part it plays, so re-v
   near(sceneFootageLength({ ...trimmed, trimStart: 1 }), 2, "trimmed both ends");
   near(voiceFitDuration({ voiceoverDuration: 1.7, mediaDuration: sceneFootageLength(trimmed) }), 3, "shorter voice keeps the trim");
   near(voiceFitDuration({ voiceoverDuration: 4, mediaDuration: sceneFootageLength(trimmed) }), 4.3, "longer voice still fits");
+  near(sceneFootageLength({ mediaType: "video", sourceDuration: 6, trimStart: 2, duration: 4 }), 4, "start trimmed only");
   near(sceneFootageLength({ mediaType: "video", sourceDuration: 6.04, trimEnd: 6, duration: 6 }), 6.04, "untrimmed keeps the file length");
 });

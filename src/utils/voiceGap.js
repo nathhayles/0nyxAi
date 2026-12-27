@@ -24,10 +24,14 @@ export function sceneFootageLength(sc) {
   if (!sc || isImageScene(sc)) return null;
   const file = Number(sc.sourceDuration);
   if (Number.isFinite(file) && file > 0) {
-    // A trimmed scene plays only its trimmed part, so a new voice-over must not stretch it back to the whole file.
+    // A trimmed video plays only part of its file, so a new voice-over must not stretch it back to the whole file.
     // Fitting to a voice never ends a video early, so an end point well inside the file is a trim.
-    const trimEnd = Number(sc.trimEnd);
-    if (sc.mediaType === "video" && trimEnd > 0 && trimEnd < file - 0.5) return Math.max(0, trimEnd - (Number(sc.trimStart) || 0));
+    if (sc.mediaType === "video") {
+      const trimStart = Number(sc.trimStart) || 0;
+      const trimEnd = Number(sc.trimEnd);
+      const end = trimEnd > 0 && trimEnd < file - 0.5 ? trimEnd : file;
+      if (end > trimStart) return end - trimStart;
+    }
     return file;
   }
   const dur = Number(sc.duration);
