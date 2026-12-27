@@ -1,3 +1,4 @@
+import { previewObjectPosition } from "../utils/previewCrop";
 import { waitForJob, jobOutcome, sceneMedia, isStillGenerating, lateResultAction, CLIENT_WAIT_MS } from "../utils/videoJobs.js";
 import { createSaveQueue } from "../utils/saveQueue.js";
 import { logoModelNames } from "../utils/frameImages.js";
@@ -2998,7 +2999,7 @@ export default function EditorV2() {
     // found live 2026-08-27: a scene set to "Fill" still showed pillarboxed
     // in the editor (looking like the toggle did nothing) while the actual
     // export correctly cropped to fill.
-    function syncOverlay(imgEl, vidEl, src, atTime, muted = true, volume = 1, fitMode = "fill") {
+    function syncOverlay(imgEl, vidEl, src, atTime, muted = true, volume = 1, fitMode = "fill", cropScene = null) {
       if (!src) return;
       const isVid = /\.(mp4|webm|mov|m4v)(\?|$)/i.test(src) || /^https:\/\/api\.sync\.so\//i.test(src);
       if (isVid) {
@@ -3006,6 +3007,7 @@ export default function EditorV2() {
         if (vidEl) {
           vidEl.style.display = 'block';
           vidEl.style.objectFit = fitMode === "fill" ? "cover" : "contain";
+          vidEl.style.objectPosition = previewObjectPosition(cropScene, vidEl.style.objectFit);
           vidEl.muted = muted;
           vidEl.volume = Math.max(0, Math.min(1, volume));
           if (vidEl.getAttribute('data-src') !== src) {
@@ -3055,7 +3057,7 @@ export default function EditorV2() {
         const { cur: curUpload } = getUploadSlots();
         if (curUpload.wrapper) curUpload.wrapper.style.visibility = 'visible';
         syncOverlay(curUpload.img, curUpload.video, arollSrc, arollLocalTime,
-          !!arollScene?.sourceAudioMuted, sourceAudioVolumeAt(arollScene, videoClipScrub, ph), arollScene?.fitMode);
+          !!arollScene?.sourceAudioMuted, sourceAudioVolumeAt(arollScene, videoClipScrub, ph), arollScene?.fitMode, arollScene);
       } else {
         // No A-roll clip active at all (B-roll can outlive A-roll's own
         // clip — see clip_broll_1 on reel 9c3ed13d spanning 2.1875-21.1875
@@ -3095,7 +3097,7 @@ export default function EditorV2() {
       // Same src AND same clip -- just reseek the current slot, no transition.
       if (curDataSrc === targetSrc && curUp.wrapper.getAttribute('data-clip-id') === (clip?.id || '')) {
         curUp.wrapper.style.visibility = 'visible';
-        syncOverlay(curUp.img, curUp.video, targetSrc, localTime, muted, volume, fitMode);
+        syncOverlay(curUp.img, curUp.video, targetSrc, localTime, muted, volume, fitMode, arollScene);
         return;
       }
 
@@ -3109,7 +3111,7 @@ export default function EditorV2() {
       // video; for an image, set it here so the same-src check above works
       // identically for image-sourced scenes.
       if (nxtUp.img) nxtUp.img.setAttribute('data-src', targetSrc);
-      syncOverlay(nxtUp.img, nxtUp.video, targetSrc, localTime, muted, volume, fitMode);
+      syncOverlay(nxtUp.img, nxtUp.video, targetSrc, localTime, muted, volume, fitMode, arollScene);
       nxtUp.wrapper.style.visibility = 'visible';
       nxtUp.wrapper.style.zIndex = 11;
       curUp.wrapper.style.zIndex = 10;
@@ -3155,6 +3157,7 @@ export default function EditorV2() {
       cur.currentTime = localTime;
       cur.style.visibility = "visible";
       cur.style.objectFit = targetObjectFit;
+      cur.style.objectPosition = previewObjectPosition(clipScene, targetObjectFit);
       return;
     }
 
@@ -3167,6 +3170,7 @@ export default function EditorV2() {
     nxt.setAttribute("data-src", targetSrc);
     nxt.setAttribute("data-clip-id", clip?.id || '');
     nxt.style.objectFit = targetObjectFit;
+    nxt.style.objectPosition = previewObjectPosition(clipScene, targetObjectFit);
     nxt.muted = true;
     nxt.style.zIndex = 3;
     cur.style.zIndex = 2;
@@ -3357,7 +3361,8 @@ export default function EditorV2() {
           // Same preview/export mismatch fix as syncOverlay() above (scrub
           // path) -- this is the separate play-loop implementation, doesn't
           // share code with syncOverlay, so needed its own one-line fix.
-          vidEl.style.objectFit = arollScene?.fitMode === "fill" ? "cover" : "contain";
+          vidEl.style.objectFit = arollScene?.fitMode === "fit" ? "contain" : "cover";
+          vidEl.style.objectPosition = previewObjectPosition(arollScene, vidEl.style.objectFit);
           vidEl.muted = !!arollScene?.sourceAudioMuted;
           vidEl.volume = sourceAudioVolumeAt(arollScene, videoClip, newPH);
           if (vidEl.getAttribute('data-src') !== arollSrc) {
@@ -3635,6 +3640,7 @@ export default function EditorV2() {
               {
                 const arollScene = scenesRef.current.find(s => s.id === arollClip?.sceneId);
                 nxt.style.objectFit = arollScene?.fitMode === "fit" ? "contain" : "cover";
+                nxt.style.objectPosition = previewObjectPosition(arollScene, nxt.style.objectFit);
               }
               nxt.muted = true;
               nxt.style.zIndex = 3;
