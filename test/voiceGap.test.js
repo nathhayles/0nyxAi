@@ -125,6 +125,6 @@ test("sceneFootageLength: a trimmed video counts only the part it plays, so re-v
 });
 
 test("re-voicing saves trimEnd as start trim + length, so a start-trimmed scene is not cut short", () => {
-  const src = readFileSync(new URL("../src/hooks/useVoiceoverEngine.js", import.meta.url), "utf8");
+  const src = fs.readFileSync(new URL("../src/hooks/useVoiceoverEngine.js", import.meta.url), "utf8");
   assert.ok(src.includes("trimEnd: (Number(scene.trimStart) || 0) + clipDuration"));
 });
