@@ -113,3 +113,18 @@ test("both places that apply a new voice read the footage length through sceneFo
     assert.ok(/mediaDuration: sceneFootageLength\(/.test(src), f);
   }
 });
+
+test("sceneFootageLength: a trimmed video counts only the part it plays, so re-voicing does not stretch it", () => {
+  const trimmed = { mediaType: "video", sourceDuration: 6.04, trimStart: 0, trimEnd: 3, duration: 3 };
+  near(sceneFootageLength(trimmed), 3, "trimmed end");
+  near(sceneFootageLength({ ...trimmed, trimStart: 1 }), 2, "trimmed both ends");
+  near(voiceFitDuration({ voiceoverDuration: 1.7, mediaDuration: sceneFootageLength(trimmed) }), 3, "shorter voice keeps the trim");
+  near(voiceFitDuration({ voiceoverDuration: 4, mediaDuration: sceneFootageLength(trimmed) }), 4.3, "longer voice still fits");
+  near(sceneFootageLength({ mediaType: "video", sourceDuration: 6, trimStart: 2, duration: 4 }), 4, "start trimmed only");
+  near(sceneFootageLength({ mediaType: "video", sourceDuration: 6.04, trimEnd: 6, duration: 6 }), 6.04, "untrimmed keeps the file length");
+});
+
+test("re-voicing saves trimEnd as start trim + length, so a start-trimmed scene is not cut short", () => {
+  const src = fs.readFileSync(new URL("../src/hooks/useVoiceoverEngine.js", import.meta.url), "utf8");
+  assert.ok(src.includes("trimEnd: (Number(scene.trimStart) || 0) + clipDuration"));
+});

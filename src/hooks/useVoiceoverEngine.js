@@ -468,7 +468,8 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
             lipSynced: false,
             ...voiceoverReplacedChanges(scene, match.url),
             duration: clipDuration,
-            trimEnd: clipDuration,
+            // trimEnd is a point in the file, so a trimmed start has to be added to the length.
+            trimEnd: (Number(scene.trimStart) || 0) + clipDuration,
           };
         })
       );
