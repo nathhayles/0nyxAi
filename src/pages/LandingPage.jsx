@@ -85,12 +85,17 @@ const steps = [
 // The clips are matched to the four steps by position.
 const stepClips = steps.map((step, i) => ({ ...step, ...showcaseClips[i] }));
 
+// Opal, the Onyx mascot. Keep every picture of her on this page pointing here.
+const OPAL_HERO = "https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/uploads/d7c733c8-31dd-49b2-bffa-655b7d13ce11/image/8cecdad2dd84ff84e817e8eaf49b3d28__opal-hero.jpg";
+const OPAL_PRESENTER = "https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/uploads/d7c733c8-31dd-49b2-bffa-655b7d13ce11/image/18cc37a26e1c0cb4178806f4c428ba9b__opal-presenter.jpg";
+const OPAL_PORTRAIT = "https://pub-31e667ae894f4cddbf03ae6a7578eff1.r2.dev/uploads/d7c733c8-31dd-49b2-bffa-655b7d13ce11/image/0334f99b3be2df2aca1dfcbbf9c083eb__opal-portrait.jpg";
+
 const takeFurther = [
   { title: "Voiceover", line: "Give every scene a voice.", img: "walk.jpg", pos: "50% 25%" },
   { title: "Captions", line: "Words that land on the beat of the voice.", img: "designer.jpg", pos: "50% 45%" },
   { title: "B-roll", line: "Cut away and keep them watching.", img: "city.jpg", pos: "50% 45%" },
-  { title: "Music", line: "Score it from a sentence.", img: "studio-portrait.jpg", pos: "50% 20%" },
-  { title: "Brand", line: "Your logo and colours, every time.", img: "presenter.jpg", pos: "50% 20%" },
+  { title: "Music", line: "Score it from a sentence.", img: OPAL_PORTRAIT, pos: "50% 20%" },
+  { title: "Brand", line: "Your logo and colours, every time.", img: OPAL_PRESENTER, pos: "50% 20%" },
   { title: "Publish", line: "Out to your socials from one place.", img: "puppy.jpg", pos: "50% 30%" },
 ];
 
@@ -99,12 +104,12 @@ const filters = [
 ];
 
 const makes = [
-  { cat: "presenter", tag: "Presenter", title: "Put a presenter on screen", img: "presenter.jpg", pos: "50% 20%" },
+  { cat: "presenter", tag: "Presenter", title: "Put a presenter on screen", img: OPAL_PRESENTER, pos: "50% 20%" },
   { cat: "story", tag: "Faceless story", title: "Tell a story in scenes", img: "puppy.jpg", pos: "50% 30%" },
   { cat: "url", tag: "URL to Video", title: "Turn a web page into a reel", img: "city.jpg", pos: "50% 40%" },
   { cat: "audio", tag: "Audio to Video", title: "Build a video around your audio", img: "walk.jpg", pos: "50% 25%" },
   { cat: "url", tag: "URL to Video", title: "Turn an article into a short", img: "designer.jpg", pos: "50% 45%" },
-  { cat: "presenter", tag: "Presenter", title: "Speak straight to camera", img: "studio-portrait.jpg", pos: "50% 15%" },
+  { cat: "presenter", tag: "Presenter", title: "Speak straight to camera", img: OPAL_PORTRAIT, pos: "50% 15%" },
 ];
 
 const marquee = ["Text to video", "Voiceover", "Captions", "Music", "B-roll", "Brand", "Publish"];
@@ -206,7 +211,7 @@ export default function LandingPage({ session }) {
       </header>
 
       <section className="lp-hero">
-        <img className="lp-hero-img" src="/landing/hero.jpg" alt="Opal, the Onyx presenter, in a glass atrium at sunset" fetchPriority="high" />
+        <img className="lp-hero-img" src={media(OPAL_HERO)} alt="Opal, the Onyx presenter, surrounded by ribbons of pastel light" fetchPriority="high" />
         <div className="lp-hero-scrim" />
         <div className="lp-aura" aria-hidden="true"><i /><i /></div>
         <div className="lp-hero-text">
@@ -245,7 +250,7 @@ export default function LandingPage({ session }) {
         <div className="lp-gallery">
           {makes.filter(m => filter === "all" || m.cat === filter).map(m => (
             <article key={m.title} className="lp-card-media">
-              <img src={`/landing/${m.img}`} style={{ objectPosition: m.pos }} alt="" loading="lazy" />
+              <img src={m.img.startsWith("https://") ? media(m.img) : `/landing/${m.img}`} style={{ objectPosition: m.pos }} alt="" loading="lazy" />
               <div>
                 <h3>{m.title}</h3>
                 <span>{m.tag}</span>
@@ -282,7 +287,7 @@ export default function LandingPage({ session }) {
         <h2 className="lp-title">Then take it further</h2>
         {takeFurther.map(f => (
           <article key={f.title} className="lp-row" data-reveal>
-            <div className="lp-row-media"><img src={`/landing/${f.img}`} style={{ objectPosition: f.pos }} alt="" loading="lazy" /></div>
+            <div className="lp-row-media"><img src={f.img.startsWith("https://") ? media(f.img) : `/landing/${f.img}`} style={{ objectPosition: f.pos }} alt="" loading="lazy" /></div>
             <div className="lp-row-text">
               <h3 className="lp-title">{f.title}</h3>
               <p>{f.line}</p>
@@ -436,7 +441,7 @@ export default function LandingPage({ session }) {
 
       {/* FINAL CTA */}
       <section className="lp-final">
-        <div className="lp-final-img"><img src="/landing/studio-portrait.jpg" alt="" loading="lazy" /></div>
+        <div className="lp-final-img"><img src={media(OPAL_PORTRAIT)} alt="" loading="lazy" /></div>
         <div className="lp-final-text">
           <h2 className="lp-title">Your turn<br />to direct.</h2>
           <p>The studio is free to open.</p>
