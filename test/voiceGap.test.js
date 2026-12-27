@@ -113,3 +113,12 @@ test("both places that apply a new voice read the footage length through sceneFo
     assert.ok(/mediaDuration: sceneFootageLength\(/.test(src), f);
   }
 });
+
+test("sceneFootageLength: a trimmed video counts only the part it plays, so re-voicing does not stretch it", () => {
+  const trimmed = { mediaType: "video", sourceDuration: 6.04, trimStart: 0, trimEnd: 3, duration: 3 };
+  near(sceneFootageLength(trimmed), 3, "trimmed end");
+  near(sceneFootageLength({ ...trimmed, trimStart: 1 }), 2, "trimmed both ends");
+  near(voiceFitDuration({ voiceoverDuration: 1.7, mediaDuration: sceneFootageLength(trimmed) }), 3, "shorter voice keeps the trim");
+  near(voiceFitDuration({ voiceoverDuration: 4, mediaDuration: sceneFootageLength(trimmed) }), 4.3, "longer voice still fits");
+  near(sceneFootageLength({ mediaType: "video", sourceDuration: 6.04, trimEnd: 6, duration: 6 }), 6.04, "untrimmed keeps the file length");
+});
