@@ -7,6 +7,7 @@ import { TALKING_PRESENTER, DEFAULT_PRESENTER_RESOLUTION, presenterSceneBody } f
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures, isFreeVideoModel, FREE_FOR_YOU } from "../utils/ambassador.js";
 import ReportOutputButton from "./ReportOutputButton.jsx";
+import { canRedo, markEditedStickClip } from "../utils/redoScene.js";
 import { confirmStickReplace, isStickScene, creditLine } from "../utils/stickReplace.js";
 import { sceneMediaIsAiGenerated } from "../utils/reportOutput.js";
 import { useVideoModels, LONG_SCENE_SECONDS } from "../utils/videoModels.js";
@@ -115,6 +116,7 @@ export default function StoryboardPanel({
   onSaveScene,
   onDeleteScene,
   onGenerateScene,
+  onRedoScene,
   onUseLateResult,
   generatingScenes = {},
   onAddScene,
@@ -278,7 +280,7 @@ export default function StoryboardPanel({
         const prevText = normalizeNarrationText(sc.narration || "");
         const nextText = normalizeNarrationText(value);
         if (prevText !== nextText) {
-          return { ...sc, narration: value, voiceoverStale: !!nextText };
+          return markEditedStickClip({ ...sc, narration: value, voiceoverStale: !!nextText });
         }
       }
 
@@ -862,6 +864,11 @@ export default function StoryboardPanel({
               onClick={(e) => e.stopPropagation()}
               characters={characters}
             />
+            {onRedoScene && canRedo(sc) && (
+              <button type="button" className="sceneSmallBtn primary" style={{ margin: "6px 0" }} onClick={(e) => { e.stopPropagation(); onRedoScene(sc.id); }}>
+                Redo this scene
+              </button>
+            )}
 
             {/* ── AI mode fields ── */}
             {!isStock && (
