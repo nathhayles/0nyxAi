@@ -91,11 +91,11 @@ export default function StoryReelForm({ config, options, brandId, ratio, newReel
           {stale.length > 0 && <button className="btn-secondary" disabled={!!busy} onClick={relist}>List the facts again</button>}
           <p style={{ fontSize: 11.5, opacity: 0.6 }}>The list is made by AI and can miss things. About {Math.round(seconds)} seconds of speech{seconds > 60 ? ", which is too long: remove or shorten lines" : ""}.</p>
 
-          <label style={label}>Words to say differently (Cebu, Oslob and lechon are already set)</label>
+          <label style={label}>Words to say differently</label>
           {sayings.map((s, i) => (
             <div key={i} style={{ display: "flex", gap: 6, marginBottom: 4 }}>
               <input aria-label={`Word ${i + 1}`} style={{ ...field, flex: 1 }} placeholder="Word" maxLength={30} value={s.word} onChange={(e) => setSaying(i, { word: e.target.value })} />
-              <input aria-label={`Say it like ${i + 1}`} style={{ ...field, flex: 2 }} placeholder="How it sounds, e.g. seh boo" maxLength={60} value={s.saidAs} onChange={(e) => setSaying(i, { saidAs: e.target.value })} />
+              <input aria-label={`Say it like ${i + 1}`} style={{ ...field, flex: 2 }} placeholder="How it sounds, e.g. keen-wah" maxLength={60} value={s.saidAs} onChange={(e) => setSaying(i, { saidAs: e.target.value })} />
               <button type="button" className="btn-secondary" disabled={!s.word.trim() || !!busy} onClick={() => hear(s)}>Hear it</button>
               <button type="button" className="btn-secondary" aria-label={`Remove word ${i + 1}`} onClick={() => setSayings(sayings.filter((_, j) => j !== i))}>✕</button>
             </div>
