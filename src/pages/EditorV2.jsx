@@ -40,7 +40,10 @@ import AvatarPanel from "../components/AvatarPanel.jsx";
 import BrandingPanel from "../components/BrandingPanel.jsx";
 import MotionTemplatesModal from "../components/MotionTemplatesModal.jsx";
 import { templatesAvailable, brollInScene, reelNameFrom } from "../utils/motionTemplates.js";
-import { sceneFields, sceneClip, recipeField } from "../utils/storyReel.js";
+import { sceneFields, sceneClip, recipeField, storyOptions } from "../utils/storyReel.js";
+import { applyRedo, wasSaved, startRedo } from "../utils/redoScene.js";
+import RedoSceneModal from "../components/RedoSceneModal.jsx";
+import { waitForRender } from "../utils/motionTemplates.js";
 import { confirmStickReplace, brandApplyQuestion } from "../utils/stickReplace.js";
 import HelpTooltip from "../components/HelpTooltip.jsx";
 import ChatBot from "../components/ChatBot.jsx";
@@ -4488,6 +4491,41 @@ export default function EditorV2() {
   const [showTemplates, setShowTemplates] = useState(false);
   useEffect(() => { templatesAvailable().then(setTemplatesConfig); }, []);
 
+  // "Redo this scene": offered where the server offers stick man reels.
+  const [storyChoices, setStoryChoices] = useState(null);
+  const [redoSceneId, setRedoSceneId] = useState(null);
+  useEffect(() => { if (templatesConfig) storyOptions().then(setStoryChoices); }, [templatesConfig]);
+  // The server redoes what is saved: save, and make sure the save holds this scene's line. -> the reel's id
+  const saveForRedo = useCallback(async (sceneId) => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await saveNowRef.current?.();
+    const scene = scenesRef.current.find(s => s.id === sceneId);
+    if (!reelIdRef.current || !scene || !wasSaved(lastSavedBodyRef.current, scene)) throw new Error("The reel could not be saved, so nothing was started. Press Save and try again.");
+    return reelIdRef.current;
+  }, []);
+  // Kept current on every render: the redo finishes long after the click, and must change the reel as it is then.
+  const takeRedoRef = useRef(null);
+  takeRedoRef.current = (sceneId, result, said, clipWas) => {
+    const out = applyRedo(scenesRef.current, timelineState.tracks, sceneId, result, said, clipWas);
+    if (!out) return false;
+    pushHistorySnapshot();
+    setScenes(out.scenes);
+    dispatch({ type: "LOAD_STATE", state: { ...timelineState, tracks: out.tracks } });
+    return true;
+  };
+  // Runs here, not in the box, so closing the box does not lose a redo that is under way. A failure changes nothing.
+  const redoScene = useCallback(async (request, { onStatus } = {}) => {
+    const before = scenesRef.current.find(s => s.id === request.sceneId);
+    const clipWas = before?.mediaUrl || before?.url;
+    try {
+      const { jobId } = await startRedo(request);
+      const job = await waitForRender(jobId, { onStatus });
+      if (!takeRedoRef.current(request.sceneId, job.scenes[0], request.say, clipWas)) throw new Error("This scene changed while it was being redone, so it was left as it is. The new clip is in your Library.");
+      toast.show("Scene redone. Undo brings the old clip back.", "success");
+      return job.scenes[0];
+    } catch (err) { toast.show(err.message, "error"); throw err; }
+  }, [toast]);
+
   // A finished template clip becomes a new scene at the end of the reel. A see-through one (job.overlay)
   // goes over the current scene as B-roll instead, after asking if that would replace B-roll already there.
   const addTemplateClip = useCallback((job) => {
@@ -5091,6 +5129,9 @@ export default function EditorV2() {
       )}
 
       <div className="onyx-shell">
+      {redoSceneId != null && storyChoices && scenes.some(s => s.id === redoSceneId) && (
+        <RedoSceneModal scene={scenes.find(s => s.id === redoSceneId)} tracks={timelineState.tracks} choices={storyChoices} save={saveForRedo} redo={redoScene} onClose={() => setRedoSceneId(null)} />
+      )}
         {showTemplates && templatesConfig && (
           <MotionTemplatesModal config={templatesConfig} brand={brand} brandId={selectedBrandId} ratio={ratio} onAdd={addTemplateClip} onClose={() => setShowTemplates(false)} />
         )}
@@ -5377,7 +5418,7 @@ export default function EditorV2() {
         <div className="onyx-middle">
           {/* Sidebar */}
           <Sidebar open={sidebarOpen} activeTab={activeMenu} setActiveTab={setActiveMenu}>
-            {activeMenu==="storyboard" && <Safe name="StoryboardPanel"><StoryboardPanel brandId={selectedBrandId} scenes={scenes} activeScene={activeScene} setActiveScene={setActiveScene} updateScenes={handleSetScenes} onSaveScene={() => { saveNow(); saveSceneToAiStudio(activeScene); }} onDeleteScene={deleteScene} onGenerateScene={regenerateScene} onUseLateResult={(id) => { const sc = (scenesRef.current || []).find(s => s.id === id); if (sc?.lateResult) applyKlingResult(id, sc.lateResult, { force: true }); }} generatingScenes={generatingScenes} onAddScene={addScene} regenModel={regenModel} onRegenModelChange={setRegenModel} supportsRefs={supportsRefs} supportsEndFrame={supportsEndFrame} supportsStartImage={supportsStartImage} supportsAddLogo={modelCapabilities[regenModel]?.supportsAddLogo ?? false} imageLimits={modelCapabilities[regenModel]?.imageLimits ?? null} logoModels={logoModelNames(modelCapabilities)} durationSpec={durationSpec} supports1080pUpgrade={supports1080pUpgrade} resolutionOptions={resolutionOptions} aspectRatio={ratio} onUpscaleScene={upscaleScene} upscalingScenes={upscalingScenes} onLipSyncScene={lipSyncScene} lipSyncingScenes={lipSyncingScenes} upscaleCapabilities={upscaleCapabilities} onReorder={moveScene} timelineState={timelineState} dispatch={dispatchWithHistory}/></Safe>}
+            {activeMenu==="storyboard" && <Safe name="StoryboardPanel"><StoryboardPanel brandId={selectedBrandId} scenes={scenes} activeScene={activeScene} setActiveScene={setActiveScene} updateScenes={handleSetScenes} onSaveScene={() => { saveNow(); saveSceneToAiStudio(activeScene); }} onDeleteScene={deleteScene} onGenerateScene={regenerateScene} onRedoScene={storyChoices ? setRedoSceneId : undefined} onUseLateResult={(id) => { const sc = (scenesRef.current || []).find(s => s.id === id); if (sc?.lateResult) applyKlingResult(id, sc.lateResult, { force: true }); }} generatingScenes={generatingScenes} onAddScene={addScene} regenModel={regenModel} onRegenModelChange={setRegenModel} supportsRefs={supportsRefs} supportsEndFrame={supportsEndFrame} supportsStartImage={supportsStartImage} supportsAddLogo={modelCapabilities[regenModel]?.supportsAddLogo ?? false} imageLimits={modelCapabilities[regenModel]?.imageLimits ?? null} logoModels={logoModelNames(modelCapabilities)} durationSpec={durationSpec} supports1080pUpgrade={supports1080pUpgrade} resolutionOptions={resolutionOptions} aspectRatio={ratio} onUpscaleScene={upscaleScene} upscalingScenes={upscalingScenes} onLipSyncScene={lipSyncScene} lipSyncingScenes={lipSyncingScenes} upscaleCapabilities={upscaleCapabilities} onReorder={moveScene} timelineState={timelineState} dispatch={dispatchWithHistory}/></Safe>}
             {activeMenu==="visuals"    && <Safe name="VisualsPanel"><VisualsPanel
               tab={visualsTab} setTab={setVisualsTab}
               scenes={scenes} activeScene={activeScene}
