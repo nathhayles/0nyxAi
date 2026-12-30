@@ -75,3 +75,37 @@ export async function waitForRender(jobId, { fetchFn = defaults.fetchFn, getHead
     await wait(3000);
   }
 }
+
+// ---- Choosing from the library: the same file types and size limits as an upload ----
+const MB = 1024 * 1024;
+const KINDS = {
+  image: { types: { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" }, limit: 10 * MB },
+  logo: { types: { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" }, limit: 10 * MB },
+  video: { types: { mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm" }, limit: 100 * MB },
+  music: { types: { mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4", ogg: "audio/ogg", flac: "audio/flac" }, limit: 10 * MB },
+};
+const extension = (url) => /\.([a-z0-9]{2,5})$/i.exec(String(url).split(/[?#]/)[0])?.[1].toLowerCase() || "";
+
+export function pickable(item, kind) {
+  const ext = extension(item.url);
+  if (kind === "music" && !ext) return true;   // saved songs can sit behind an address with no extension
+  return !!KINDS[kind].types[ext];
+}
+
+export async function fileFromLibrary(item, kind, { fetchFn, getHeaders } = defaults) {
+  const name = item.name || "Library file";
+  const failed = () => new Error(`${name} could not be loaded from your library.`);
+  let blob;
+  try {
+    // Only our own server gets the login; files on the storage address are public links.
+    const res = item.url.startsWith("/") ? await fetchFn(item.url, { headers: await getHeaders() }) : await fetchFn(item.url);
+    if (!res.ok) throw failed();
+    blob = await res.blob();
+  } catch { throw failed(); }
+  const { types, limit } = KINDS[kind];
+  if (blob.size > limit) throw new Error(`${name} is over ${limit / MB} MB, which is too big here.`);
+  const ext = extension(item.url);
+  const type = types[ext] || blob.type;
+  const filename = ext && !name.toLowerCase().endsWith(`.${ext}`) ? `${name}.${ext}` : name;
+  return new File([blob], filename, { type });
+}
