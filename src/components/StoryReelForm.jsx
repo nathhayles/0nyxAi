@@ -1,6 +1,7 @@
 // Stick man reel: a topic or a script becomes lines you edit, each with its facts to check beside it, then a render.
 import React, { useEffect, useState } from "react";
 import { priceText, confirmText, waitForRender } from "../utils/motionTemplates.js";
+import HelpTooltip from "./HelpTooltip.jsx";
 import { fromDraft, editLine, staleLines, withFacts, spokenSeconds, renderMinutes, loadSayings, saveSayings, draftReel, listFacts, sayWord, startStory } from "../utils/storyReel.js";
 
 // --st-* exist in the editor; the other names are the app's own, for the Create page
@@ -63,7 +64,7 @@ export default function StoryReelForm({ config, options, brandId, ratio, newReel
   const setSaying = (i, change) => setSayings(sayings.map((s, j) => (j === i ? { ...s, ...change } : s)));
   return (
     <div style={{ width: "100%" }}>
-      <p style={{ fontSize: 12, opacity: 0.7, margin: "4px 0 0" }}>Up to 60 seconds, 9:16, drawn stick figures. No AI video is used.{!newReel && ratio !== "9:16" ? ` Your reel is ${ratio}, so the clip would be cropped.` : ""}</p>
+      <p style={{ fontSize: 12, opacity: 0.7, margin: "4px 0 0" }}>Up to 60 seconds, 9:16, drawn stick figures. No AI video is used.{!newReel && ratio !== "9:16" ? ` Your reel is ${ratio}, so the clip would be cropped.` : ""} <HelpTooltip topic="stickman" /></p>
       <label style={label} htmlFor="story-language">Language</label>
       <select id="story-language" style={{ ...field, width: "auto" }} value={code} onChange={(e) => chooseLanguage(e.target.value)}>{languages.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}</select>
       <div style={{ display: "flex", gap: 14, margin: "10px 0 4px", fontSize: 12.5 }}>

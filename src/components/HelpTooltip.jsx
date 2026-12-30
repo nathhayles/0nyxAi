@@ -1,11 +1,25 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
+import { HELP_VIDEOS } from "../utils/helpVideos.js";
+import { useMediaUrl } from "../hooks/useMediaUrl.js";
 import { purchasesAllowed } from "../utils/nativeApp.js";
 
-// Each entry: { title, sections: [{ heading, body? , items? }], video? }
-// video is optional: { src, poster?, caption? } -- rendered above the
-// sections when present. Keep facts in sync with the backend's
+// Each entry: { title, sections: [{ heading, body? , items? }] }. A topic's
+// videos (utils/helpVideos.js) are shown above its sections. Keep facts in sync with the backend's
 // routes/support.js SYSTEM_PROMPT (maintained by hand, not shared).
 const CONTENT = {
+  stickman: {
+    title: "Stick man reels",
+    sections: [
+      { heading: "How it works", body: "Give a topic or paste your own script, check the facts, pick a look and voice, then render. Each line becomes a scene. To change one, edit its words in the editor and press \"Redo this scene\". Changing only the voice may not line up with the words drawn on screen." },
+    ],
+  },
+  templates: {
+    title: "Templates",
+    sections: [
+      { heading: "How it works", body: "Add your headline, offer and web address, choose pictures, video, logo, music and colour, check the free preview, then render. The result is added to your reel." },
+    ],
+  },
   kling: {
     title: "Kling AI — Prompting Guide",
     sections: [
@@ -257,18 +271,32 @@ const CONTENT = {
 const overlayStyle = {
   position: "fixed", inset: 0, background: "rgba(0,0,0,0.7)",
   display: "flex", alignItems: "center", justifyContent: "center",
-  zIndex: 9999, padding: 16
+  zIndex: 10100, padding: 16
 };
 
 const modalStyle = {
   background: "#0f141b", border: "1px solid #2b3442", borderRadius: 12,
-  maxWidth: 520, width: "100%", maxHeight: "85vh", overflowY: "auto",
-  padding: "20px 24px", color: "#e2e8f0", position: "relative"
+  maxWidth: 520, width: "100%", maxHeight: "85vh", display: "flex", flexDirection: "column",
+  color: "#e2e8f0", position: "relative"
 };
+
+// The title and × stay put; only what is under them scrolls.
+const bodyStyle = { overflowY: "auto", minHeight: 0, padding: "0 24px 20px" };
+
+// 9:16: sized by height, so it fits on a laptop, and narrows with the box on a phone.
+const videoStyle = {
+  display: "block", margin: "0 auto", height: "min(60vh, 520px)", maxWidth: "100%", aspectRatio: "9 / 16",
+  objectFit: "contain", borderRadius: 8, background: "#000", border: "1px solid #1f2937"
+};
+
+const pauseOthers = (e) => e.currentTarget.closest("[data-help-body]")
+  ?.querySelectorAll("video").forEach((v) => { if (v !== e.currentTarget) v.pause(); });
 
 export default function HelpTooltip({ topic }) {
   const [open, setOpen] = useState(false);
   const content = CONTENT[topic];
+  const videos = HELP_VIDEOS[topic] || [];
+  const media = useMediaUrl(); // our own media domain where r2.dev is blocked
 
   const close = useCallback(() => setOpen(false), []);
 
@@ -289,41 +317,33 @@ export default function HelpTooltip({ topic }) {
         style={{
           display: "inline-flex", alignItems: "center", justifyContent: "center",
           width: 16, height: 16, borderRadius: "50%", fontSize: 10, fontWeight: 700,
-          background: "rgba(77,208,255,0.15)", border: "1px solid rgba(77,208,255,0.4)",
-          color: "var(--onyx-cyan)", cursor: "pointer", flexShrink: 0, lineHeight: 1,
+          background: "var(--help-q-bg, rgba(77,208,255,0.15))", border: "1px solid var(--help-q-edge, rgba(77,208,255,0.4))",
+          color: "var(--help-q-fg, var(--onyx-cyan))", cursor: "pointer", flexShrink: 0, lineHeight: 1,
           padding: 0, verticalAlign: "middle"
         }}
       >
         ?
       </button>
 
-      {open && (
-        <div style={overlayStyle} onClick={close}>
+      {open && createPortal(
+        <div style={overlayStyle} onClick={(e) => { e.stopPropagation(); close(); }}>
           <div style={modalStyle} onClick={(e) => e.stopPropagation()}>
             <button
               onClick={close}
-              style={{ position: "absolute", top: 12, right: 14, background: "none", border: "none", color: "#64748b", fontSize: 18, cursor: "pointer", lineHeight: 1 }}
+              style={{ position: "absolute", top: 12, right: 14, zIndex: 1, background: "none", border: "none", color: "#64748b", fontSize: 18, cursor: "pointer", lineHeight: 1 }}
             >
               ×
             </button>
-            <div style={{ fontSize: 13, fontWeight: 700, color: "#c4b5fd", marginBottom: 16, paddingRight: 24 }}>
+            <div style={{ fontSize: 13, fontWeight: 700, color: "#c4b5fd", padding: "20px 48px 16px 24px" }}>
               {content.title}
             </div>
-            {content.video && (
-              <div style={{ marginBottom: 14 }}>
-                <video
-                  src={content.video.src}
-                  poster={content.video.poster}
-                  controls
-                  preload="none"
-                  playsInline
-                  style={{ width: "100%", display: "block", borderRadius: 8, background: "#000", border: "1px solid #1f2937" }}
-                />
-                {content.video.caption && (
-                  <div style={{ fontSize: 11, color: "#94a3b8", marginTop: 6 }}>{content.video.caption}</div>
-                )}
+            <div data-help-body style={bodyStyle}>
+            {videos.map((v) => (
+              <div key={v.src} style={{ marginBottom: 14 }}>
+                <div style={{ fontSize: 12, fontWeight: 700, color: "#e2e8f0", marginBottom: 6 }}>{v.title}</div>
+                <video src={media(v.src)} poster={media(v.poster)} controls preload="none" playsInline onPlay={pauseOthers} style={videoStyle} />
               </div>
-            )}
+            ))}
             {content.sections.map((s, i) => (
               <div key={i} style={{ marginBottom: 14 }}>
                 <div style={{ fontSize: 10, fontWeight: 700, color: "#94a3b8", textTransform: "uppercase", letterSpacing: "1px", marginBottom: 6 }}>
@@ -345,8 +365,10 @@ export default function HelpTooltip({ topic }) {
                 )}
               </div>
             ))}
+            </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

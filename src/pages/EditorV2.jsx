@@ -39,6 +39,7 @@ import AssetsLibraryPanel from "../components/AssetsLibraryPanel.jsx";
 import AvatarPanel from "../components/AvatarPanel.jsx";
 import BrandingPanel from "../components/BrandingPanel.jsx";
 import MotionTemplatesModal from "../components/MotionTemplatesModal.jsx";
+import { setHelpHighlight } from "../utils/helpHighlight.js";
 import { templatesAvailable, brollInScene, reelNameFrom } from "../utils/motionTemplates.js";
 import { sceneFields, sceneClip, recipeField, storyOptions } from "../utils/storyReel.js";
 import { applyRedo, wasSaved, startRedo } from "../utils/redoScene.js";
@@ -285,6 +286,9 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
   const [uploadDragging, setUploadDragging] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [menu, setMenu] = useState(null); // "share" | "help" | null
+  // Help stays on (every ? yellow) until Help is pressed again, so the menu can be closed and a ? clicked.
+  const [helpOn, setHelpOn] = useState(false);
+  useEffect(() => { setHelpHighlight(helpOn); return () => setHelpHighlight(false); }, [helpOn]);
   const { ambassador } = useAmbassador();
   // Ambassador accounts don't get avatars (HeyGen; server-enforced), so the
   // Presenter workspace isn't offered to them.
@@ -453,7 +457,7 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
       </button>
       <HelpTooltip topic="export" />
       <div className="onyx-menu-wrap">
-        <button className="btn-secondary onyx-hbtn" aria-label="Help and feedback" aria-haspopup="menu" aria-expanded={menu === "help"} onClick={() => setMenu(m => m === "help" ? null : "help")}>Help</button>
+        <button className="btn-secondary onyx-hbtn" aria-label="Help and feedback" aria-haspopup="menu" aria-expanded={menu === "help"} aria-pressed={helpOn} onClick={() => { setHelpOn(!helpOn); setMenu(helpOn ? null : "help"); }}>Help</button>
         {menu === "help" && (
           <div className="onyx-menu" role="menu">
             <button role="menuitem" onClick={() => { setMenu(null); window.dispatchEvent(new CustomEvent("onyx-open-chat")); }}>Chat with support</button>
