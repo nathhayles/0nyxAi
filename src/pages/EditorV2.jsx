@@ -40,6 +40,7 @@ import AvatarPanel from "../components/AvatarPanel.jsx";
 import BrandingPanel from "../components/BrandingPanel.jsx";
 import MotionTemplatesModal from "../components/MotionTemplatesModal.jsx";
 import { setHelpHighlight } from "../utils/helpHighlight.js";
+import { musicToNewEnd } from "../utils/musicToNewEnd.js";
 import { templatesAvailable, brollInScene, reelNameFrom } from "../utils/motionTemplates.js";
 import { sceneFields, sceneClip, recipeField, storyOptions } from "../utils/storyReel.js";
 import { applyRedo, wasSaved, startRedo } from "../utils/redoScene.js";
@@ -4561,6 +4562,8 @@ export default function EditorV2() {
       pushHistorySnapshot();
       setScenes(prev => [...prev, { ...makeEmptyScene(newId, "Template"), mediaUrl: job.url, url: job.url, mediaType: "video", thumbnail: thumb, stockThumb: thumb, duration: seconds, trimStart: 0, trimEnd: seconds, sourceDuration: seconds }]);
       dispatch({ type: "ADD_CLIP", clip: makeClip({ trackKey: "video", sceneId: newId, startTime, duration: seconds, trimStart: 0, trimEnd: seconds, sourceDuration: seconds, src: job.url, type: "video", label: "Template" }) });
+      const music = job.endCard && musicToNewEnd(tracks, startTime, startTime + seconds);
+      if (music) dispatch({ type: "UPDATE_CLIP", ...music });
       setTimeout(() => { setActiveScene(newId); dispatch({ type: "SEEK", time: startTime }); }, 50);
     }
     setTitle(current => reelNameFrom(current, job.headline));

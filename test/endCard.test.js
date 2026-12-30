@@ -21,5 +21,5 @@ test("the Templates box offers the end card only when the server prices it, and 
   const box = readFileSync(new URL("../src/components/MotionTemplatesModal.jsx", import.meta.url), "utf8");
   assert.match(box, /config\.endCard && \["endcard", "End card"\]/);
   assert.match(box, /<EndCardForm /);
-  assert.match(readFileSync(new URL("../src/components/EndCardForm.jsx", import.meta.url), "utf8"), /onAdd\(\{ \.\.\.job, headline: "" \}\)/);
+  assert.match(readFileSync(new URL("../src/components/EndCardForm.jsx", import.meta.url), "utf8"), /onAdd\(\{ \.\.\.job, headline: "", endCard: true \}\)/);
 });

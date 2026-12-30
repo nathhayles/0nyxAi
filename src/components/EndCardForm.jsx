@@ -24,7 +24,7 @@ export default function EndCardForm({ price, brand, brandId, ratio, field, label
     const { jobId } = await startRender(fields, price.credits);
     setBusy("Waiting to render…");
     const job = await waitForRender(jobId, { onStatus: (s) => setBusy(s === "queued" ? "Waiting for other renders to finish…" : "Rendering (under a minute)…") });
-    onAdd({ ...job, headline: "" }); // a closing line is not a name for the reel
+    onAdd({ ...job, headline: "", endCard: true }); // a closing line is not a name for the reel
   });
 
   return (<>
