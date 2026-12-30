@@ -1,0 +1,41 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { HELP_VIDEOS } from "../src/utils/helpVideos.js";
+import { setHelpHighlight } from "../src/utils/helpHighlight.js";
+
+const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");
+const root = () => { const at = new Set(); return { setAttribute: (n) => at.add(n), removeAttribute: (n) => at.delete(n), has: (n) => at.has(n) }; };
+
+test("only Stick man and Templates have videos, each with a title, a file and a still under help/tutorials/", () => {
+  assert.deepEqual(Object.keys(HELP_VIDEOS).sort(), ["stickman", "templates"]);
+  for (const list of Object.values(HELP_VIDEOS)) for (const v of list) {
+    assert.ok(v.title);
+    assert.match(v.src, /^https:\/\/pub-[0-9a-f]+\.r2\.dev\/help\/tutorials\/[a-z0-9-]+-v\d+\.mp4$/);
+    assert.equal(v.poster, v.src.replace(/\.mp4$/, ".jpg"));
+  }
+});
+
+test("Help highlighting is one mark on the page, put on and taken off", () => {
+  const r = root();
+  setHelpHighlight(true, r); assert.ok(r.has("data-help-on"));
+  setHelpHighlight(false, r); assert.ok(!r.has("data-help-on"));
+});
+
+test("a video is not downloaded or started until played, and the pop-up sits above the Templates box", () => {
+  const tip = src("components/HelpTooltip.jsx");
+  assert.match(tip, /preload="none"/);
+  assert.doesNotMatch(tip, /autoPlay/);
+  assert.match(tip, /createPortal\(/);
+  const box = Number(/zIndex: (\d+)/.exec(src("components/MotionTemplatesModal.jsx"))[1]);
+  assert.ok(Number(/zIndex: (\d+)/.exec(tip)[1]) > box);
+});
+
+test("the new (?) buttons are in the two panels, and the editor's Help button drives the highlight and drops it on leaving", () => {
+  assert.match(src("components/StoryReelForm.jsx"), /<HelpTooltip topic="stickman" \/>/);
+  assert.match(src("components/MotionTemplatesModal.jsx"), /<HelpTooltip topic="templates" \/>/);
+  const editor = src("pages/EditorV2.jsx");
+  assert.match(editor, /aria-pressed=\{helpOn\}/);
+  assert.match(editor, /return \(\) => setHelpHighlight\(false\)/);
+  assert.match(src("styles/onyx.css"), /html\[data-help-on\]/);
+});

@@ -452,3 +452,9 @@
 @media (max-width: 640px) {
   .onyx-help-closed:not(.onyx-help-editor) { position: static !important; padding: 16px 20px 24px; }
 }
+
+/* The editor's Help button is on: every circled ? (HelpTooltip) is solid yellow. */
+html[data-help-on] { --help-q-bg: #ffd84d; --help-q-fg: #161100; --help-q-edge: #ffd84d; }
+html[data-help-on][data-theme="opal"] { --help-q-edge: #8a6100; }
+html[data-help-on] [aria-label="Help and feedback"] { border-color: #ffd84d; }
+html[data-help-on][data-theme="opal"] [aria-label="Help and feedback"] { border-color: #8a6100; }

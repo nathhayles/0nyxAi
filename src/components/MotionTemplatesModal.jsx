@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import FileManagerModal from "./FileManagerModal.jsx";
 import StoryReelForm from "./StoryReelForm.jsx";
+import HelpTooltip from "./HelpTooltip.jsx";
 import { storyOptions } from "../utils/storyReel.js";
 import { priceText, confirmText, draftText, previewImage, startRender, waitForRender, fileFromLibrary } from "../utils/motionTemplates.js";
 
@@ -89,6 +90,7 @@ export default function MotionTemplatesModal({ config, brand, brandId, ratio, on
           {[["promo", "Product promo"], ["story", "Stick man reel"]].map(([id, name]) => (
             <button key={id} type="button" className={kind === id ? "btn-primary" : "btn-secondary"} aria-pressed={kind === id} onClick={() => setKind(id)}>{name}</button>
           ))}
+          <span style={{ alignSelf: "center" }}><HelpTooltip topic="templates" /></span>
         </div>}
         {kind === "story" && story ? (
           <StoryReelForm config={config} options={story} brandId={brandId} ratio={ratio} onAdd={onAdd} onClose={onClose} />
