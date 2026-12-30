@@ -60,6 +60,7 @@ import { voicePiecesForVideoClip, karaokeFileTime } from "../utils/voiceoverExpo
 import { chunkKaraokeWords, activeBlockIndex, blockColourFor, contrastText } from "../utils/captionBlocks.js";
 import { previewGain, explainSilentGain } from "../utils/previewGain.js";
 import { trackLevel, clipFadeSeconds } from "../utils/audioLevels.js";
+import { sourceAudio, videoRow, applySourceAudio, keepRowSettings } from "../utils/videoRowAudio.js";
 import { queueNotice, applyQueueNotice, requestCancel, pollRenderJob, calmEnd, CANCELLED_TEXT } from "../utils/largeReelQueue.js";
 import { stripNarrationTags } from "../utils/narrationTags.js";
 import { TALKING_PRESENTER, PRESENTER_CAPABILITIES, presenterSceneBody } from "../utils/talkingPresenter.js";
@@ -1606,8 +1607,7 @@ function buildV2RenderRequest({ timelineState, scenes, globalMusicUrl, globalMus
       sfxUrl:            sfxClip?.src || scene.sfxUrl || null,
       sfxVolume:         trackLevel(sfxClip?.volume ?? sfxVolume ?? 80, sfxTrack),
       sfxItems:          sfxItems.length ? sfxItems : (scene.sfxUrl ? [{ url: scene.sfxUrl, volume: scene.sfxVolume ?? sfxVolume ?? 80, startTime: 0 }] : []),
-      sourceAudioVolume: scene.sourceAudioVolume ?? 100,
-      sourceAudioMuted:  scene.sourceAudioMuted ?? false,
+      ...sourceAudio(scene, videoTrack),   // the scene's Clip Audio with the VIDEO row's volume and mute
       // "fill" (default, crop-to-cover) vs "fit" (pad/letterbox) when this
       // scene's source doesn't match the reel's aspect ratio -- see the
       // Fill/Fit toggle in StoryboardPanel.jsx and render.js's scaleFilter().
@@ -2479,7 +2479,7 @@ export default function EditorV2() {
               || [...currentSceneIds].some(id => !savedVideoSceneIds.has(id));
             const mergedTracks = savedTracks.map(st => {
               if (st.key === "video" && videoNeedsRebuild)
-                return base.tracks.find(bt => bt.key === "video") ?? st;
+                return keepRowSettings(base.tracks.find(bt => bt.key === "video"), st);
               // Unconditionally rebuilding voiceover from `base` (rather than merging
               // with the saved track) is what keeps a saved reel from ever resurfacing
               // a stale/duplicate VO clip on reload — base.tracks always comes from the
@@ -2648,7 +2648,7 @@ export default function EditorV2() {
 
   useEffect(() => { const id = setInterval(() => saveNowRef.current?.(), 30000); return () => clearInterval(id); }, []);
 
-  // Nuclear sync: any change to scenes triggers a save 500 ms later.
+  // Nuclear sync: any change to scenes (or to the VIDEO row's mute and volume) triggers a save 500 ms later.
   // scenesRef is updated FIRST so saveNow always reads the latest scenes.
   const sceneSaveTimer = useRef(null);
   useEffect(() => {
@@ -2658,7 +2658,18 @@ export default function EditorV2() {
     sceneSaveTimer.current = setTimeout(() => {
       saveNowRef.current?.();
     }, 500);
-  }, [scenes, reelLoaded]);
+  }, [scenes, reelLoaded, videoRow(timelineState.tracks)?.muted, videoRow(timelineState.tracks)?.volume]);
+
+  // Muting or turning down a clip is heard at once, on whichever clip each preview video is showing, playing or not.
+  useEffect(() => {
+    const row = videoRow(timelineState.tracks);
+    for (const [wrapper, video] of [[uploadSlotARef.current, uploadVideoRef.current], [uploadSlotBRef.current, uploadVideoRef2.current]]) {
+      if (!video) continue;
+      const clips = row?.clips || [], src = video.getAttribute("data-src");
+      const clip = clips.find(c => c.id === wrapper?.getAttribute("data-clip-id") && (c.src || c.url || c.mediaUrl) === src) || clips.find(c => (c.src || c.url || c.mediaUrl) === src);
+      if (clip) applySourceAudio(video, scenes.find(s => s.id === clip.sceneId), clip, livePlayheadRef.current, row);
+    }
+  }, [scenes, timelineState.tracks]);
 
   // Auto-title for reels that never went through Create.jsx's own auto-title
   // call (a blank "New Reel" built up scene-by-scene via the Storyboard
@@ -3068,7 +3079,7 @@ export default function EditorV2() {
         const { cur: curUpload } = getUploadSlots();
         if (curUpload.wrapper) curUpload.wrapper.style.visibility = 'visible';
         syncOverlay(curUpload.img, curUpload.video, arollSrc, arollLocalTime,
-          !!arollScene?.sourceAudioMuted, sourceAudioVolumeAt(arollScene, videoClipScrub, ph), arollScene?.fitMode, arollScene);
+          sourceAudio(arollScene, videoRow(tracksRef.current)).sourceAudioMuted, sourceAudioVolumeAt(arollScene, videoClipScrub, ph, videoRow(tracksRef.current)), arollScene?.fitMode, arollScene);
       } else {
         // No A-roll clip active at all (B-roll can outlive A-roll's own
         // clip — see clip_broll_1 on reel 9c3ed13d spanning 2.1875-21.1875
@@ -3097,8 +3108,8 @@ export default function EditorV2() {
       if (slotA) slotA.style.visibility = 'hidden';
       if (slotB) slotB.style.visibility = 'hidden';
       const arollScene = scenes.find(s => s.id === clip?.sceneId);
-      const muted = !!arollScene?.sourceAudioMuted;
-      const volume = sourceAudioVolumeAt(arollScene, clip, ph);
+      const muted = sourceAudio(arollScene, videoRow(tracksRef.current)).sourceAudioMuted;
+      const volume = sourceAudioVolumeAt(arollScene, clip, ph, videoRow(tracksRef.current));
       const fitMode = arollScene?.fitMode;
 
       const { cur: curUp, nxt: nxtUp } = getUploadSlots();
@@ -3374,8 +3385,7 @@ export default function EditorV2() {
           // share code with syncOverlay, so needed its own one-line fix.
           vidEl.style.objectFit = arollScene?.fitMode === "fit" ? "contain" : "cover";
           vidEl.style.objectPosition = previewObjectPosition(arollScene, vidEl.style.objectFit);
-          vidEl.muted = !!arollScene?.sourceAudioMuted;
-          vidEl.volume = sourceAudioVolumeAt(arollScene, videoClip, newPH);
+          applySourceAudio(vidEl, scenesRef.current.find(s => s.id === videoClip.sceneId), videoClip, newPH, videoRow(tracksRef.current));
           if (vidEl.getAttribute('data-src') !== arollSrc) {
             vidEl.src = arollSrc;
             vidEl.setAttribute('data-src', arollSrc);
@@ -3489,8 +3499,6 @@ export default function EditorV2() {
 
             const { cur: curUpT, nxt: nxtUpT } = getUploadSlotsTick();
             const clipScene = scenes.find(s => s.id === clip.sceneId);
-            const upMuted = !!clipScene?.sourceAudioMuted;
-            const upVolume = sourceAudioVolumeAt(clipScene, clip, newPH);
 
             if (previewSrcRef.current !== clipSrc && !transitioningRef.current) {
               const outgoingSrc = previewSrcRef.current;
@@ -3524,8 +3532,7 @@ export default function EditorV2() {
                 // for why this changed (a scene's real embedded audio, e.g.
                 // an uploaded clip or a reframe360 render, was previously
                 // inaudible in the editor no matter what).
-                vidEl.muted = upMuted;
-                vidEl.volume = upVolume;
+                applySourceAudio(vidEl, scenesRef.current.find(s => s.id === clip.sceneId), clip, newPH, videoRow(tracksRef.current));
                 vidEl.onerror = () => { vidEl.onerror = null; vidEl.oncanplay = null; transitioningRef.current = false; };
                 // Calling .play() synchronously right after .load() races the
                 // browser's own readiness state (readyState resets to
@@ -3554,7 +3561,8 @@ export default function EditorV2() {
               const localTime = (newPH - clip.startTime) * clipSpeed + clip.trimStart;
               if (Math.abs(curUpT.video.currentTime - localTime) > 0.3) curUpT.video.currentTime = localTime;
               curUpT.video.playbackRate = clipSpeed;
-              curUpT.video.volume = sourceAudioVolumeAt(clipScene, clip, newPH); // every tick: the volume envelope moves while playing
+              // every tick, from the refs: the volume line moves, and a mute takes effect while playing
+              applySourceAudio(curUpT.video, scenesRef.current.find(s => s.id === clip.sceneId), clip, newPH, videoRow(tracksRef.current));
               if (curUpT.video.paused) curUpT.video.play().catch(err => console.error("[preview] play() failed for A-roll upload:", err));
             }
             skipArollSync = true;

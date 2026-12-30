@@ -7,6 +7,7 @@ import { creditErrorMessage } from "../utils/creditErrors.js";
 import { fetchRenderQuote } from "../utils/renderQuote.js";
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures } from "../utils/ambassador.js";
+import { sourceAudio, videoRow } from "../utils/videoRowAudio.js";
 
 // TikTok deliberately excluded from this mobile flow -- its publish call
 // requires privacy_level + content-disclosure toggles (real platform
@@ -268,6 +269,7 @@ export default function Review() {
         trimStart: s.trimStart ?? 0,
         trimEnd: s.trimEnd ?? s.duration ?? null,
         voiceoverUrl: s.voiceoverUrl || null,
+        ...sourceAudio(s, videoRow(reel?.timeline?.tracks)),
         narration: s.narration || null,
         // captionsEnabled defaults true whenever there's narration text to
         // burn, rather than trusting the stored flag alone -- confirmed

@@ -41,13 +41,15 @@ describe("wiring in the editor", () => {
   const read = (p) => readFile(new URL(p, import.meta.url), "utf8");
   test("every place that sets a scene video's volume goes through the helper (5 sites: 2 scrub, play loop, transition, same-clip tick)", async () => {
     const src = await read("../src/pages/EditorV2.jsx");
-    assert.equal((src.match(/sourceAudioVolumeAt\(/g) || []).length, 5);
+    // the two scrub paths call the helper; the three playing paths call applySourceAudio, which uses it and sets mute too
+    assert.equal((src.match(/sourceAudioVolumeAt\(/g) || []).length, 2);
+    assert.equal((src.match(/applySourceAudio\((vidEl|curUpT\.video),/g) || []).length, 3);
     assert.doesNotMatch(src, /sourceAudioVolume \?\? 100\) \/ 100/, "a raw preview read of sourceAudioVolume would skip the volume points again (the export payload read is fine)");
   });
   test("continuous playback: the 'same clip still active' A-roll upload branch sets the volume EVERY tick (the envelope moves while playing)", async () => {
     const src = await read("../src/pages/EditorV2.jsx");
     const i = src.indexOf("Same clip still active -- keep the current slot's playback in sync.");
     assert.ok(i > 0, "branch found");
-    assert.match(src.slice(i, i + 900), /curUpT\.video\.volume = sourceAudioVolumeAt\(clipScene, clip, newPH\)/);
+    assert.match(src.slice(i, i + 900), /applySourceAudio\(curUpT\.video, .*clip, newPH, videoRow\(tracksRef\.current\)\)/);
   });
 });

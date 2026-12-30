@@ -4,6 +4,7 @@ import HelpTooltip from "../components/HelpTooltip.jsx";
 import { purchasesAllowed, storeSafeMessage } from "../utils/nativeApp.js";
 import { Plus, FolderPlus, Folder, FolderOpen, MoreHorizontal, Pencil, Type, Link2, Download, Send, Trash2, Search, Film } from "lucide-react";
 import "../styles/dashboard.css";
+import { sourceAudio, videoRow } from "../utils/videoRowAudio.js";
 
 const isMobileDevice = () =>
   window.innerWidth < 1024 ||
@@ -118,7 +119,8 @@ export default function Dashboard() {
     const reelRes = await fetch(`/api/reels/${id}`, { headers });
     const reel = await reelRes.json();
     if (!reel.scenes || !reel.scenes.length) { alert("No scenes in this reel yet."); return null; }
-    const scenes = reel.scenes.filter(s => s.url || s.mediaUrl).map(s => ({ type: s.mediaType || "video", url: s.url || s.mediaUrl, duration: s.duration || 3, voiceoverUrl: s.voiceoverUrl || null }));
+    const row = videoRow(reel.timeline?.tracks);
+    const scenes = reel.scenes.filter(s => s.url || s.mediaUrl).map(s => ({ type: s.mediaType || "video", url: s.url || s.mediaUrl, duration: s.duration || 3, voiceoverUrl: s.voiceoverUrl || null, ...sourceAudio(s, row) }));
     const renderRes = await fetch("/api/render", { method: "POST", headers, body: JSON.stringify({ scenes, renderMode }) });
     return renderRes.json();
   }
