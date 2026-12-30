@@ -1,0 +1,115 @@
+// Stick man reel: a topic or a script becomes lines you edit, each with its facts to check beside it, then a render.
+import React, { useEffect, useState } from "react";
+import { priceText, confirmText, waitForRender } from "../utils/motionTemplates.js";
+import { fromDraft, editLine, staleLines, withFacts, spokenSeconds, renderMinutes, loadSayings, saveSayings, draftReel, listFacts, sayWord, startStory } from "../utils/storyReel.js";
+
+const field = { width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 8, border: "1px solid var(--st-edge,#2b3442)", background: "var(--st-well,rgba(0,0,0,.25))", color: "inherit", fontFamily: "inherit", fontSize: 13 };
+const label = { display: "block", fontSize: 11.5, fontWeight: 600, margin: "10px 0 4px", opacity: 0.8 };
+const LOOK_NAMES = { whiteboard: "Whiteboard", chalkboard: "Chalkboard" };
+const DRAFT_KEY = "onyx-story-draft";   // so closing the box by accident does not lose an edited script
+const saved = () => { try { return JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "null"); } catch { return null; } };
+
+export default function StoryReelForm({ config, options, brandId, ratio, onAdd, onClose }) {
+  const [mode, setMode] = useState("topic");
+  const [text, setText] = useState(saved()?.text || "");
+  const [lines, setLines] = useState(saved()?.lines || []);
+  const [look, setLook] = useState("whiteboard");
+  const [voice, setVoice] = useState(options.voices[0]?.id || "");
+  const [sayings, setSayings] = useState(() => loadSayings());
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => { saveSayings(sayings); }, [sayings]);
+  useEffect(() => { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ text, lines })); } catch { /* private window */ } }, [text, lines]);
+
+  const run = async (what, work) => {
+    setBusy(what); setError("");
+    try { await work(); } catch (err) { setError(err.message); }
+    setBusy("");
+  };
+  const draft = () => run("Writing the script…", async () => {
+    const { storyboard } = await draftReel(mode === "topic" ? { topic: text } : { script: text });
+    setLines(fromDraft(storyboard));
+  });
+  const relist = () => run("Listing the facts…", async () => setLines(withFacts(lines, await listFacts(lines))));
+  const hear = (entry) => run("Fetching the sound…", async () => {
+    const url = URL.createObjectURL(await sayWord({ ...entry, voice }));
+    const audio = new Audio(url);
+    audio.onended = () => URL.revokeObjectURL(url);
+    await audio.play();
+  });
+  const render = () => run("Sending…", async () => {
+    const { jobId } = await startStory({ lines, look, voice, sayings, brandId }, config.credits);
+    const wait = `about ${renderMinutes(spokenSeconds(lines))} minutes`;
+    setBusy("Waiting to render…");
+    const job = await waitForRender(jobId, { onStatus: (s) => setBusy(s === "queued" ? "Waiting for another reel to finish…" : `Recording and drawing (${wait})…`) });
+    try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* private window */ }
+    onAdd(job);
+  });
+
+  const stale = staleLines(lines);
+  const seconds = spokenSeconds(lines);
+  const setSaying = (i, change) => setSayings(sayings.map((s, j) => (j === i ? { ...s, ...change } : s)));
+  return (
+    <div style={{ width: "100%" }}>
+      <p style={{ fontSize: 12, opacity: 0.7, margin: "4px 0 0" }}>Up to 60 seconds, 9:16, drawn stick figures. No AI video is used.{ratio !== "9:16" ? ` Your reel is ${ratio}, so the clip would be cropped.` : ""}</p>
+      <div style={{ display: "flex", gap: 14, margin: "10px 0 4px", fontSize: 12.5 }}>
+        {[["topic", "Type a topic"], ["script", "Paste a script"]].map(([id, name]) => (
+          <label key={id} style={{ cursor: "pointer" }}><input type="radio" name="story-from" checked={mode === id} onChange={() => setMode(id)} /> {name}</label>
+        ))}
+      </div>
+      <textarea aria-label={mode === "topic" ? "Topic" : "Script"} rows={mode === "topic" ? 2 : 5} maxLength={mode === "topic" ? 300 : 900} style={{ ...field, resize: "vertical" }}
+        placeholder={mode === "topic" ? "What should the reel explain?" : "Paste your script. Its words are kept as they are."} value={text} onChange={(e) => setText(e.target.value)} />
+      <button className="btn-secondary" style={{ marginTop: 6 }} disabled={!text.trim() || !!busy} onClick={draft}>{lines.length ? "Write it again" : "Write the script"}</button>
+
+      {lines.length > 0 && (
+        <>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 12, ...label, marginTop: 16 }}>
+            <span style={{ flex: "2 1 300px" }}>Script (edit anything)</span><span style={{ flex: "1 1 220px" }}>Facts to check before you render</span>
+          </div>
+          {lines.map((line, i) => (
+            <div key={i} style={{ display: "flex", flexWrap: "wrap", gap: 12, padding: "8px 0", borderTop: "1px solid var(--st-edge,#2b3442)" }}>
+              <div style={{ flex: "2 1 300px" }}>
+                <input aria-label={`Title ${i + 1}`} style={{ ...field, fontWeight: 700, marginBottom: 4 }} maxLength={30} value={line.title} onChange={(e) => setLines(editLine(lines, i, { title: e.target.value }))} />
+                <textarea aria-label={`Line ${i + 1}`} rows={2} maxLength={160} style={{ ...field, resize: "vertical" }} value={line.say} onChange={(e) => setLines(editLine(lines, i, { say: e.target.value }))} />
+                {lines.length > 2 && <button type="button" style={{ background: "none", border: "none", color: "inherit", opacity: 0.6, cursor: "pointer", fontSize: 11.5, padding: 0 }} onClick={() => setLines(lines.filter((_, j) => j !== i))}>Remove this line</button>}
+              </div>
+              <div style={{ flex: "1 1 220px", fontSize: 12 }}>
+                {stale.includes(i) && <p style={{ margin: "0 0 4px", color: "var(--st-amb,#ffb547)" }}>You changed this line: these facts are for the old wording.</p>}
+                {line.facts.length ? <ul style={{ margin: 0, paddingLeft: 16 }}>{line.facts.map((f, j) => <li key={j}>{f}</li>)}</ul> : <span style={{ opacity: 0.5 }}>No facts listed</span>}
+              </div>
+            </div>
+          ))}
+          {stale.length > 0 && <button className="btn-secondary" disabled={!!busy} onClick={relist}>List the facts again</button>}
+          <p style={{ fontSize: 11.5, opacity: 0.6 }}>The list is made by AI and can miss things. About {Math.round(seconds)} seconds of speech{seconds > 60 ? ", which is too long: remove or shorten lines" : ""}.</p>
+
+          <label style={label}>Words to say differently (Cebu, Oslob and lechon are already set)</label>
+          {sayings.map((s, i) => (
+            <div key={i} style={{ display: "flex", gap: 6, marginBottom: 4 }}>
+              <input aria-label={`Word ${i + 1}`} style={{ ...field, flex: 1 }} placeholder="Word" maxLength={30} value={s.word} onChange={(e) => setSaying(i, { word: e.target.value })} />
+              <input aria-label={`Say it like ${i + 1}`} style={{ ...field, flex: 2 }} placeholder="How it sounds, e.g. seh boo" maxLength={60} value={s.saidAs} onChange={(e) => setSaying(i, { saidAs: e.target.value })} />
+              <button type="button" className="btn-secondary" disabled={!s.word.trim() || !!busy} onClick={() => hear(s)}>Hear it</button>
+              <button type="button" className="btn-secondary" aria-label={`Remove word ${i + 1}`} onClick={() => setSayings(sayings.filter((_, j) => j !== i))}>✕</button>
+            </div>
+          ))}
+          <button type="button" className="btn-secondary" style={{ fontSize: 12 }} onClick={() => setSayings([...sayings, { word: "", saidAs: "" }])}>Add a word</button>
+
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+            <div><label style={label}>Look</label>
+              <select aria-label="Look" style={field} value={look} onChange={(e) => setLook(e.target.value)}>{options.looks.map((l) => <option key={l} value={l}>{LOOK_NAMES[l] || l}</option>)}</select></div>
+            <div><label style={label}>Voice</label>
+              <select aria-label="Voice" style={field} value={voice} onChange={(e) => setVoice(e.target.value)}>{options.voices.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select></div>
+          </div>
+          <p style={{ fontSize: 12.5, fontWeight: 600, margin: "14px 0 8px" }}>{priceText(config)}</p>
+        </>
+      )}
+      {error && <p role="alert" style={{ color: "var(--st-danger,#ff8a8a)", fontSize: 12.5 }}>{error}</p>}
+      {busy && <p style={{ fontSize: 12.5 }}>{busy}</p>}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+        {lines.length > 0 && <button className="btn-primary" disabled={!!busy || seconds > 60 || lines.some((l) => !l.say.trim())} onClick={render}>{confirmText(config)}</button>}
+        <button className="btn-secondary" onClick={onClose}>Close</button>
+      </div>
+      {busy && <p style={{ fontSize: 11.5, opacity: 0.6 }}>If you close this, a started render still finishes and appears in your Library.</p>}
+    </div>
+  );
+}

@@ -1,12 +1,17 @@
 // Product promo template: fill in the fields, preview one frame free, then render and add it to the reel.
 import React, { useEffect, useState } from "react";
 import FileManagerModal from "./FileManagerModal.jsx";
+import StoryReelForm from "./StoryReelForm.jsx";
+import { storyOptions } from "../utils/storyReel.js";
 import { priceText, confirmText, draftText, previewImage, startRender, waitForRender, fileFromLibrary } from "../utils/motionTemplates.js";
 
 const field = { width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 8, border: "1px solid var(--st-edge,#2b3442)", background: "var(--st-well,rgba(0,0,0,.25))", color: "inherit", fontFamily: "inherit", fontSize: 13 };
 const label = { display: "block", fontSize: 11.5, fontWeight: 600, margin: "10px 0 4px", opacity: 0.8 };
 
 export default function MotionTemplatesModal({ config, brand, brandId, ratio, onAdd, onClose }) {
+  const [kind, setKind] = useState("promo");         // which template is open
+  const [story, setStory] = useState(null);           // voices and looks, when the server offers stick man reels
+  useEffect(() => { storyOptions().then(setStory); }, []);
   const [about, setAbout] = useState("");
   const [headline, setHeadline] = useState("");
   const [price, setPrice] = useState("");
@@ -80,6 +85,14 @@ export default function MotionTemplatesModal({ config, brand, brandId, ratio, on
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.65)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
       <div role="dialog" aria-label="Templates" style={{ width: 720, maxWidth: "100%", maxHeight: "92vh", overflow: "auto", background: "var(--st-menu,#121822)", color: "var(--onyx-text,#e8edf5)", border: "1px solid var(--st-edge,#2b3442)", borderRadius: 14, padding: 18, display: "flex", gap: 18, flexWrap: "wrap" }}>
+        {story && <div style={{ display: "flex", gap: 8, width: "100%" }}>
+          {[["promo", "Product promo"], ["story", "Stick man reel"]].map(([id, name]) => (
+            <button key={id} type="button" className={kind === id ? "btn-primary" : "btn-secondary"} aria-pressed={kind === id} onClick={() => setKind(id)}>{name}</button>
+          ))}
+        </div>}
+        {kind === "story" && story ? (
+          <StoryReelForm config={config} options={story} brandId={brandId} ratio={ratio} onAdd={onAdd} onClose={onClose} />
+        ) : (<>
         <div style={{ flex: "1 1 340px" }}>
           <h3 style={{ margin: 0 }}>Product promo template</h3>
           <p style={{ fontSize: 12, opacity: 0.7, margin: "4px 0 0" }}>About 5 to 13 seconds, 9:16. No AI video is used.{ratio !== "9:16" ? ` Your reel is ${ratio}, so the clip would be cropped.` : ""}</p>
@@ -128,6 +141,7 @@ export default function MotionTemplatesModal({ config, brand, brandId, ratio, on
             ? <img src={preview} alt="Preview of an early frame" style={{ width: 270, borderRadius: 10 }} />
             : <div style={{ width: 270, height: 480, borderRadius: 10, border: "1px dashed var(--onyx-border,#2b3442)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, opacity: 0.6, textAlign: "center", padding: 12, boxSizing: "border-box" }}>Preview shows one frame from the start of the clip</div>}
         </div>
+        </>)}
       </div>
       {picking && <FileManagerModal onClose={() => setPicking(null)} pick={{ kind: FIELDS[picking].kind, max: FIELDS[picking].max, title: FIELDS[picking].title, onPick: (items) => useLibrary(picking, items) }} />}
     </div>
