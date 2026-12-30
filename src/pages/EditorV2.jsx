@@ -38,6 +38,8 @@ import SfxPanel from "../components/SfxPanel.jsx";
 import AssetsLibraryPanel from "../components/AssetsLibraryPanel.jsx";
 import AvatarPanel from "../components/AvatarPanel.jsx";
 import BrandingPanel from "../components/BrandingPanel.jsx";
+import MotionTemplatesModal from "../components/MotionTemplatesModal.jsx";
+import { templatesAvailable, brollInScene } from "../utils/motionTemplates.js";
 import HelpTooltip from "../components/HelpTooltip.jsx";
 import ChatBot from "../components/ChatBot.jsx";
 import Toast from "../components/Toast.jsx";
@@ -271,7 +273,7 @@ function OnyxMark() {
 }
 
 // ── Toolbar ───────────────────────────────────────────────────────────────────
-function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags, onTagsChange, saved, theme, onThemeToggle, onExport, onMagicResize, onShare, onPublish, onSave, onAddScene, toast, brandId, activeTab, onTab, onToggleTheme }) {
+function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags, onTagsChange, saved, theme, onThemeToggle, onExport, onMagicResize, onShare, onPublish, onSave, onAddScene, onTemplates, toast, brandId, activeTab, onTab, onToggleTheme }) {
   const [editing, setEditing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadDragging, setUploadDragging] = useState(false);
@@ -371,6 +373,11 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
           "the create action" without competing with Export's primary
           weight (both used to be the same gradient, diluting the
           hierarchy -- editor-chrome-visual-polish pass 2026-08-28). */}
+      {onTemplates && (
+        <button onClick={onTemplates} className="btn-secondary" style={{ padding: "5px 11px", fontWeight: 600, fontSize: 11.5, fontFamily: "inherit" }}>
+          Templates
+        </button>
+      )}
       <button data-tip="editor.addScene" onClick={onAddScene} className="btn-secondary" style={{ borderColor: "var(--onyx-cyan,#4dd0ff)", color: "var(--onyx-cyan,#4dd0ff)", padding: "5px 11px", fontWeight: 600, fontSize: 11.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 5 }}>
         + Add Scene
       </button>
@@ -4459,6 +4466,37 @@ export default function EditorV2() {
     dispatch({ type: "SEEK", time: startTime });
   }, [scenes, timelineState.tracks, dispatch, pushHistorySnapshot]);
 
+  // Motion templates: the button only exists when the server offers them to this account.
+  const [templatesConfig, setTemplatesConfig] = useState(null);
+  const [showTemplates, setShowTemplates] = useState(false);
+  useEffect(() => { templatesAvailable().then(setTemplatesConfig); }, []);
+
+  // A finished template clip becomes a new scene at the end of the reel. A see-through one (job.overlay)
+  // goes over the current scene as B-roll instead, after asking if that would replace B-roll already there.
+  const addTemplateClip = useCallback((job) => {
+    const seconds = job.seconds || 6;
+    const tracks = timelineState.tracks;
+    if (job.overlay) {
+      const video = tracks?.find(t => t.key === "video")?.clips.find(c => c.sceneId === activeScene);
+      if (!video) { toast.show("Select a scene first. The clip is saved in your Library.", "info"); return; }
+      const existing = brollInScene(tracks, activeScene);
+      if (existing.length && !window.confirm("This scene already has B-roll. Replace it with the template overlay?")) return;
+      pushHistorySnapshot();
+      existing.forEach(c => dispatch({ type: "DELETE_CLIP", clipId: c.id }));
+      dispatch({ type: "ADD_CLIP", clip: makeClip({ trackKey: "broll", startTime: video.startTime, duration: seconds, trimStart: 0, trimEnd: seconds, sourceDuration: seconds, src: job.url, type: "video", label: "Template" }) });
+    } else {
+      const newId = typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : `sc_${Date.now().toString(36)}`;
+      const startTime = (tracks?.find(t => t.key === "video")?.clips || []).reduce((max, c) => Math.max(max, (c.startTime || 0) + ((c.trimEnd || 0) - (c.trimStart || 0))), 0);
+      const thumb = job.thumbnailUrl || job.url;
+      pushHistorySnapshot();
+      setScenes(prev => [...prev, { ...makeEmptyScene(newId, "Template"), mediaUrl: job.url, url: job.url, mediaType: "video", thumbnail: thumb, stockThumb: thumb, duration: seconds, trimStart: 0, trimEnd: seconds, sourceDuration: seconds }]);
+      dispatch({ type: "ADD_CLIP", clip: makeClip({ trackKey: "video", sceneId: newId, startTime, duration: seconds, trimStart: 0, trimEnd: seconds, sourceDuration: seconds, src: job.url, type: "video", label: "Template" }) });
+      setTimeout(() => { setActiveScene(newId); dispatch({ type: "SEEK", time: startTime }); }, 50);
+    }
+    setShowTemplates(false);
+    toast.show("Template added to your reel.", "success");
+  }, [timelineState.tracks, activeScene, dispatch, pushHistorySnapshot, toast]);
+
   useEffect(() => {
     const handler = () => addScene();
     window.addEventListener("onyx-add-scene", handler);
@@ -5024,6 +5062,9 @@ export default function EditorV2() {
       )}
 
       <div className="onyx-shell">
+        {showTemplates && templatesConfig && (
+          <MotionTemplatesModal config={templatesConfig} brand={brand} brandId={selectedBrandId} ratio={ratio} onAdd={addTemplateClip} onClose={() => setShowTemplates(false)} />
+        )}
         <Toolbar
           activeTab={activeMenu}
           onTab={key => { setActiveMenu(key); setSidebarOpen(true); }}
@@ -5036,6 +5077,7 @@ export default function EditorV2() {
           onSave={saveNow}
           toast={toast}
           onAddScene={() => window.dispatchEvent(new CustomEvent('onyx-add-scene'))}
+          onTemplates={templatesConfig ? () => setShowTemplates(true) : null}
           onMagicResize={() => setMagicResizeOpen(true)}
           onExport={async () => {
               if (exportInFlightRef.current) return;
