@@ -4,13 +4,21 @@ import { getAuthHeaders } from "./auth.js";
 const BASE = "/api/motion-templates";
 const defaults = { fetchFn: (...a) => fetch(...a), getHeaders: getAuthHeaders };
 
+const credit = (n) => (n === 1 ? "1 credit" : `${n} credits`);
 export const priceText = ({ credits, standardCredits, free }) =>
-  free ? `Free for your account (others pay ${standardCredits} credits).` : `This render costs ${credits} credits, taken when you confirm and refunded if it fails.`;
-export const confirmText = ({ credits, free }) => (free ? "Render (free)" : `Render for ${credits} credits`);
+  free ? `Free for your account (others pay ${credit(standardCredits)}).` : `This render costs ${credit(credits)}, taken when you confirm and refunded if it fails.`;
+export const confirmText = ({ credits, free }) => (free ? "Render (free)" : `Render for ${credit(credits)}`);
 
 // confirmCredits present = a real render; absent = the free preview (which needs no sound).
-export function buildForm({ headline, price, url = "", brandColor, images, logo, audio, video, videoStart, brandId }, { confirmCredits } = {}) {
+export function buildForm({ template, button = "", headline, price, url = "", brandColor, images, logo, audio, video, videoStart, brandId }, { confirmCredits } = {}) {
   const form = new FormData();
+  if (template === "endcard") {   // no pictures, sound or video of its own
+    for (const [key, value] of Object.entries({ template, headline, button, url, brandColor })) form.set(key, value);
+    if (brandId) form.set("brandId", brandId);
+    if (logo) form.set("logo", logo);
+    if (confirmCredits != null) form.set("confirmCredits", String(confirmCredits));
+    return form;
+  }
   form.set("headline", headline);
   form.set("price", price);
   form.set("url", url);
