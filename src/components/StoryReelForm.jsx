@@ -16,13 +16,21 @@ export default function StoryReelForm({ config, options, brandId, ratio, newReel
   const [lines, setLines] = useState(saved()?.lines || []);
   const [instructions, setInstructions] = useState(saved()?.instructions || "");
   const [look, setLook] = useState("whiteboard");
-  const [voice, setVoice] = useState(options.voices[0]?.id || "");
+  // the languages the server offers; an older server only lists English voices
+  const languages = options.languages || [{ code: "en-US", label: "English", rate: 13, voices: options.voices }];
+  const [code, setCode] = useState(saved()?.code || "en-US");
+  const [draftCode, setDraftCode] = useState(saved()?.draftCode || "en-US");   // the language the lines are in
+  const language = languages.find((l) => l.code === code) || languages[0];
+  const english = language.code.startsWith("en");
+  const [voice, setVoice] = useState(language.voices[0]?.id || "");
   const [sayings, setSayings] = useState(() => loadSayings());
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => { saveSayings(sayings); }, [sayings]);
-  useEffect(() => { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ text, lines, instructions })); } catch { /* private window */ } }, [text, lines, instructions]);
+  useEffect(() => { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ text, lines, instructions, code, draftCode })); } catch { /* private window */ } }, [text, lines, instructions, code, draftCode]);
+  const chooseLanguage = (next) => { setCode(next); setVoice(languages.find((l) => l.code === next)?.voices[0]?.id || ""); };
+  const otherLanguage = lines.length > 0 && draftCode.slice(0, 2) !== code.slice(0, 2);
 
   const run = async (what, work) => {
     setBusy(what); setError("");
@@ -30,10 +38,11 @@ export default function StoryReelForm({ config, options, brandId, ratio, newReel
     setBusy("");
   };
   const draft = () => run("Writing the script…", async () => {
-    const { storyboard } = await draftReel(mode === "topic" ? { topic: text, instructions } : { script: text });
+    const { storyboard } = await draftReel(mode === "topic" ? { topic: text, instructions, language: code } : { script: text, language: code });
     setLines(fromDraft(storyboard));
+    setDraftCode(code);
   });
-  const relist = () => run("Listing the facts…", async () => setLines(withFacts(lines, await listFacts(lines))));
+  const relist = () => run("Listing the facts…", async () => { const found = await listFacts(lines, code); setLines(withFacts(lines, found.facts, found.english)); });
   const hear = (entry) => run("Fetching the sound…", async () => {
     const url = URL.createObjectURL(await sayWord({ ...entry, voice }));
     const audio = new Audio(url);
@@ -42,7 +51,7 @@ export default function StoryReelForm({ config, options, brandId, ratio, newReel
   });
   const render = () => run("Sending…", async () => {
     const { jobId } = await startStory({ lines, look, voice, sayings, brandId, newReel }, config.credits);
-    const wait = `about ${renderMinutes(spokenSeconds(lines))} minutes`;
+    const wait = `about ${renderMinutes(spokenSeconds(lines, language.rate))} minutes`;
     setBusy("Waiting to render…");
     const job = await waitForRender(jobId, { onStatus: (s) => setBusy(s === "queued" ? "Waiting for another reel to finish…" : `Recording and drawing (${wait})…`) });
     try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* private window */ }
@@ -50,18 +59,20 @@ export default function StoryReelForm({ config, options, brandId, ratio, newReel
   });
 
   const stale = staleLines(lines);
-  const seconds = spokenSeconds(lines);
+  const seconds = spokenSeconds(lines, language.rate);
   const setSaying = (i, change) => setSayings(sayings.map((s, j) => (j === i ? { ...s, ...change } : s)));
   return (
     <div style={{ width: "100%" }}>
       <p style={{ fontSize: 12, opacity: 0.7, margin: "4px 0 0" }}>Up to 60 seconds, 9:16, drawn stick figures. No AI video is used.{!newReel && ratio !== "9:16" ? ` Your reel is ${ratio}, so the clip would be cropped.` : ""}</p>
+      <label style={label} htmlFor="story-language">Language</label>
+      <select id="story-language" style={{ ...field, width: "auto" }} value={code} onChange={(e) => chooseLanguage(e.target.value)}>{languages.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}</select>
       <div style={{ display: "flex", gap: 14, margin: "10px 0 4px", fontSize: 12.5 }}>
         {[["topic", "Type a topic"], ["script", "Paste a script"]].map(([id, name]) => (
           <label key={id} style={{ cursor: "pointer" }}><input type="radio" name="story-from" checked={mode === id} onChange={() => setMode(id)} /> {name}</label>
         ))}
       </div>
-      <textarea aria-label={mode === "topic" ? "Topic" : "Script"} rows={mode === "topic" ? 2 : 5} maxLength={mode === "topic" ? 300 : 900} style={{ ...field, resize: "vertical" }}
-        placeholder={mode === "topic" ? "What should the reel explain?" : "Paste your script. Its words are kept as they are."} value={text} onChange={(e) => setText(e.target.value)} />
+      <textarea aria-label={mode === "topic" ? "Topic" : "Script"} rows={mode === "topic" ? 2 : 5} maxLength={mode === "topic" ? 300 : language.wide ? 450 : 900} style={{ ...field, resize: "vertical" }}
+        dir="auto" placeholder={mode === "topic" ? "What should the reel explain?" : "Paste your script, in the language chosen above. Its words are kept as they are."} value={text} onChange={(e) => setText(e.target.value)} />
       {mode === "topic" && (
         <>
           <label style={label} htmlFor="story-instructions">Instructions for the writer (optional)</label>
@@ -73,13 +84,14 @@ export default function StoryReelForm({ config, options, brandId, ratio, newReel
       {lines.length > 0 && (
         <>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 12, ...label, marginTop: 16 }}>
-            <span style={{ flex: "2 1 300px" }}>Script (edit anything)</span><span style={{ flex: "1 1 220px" }}>Facts to check before you render</span>
+            <span style={{ flex: "2 1 300px" }}>Script (edit anything)</span><span style={{ flex: "1 1 220px" }}>Facts to check before you render{english ? "" : " (in English)"}</span>
           </div>
           {lines.map((line, i) => (
             <div key={i} style={{ display: "flex", flexWrap: "wrap", gap: 12, padding: "8px 0", borderTop: "1px solid var(--st-edge,#2b3442)" }}>
               <div style={{ flex: "2 1 300px" }}>
-                <input aria-label={`Title ${i + 1}`} style={{ ...field, fontWeight: 700, marginBottom: 4 }} maxLength={30} value={line.title} onChange={(e) => setLines(editLine(lines, i, { title: e.target.value }))} />
-                <textarea aria-label={`Line ${i + 1}`} rows={2} maxLength={160} style={{ ...field, resize: "vertical" }} value={line.say} onChange={(e) => setLines(editLine(lines, i, { say: e.target.value }))} />
+                <input aria-label={`Title ${i + 1}`} style={{ ...field, fontWeight: 700, marginBottom: 4 }} dir="auto" maxLength={language.wide ? 15 : 30} value={line.title} onChange={(e) => setLines(editLine(lines, i, { title: e.target.value }))} />
+                <textarea aria-label={`Line ${i + 1}`} rows={2} dir="auto" lang={code} maxLength={language.wide ? 80 : 160} style={{ ...field, resize: "vertical" }} value={line.say} onChange={(e) => setLines(editLine(lines, i, { say: e.target.value }))} />
+                {!english && <p style={{ fontSize: 12, opacity: stale.includes(i) ? 0.45 : 0.75, margin: "2px 0 4px" }}>{line.english ? `In English: ${line.english}` : "No translation yet: list the facts again."}</p>}
                 {lines.length > 2 && <button type="button" style={{ background: "none", border: "none", color: "inherit", opacity: 0.6, cursor: "pointer", fontSize: 11.5, padding: 0 }} onClick={() => setLines(lines.filter((_, j) => j !== i))}>Remove this line</button>}
               </div>
               <div style={{ flex: "1 1 220px", fontSize: 12 }}>
@@ -91,11 +103,12 @@ export default function StoryReelForm({ config, options, brandId, ratio, newReel
           {stale.length > 0 && <button className="btn-secondary" disabled={!!busy} onClick={relist}>List the facts again</button>}
           <p style={{ fontSize: 11.5, opacity: 0.6 }}>The list is made by AI and can miss things. About {Math.round(seconds)} seconds of speech{seconds > 60 ? ", which is too long: remove or shorten lines" : ""}.</p>
 
-          <label style={label}>Words to say differently (Cebu, Oslob and lechon are already set)</label>
+          {otherLanguage && <p role="alert" style={{ color: "var(--st-amb,#ffb547)", fontSize: 12 }}>This script was written in another language. Write it again before rendering.</p>}
+          <label style={label}>Words to say differently</label>
           {sayings.map((s, i) => (
             <div key={i} style={{ display: "flex", gap: 6, marginBottom: 4 }}>
               <input aria-label={`Word ${i + 1}`} style={{ ...field, flex: 1 }} placeholder="Word" maxLength={30} value={s.word} onChange={(e) => setSaying(i, { word: e.target.value })} />
-              <input aria-label={`Say it like ${i + 1}`} style={{ ...field, flex: 2 }} placeholder="How it sounds, e.g. seh boo" maxLength={60} value={s.saidAs} onChange={(e) => setSaying(i, { saidAs: e.target.value })} />
+              <input aria-label={`Say it like ${i + 1}`} style={{ ...field, flex: 2 }} placeholder="How it sounds, e.g. keen-wah" maxLength={60} value={s.saidAs} onChange={(e) => setSaying(i, { saidAs: e.target.value })} />
               <button type="button" className="btn-secondary" disabled={!s.word.trim() || !!busy} onClick={() => hear(s)}>Hear it</button>
               <button type="button" className="btn-secondary" aria-label={`Remove word ${i + 1}`} onClick={() => setSayings(sayings.filter((_, j) => j !== i))}>✕</button>
             </div>
@@ -106,7 +119,7 @@ export default function StoryReelForm({ config, options, brandId, ratio, newReel
             <div><label style={label}>Look</label>
               <select aria-label="Look" style={field} value={look} onChange={(e) => setLook(e.target.value)}>{options.looks.map((l) => <option key={l} value={l}>{LOOK_NAMES[l] || l}</option>)}</select></div>
             <div><label style={label}>Voice</label>
-              <select aria-label="Voice" style={field} value={voice} onChange={(e) => setVoice(e.target.value)}>{options.voices.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select></div>
+              <select aria-label="Voice" style={field} value={voice} onChange={(e) => setVoice(e.target.value)}>{language.voices.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select></div>
           </div>
           <p style={{ fontSize: 12.5, fontWeight: 600, margin: "14px 0 8px" }}>{priceText(config)}</p>
         </>
@@ -114,7 +127,7 @@ export default function StoryReelForm({ config, options, brandId, ratio, newReel
       {error && <p role="alert" style={{ color: "var(--st-danger,#ff8a8a)", fontSize: 12.5 }}>{error}</p>}
       {busy && <p style={{ fontSize: 12.5 }}>{busy}</p>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
-        {lines.length > 0 && <button className="btn-primary" disabled={!!busy || seconds > 60 || lines.some((l) => !l.say.trim())} onClick={render}>{confirmText(config)}</button>}
+        {lines.length > 0 && <button className="btn-primary" disabled={!!busy || seconds > 60 || otherLanguage || lines.some((l) => !l.say.trim())} onClick={render}>{confirmText(config)}</button>}
         {onClose && <button className="btn-secondary" onClick={onClose}>Close</button>}
       </div>
       {busy && <p style={{ fontSize: 11.5, opacity: 0.6 }}>{newReel ? "If you leave this page, a started render still finishes and the new reel appears in your reels." : "If you close this, a started render still finishes and appears in your Library."}</p>}

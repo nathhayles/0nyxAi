@@ -8,7 +8,7 @@ import { getAuthHeaders } from "../utils/auth.js";
 import { stripNarrationTags } from "../utils/narrationTags.js";
 import { voiceFitDuration, sceneFootageLength } from "../utils/voiceGap.js";
 import { premiumVoicesUrl, mergeVoicePage } from "../utils/premiumVoiceQuery.js";
-import { voiceoverReplacedChanges } from "../utils/lipSyncState.js";
+import { voiceoverReplacedChanges, scenesToVoice } from "../utils/lipSyncState.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
 import { voiceVolumeLevel01 } from "../utils/voiceVolume.js";
 import { batchWordTimings, needsTranscribeWords, appliedVoiceFields, transcribeWordsBody } from "../utils/voiceoverWords.js";
@@ -212,12 +212,7 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
 
   const safeScenes = Array.isArray(scenes) ? scenes : [];
 
-  const narratedSceneIndexes = useMemo(() => {
-    return safeScenes.reduce((acc, scene, index) => {
-      if (normalizeNarrationText(scene?.narration || "")) acc.push(index);
-      return acc;
-    }, []);
-  }, [safeScenes]);
+  const narratedSceneIndexes = useMemo(() => scenesToVoice(safeScenes).map((x) => x.index), [safeScenes]);
 
   const isVoiceoverGenerating = useMemo(() => {
     if (!generatingVoiceoverScenes || !generatingVoiceoverScenes.size) return false;
@@ -551,7 +546,7 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
   // narrated scene in the reel, which is AudioPanel's existing "Apply to Reel"
   // behavior.
   const applyVoiceToReel = async (voiceId, tier, targetIndexes, voiceObj = null) => {
-    const targetScenes = (Array.isArray(targetIndexes) ? targetIndexes : scenes.map((_, index) => index))
+    const targetScenes = (Array.isArray(targetIndexes) ? targetIndexes : scenesToVoice(scenes).map((x) => x.index))
       .map((index) => ({ index, text: normalizeNarrationText(scenes[index]?.narration || "") }))
       .filter((item) => item.text);
 

@@ -6,6 +6,15 @@
 // the old narration under the new one. The scene card then shows
 // "Voiceover changed -- regenerate to re-sync" until it's re-synced.
 
+// A clip that already speaks its own narration (stick man reels; the server's lib/voiceCarryOver.js voiceIsInClip).
+// Unlike a lip-synced scene it has no separate voiceover to skip; it only must not be given one unasked.
+export const clipSpeaks = (scene) => !!scene?.voiceInVideoUrl && scene.voiceInVideoUrl === (scene.mediaUrl || scene.url);
+
+// The scenes "Apply to all" voices: those with narration, except where the clip already says it.
+export const scenesToVoice = (scenes) => (scenes || [])
+  .map((scene, index) => ({ scene, index }))
+  .filter(({ scene }) => String(scene?.narration || "").trim() && !clipSpeaks(scene));
+
 // Changes to merge into a scene that is getting voiceover `newVoiceoverUrl`.
 // autoMutedForVoiceover records that WE muted it, so a re-sync only unmutes
 // a clip the user hadn't muted themselves.
@@ -13,6 +22,10 @@ export function voiceoverReplacedChanges(scene, newVoiceoverUrl) {
   if (!newVoiceoverUrl || newVoiceoverUrl === scene?.voiceoverUrl) return {};
   // applying a voice lifts a "removed on purpose" mark (utils/serverVoicing.js)
   const lift = scene?.voiceoverRemoved ? { voiceoverRemoved: false } : {};
+  if (!scene?.lipSynced && clipSpeaks(scene)) {
+    // the user chose a different voice: silence the clip's own, so only one is heard
+    return { lipSynced: false, ...lift, ...(scene.sourceAudioMuted ? {} : { sourceAudioMuted: true, autoMutedForVoiceover: true }) };
+  }
   if (!scene?.lipSynced) return { lipSynced: false, ...lift };
   return {
     ...lift,
@@ -54,7 +67,7 @@ export function voiceInVideoSceneIds(scenes) {
 // voice, and the scene would play with none at all. Clearing the flag lets the voiceover play over the new footage again (the voiceover
 // itself is untouched). Does nothing for a scene that was not lip-synced, or when the media is the same.
 export function mediaReplacedChanges(scene, newMediaUrl) {
-  if (!scene?.lipSynced || !newMediaUrl) return {};
-  if (newMediaUrl === (scene.mediaUrl || scene.url)) return {};
+  if (!newMediaUrl || newMediaUrl === (scene?.mediaUrl || scene?.url)) return {};
+  if (!scene?.lipSynced) return clipSpeaks(scene) ? resyncedChanges(scene) : {};
   return { lipSynced: false, needsBleedFade: false, lipSyncJobId: null, lipSyncSourceUrl: null };
 }
