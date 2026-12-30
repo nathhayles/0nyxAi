@@ -15,6 +15,7 @@
 // clip to the end of its original span. Speed changes (SPEED_CLIP, speed
 // ramps, slow-mo) read it too, so a split piece sped up later grew back to
 // the whole original length.
+import { trackLevel } from "./audioLevels.js";
 
 const MIN_CLIP = 0.1;    // shortest clip a trim may leave (timeline seconds)
 const MATCH_EPS = 0.01;  // sourceDuration within 10ms of the trims = untouched
@@ -159,7 +160,7 @@ export function trimEndBy(clip, dx) {
 // the clip's volume envelope at the playhead. The export applies the envelope (render.js videoToVideo ->
 // volumeFilterChain); the preview set the scene volume only, so a dip drawn on a video clip changed the export but
 // not what you heard. Mute is separate (el.muted). One helper, used wherever a scene video's volume is set.
-export function sourceAudioVolumeAt(scene, clip, playhead) {
+export function sourceAudioVolumeAt(scene, clip, playhead, row = null) {
   const raw = Number(scene?.sourceAudioVolume);
   const base = Number.isFinite(raw) ? Math.min(100, Math.max(0, raw)) : 100;
   let env = 100;
@@ -167,7 +168,7 @@ export function sourceAudioVolumeAt(scene, clip, playhead) {
     const e = evalVolumeEnvelope(clip.volumePoints, envelopeLocalTime(clip, playhead));
     env = Number.isFinite(e) ? Math.min(100, Math.max(0, e)) : 100;
   }
-  return (base / 100) * (env / 100);
+  return (base / 100) * (env / 100) * (trackLevel(100, row) / 100);   // x the VIDEO row's own volume; 0 when muted
 }
 
 // What the panel dispatches for one mouse move of a left-trim drag, computed

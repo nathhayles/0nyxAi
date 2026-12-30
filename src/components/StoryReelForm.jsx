@@ -83,7 +83,7 @@ export default function StoryReelForm({ config, options, brandId, ratio, newReel
 
       {lines.length > 0 && (
         <>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 12, ...label, marginTop: 16 }}>
+          <div style={{ ...label, display: "flex", flexWrap: "wrap", gap: 12, marginTop: 16 }}>
             <span style={{ flex: "2 1 300px" }}>Script (edit anything)</span><span style={{ flex: "1 1 220px" }}>Facts to check before you render{english ? "" : " (in English)"}</span>
           </div>
           {lines.map((line, i) => (
