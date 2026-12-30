@@ -41,6 +41,7 @@ import BrandingPanel from "../components/BrandingPanel.jsx";
 import MotionTemplatesModal from "../components/MotionTemplatesModal.jsx";
 import { templatesAvailable, brollInScene, reelNameFrom } from "../utils/motionTemplates.js";
 import { sceneFields, sceneClip } from "../utils/storyReel.js";
+import { confirmStickReplace, brandApplyQuestion } from "../utils/stickReplace.js";
 import HelpTooltip from "../components/HelpTooltip.jsx";
 import ChatBot from "../components/ChatBot.jsx";
 import Toast from "../components/Toast.jsx";
@@ -3879,6 +3880,8 @@ export default function EditorV2() {
   const applyMediaToScene = useCallback(async (sceneId, item) => {
     const url = item?.url || item?.mediaUrl;
     if (!sceneId || !url) return;
+    // Library Apply and a drop on the timeline both come here: a stick man clip is only replaced if the user says so.
+    if (!confirmStickReplace((scenesRef.current || []).find(sc => sc.id === sceneId), { what: "this media" })) return;
     const fullUrl = url.startsWith('http') ? url : `https://onyx-reelz.com${url}`;
     const newThumb = item.thumbnail || item.thumb || fullUrl;
     const mediaType = item.mediaType || item.type
@@ -4043,6 +4046,8 @@ export default function EditorV2() {
     if (!reelId) { toast.show("Save the reel before applying a brand", "error"); return; }
     const sceneId = scope === "scene" ? previewingSceneId : undefined;
     if (scope === "scene" && !sceneId) { toast.show("Select a scene first", "error"); return; }
+    const question = brandApplyQuestion(sceneId ? (scenesRef.current || []).filter(s => s.id === sceneId) : scenesRef.current, brand);
+    if (question && !window.confirm(question)) return;
 
     setApplyingBrand(true);
     try {
@@ -4119,7 +4124,7 @@ export default function EditorV2() {
     } finally {
       setApplyingBrand(false);
     }
-  }, [selectedBrandId, reelId, previewingSceneId, scenes, toast]);
+  }, [selectedBrandId, reelId, previewingSceneId, scenes, toast, brand]);
 
   const handleSetScenes = useCallback((updater) => {
     // One snapshot for the whole batch of scene+clip changes below,
@@ -5372,6 +5377,7 @@ export default function EditorV2() {
               onSelect={item => {
                 const targetId = activeScene || scenes[0]?.id;
                 if (!targetId) return;
+                if (!confirmStickReplace(scenes.find(s => s.id === targetId), { what: "this media" })) return;
                 const url = item.url || item.mediaUrl;
                 const fullUrl = url?.startsWith('http') ? url : `https://onyx-reelz.com${url}`;
                 // Keep `thumbnail` (rendered by the timeline clip strip) and

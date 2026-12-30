@@ -7,6 +7,7 @@ import { TALKING_PRESENTER, DEFAULT_PRESENTER_RESOLUTION, presenterSceneBody } f
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures, isFreeVideoModel, FREE_FOR_YOU } from "../utils/ambassador.js";
 import ReportOutputButton from "./ReportOutputButton.jsx";
+import { confirmStickReplace, isStickScene, creditLine } from "../utils/stickReplace.js";
 import { sceneMediaIsAiGenerated } from "../utils/reportOutput.js";
 import { useVideoModels, LONG_SCENE_SECONDS } from "../utils/videoModels.js";
 import { DEFAULT_VIDEO_MODEL } from "../utils/defaultVideoModel.js";
@@ -287,6 +288,14 @@ export default function StoryboardPanel({
     updateScenes(next);
   };
 
+  // Asked before any way of replacing a stick man clip (utils/stickReplace.js); other scenes go straight through.
+  const mayReplace = (sceneId, what, cost) => confirmStickReplace(scenes.find((sc) => String(sc.id) === String(sceneId)), { what, cost });
+
+  const changeMode = (sceneId, mode) => {
+    if (mode === "stock" && !mayReplace(sceneId, "stock footage")) return;
+    updateField(sceneId, "mode", mode);
+  };
+
   const handleStockSearch = async (sceneId) => {
     const q = (stockQuery[sceneId] || "").trim();
     if (!q) return;
@@ -307,6 +316,7 @@ export default function StoryboardPanel({
       console.warn("[StoryboardPanel] handleSelectStock called with nullish sceneId — scene is missing an id");
       return;
     }
+    if (!mayReplace(sceneId, "a stock video")) return;
     updateScenes(prev => prev.map((sc) =>
       String(sc.id) !== String(sceneId) ? sc : {
         ...sc,
@@ -320,7 +330,7 @@ export default function StoryboardPanel({
   };
 
   const handleUpload = async (sceneId, file) => {
-    if (!file) return;
+    if (!file || !mayReplace(sceneId, "your upload")) return;
     setUploadingScene((prev) => ({ ...prev, [sceneId]: true }));
     try {
       const headers = await getAuthHeaders();
@@ -378,7 +388,47 @@ export default function StoryboardPanel({
     }
   };
 
+  const applyLate = (sceneId) => {
+    if (!mayReplace(sceneId, "the finished video", "You have already paid for it.")) return;
+    onUseLateResult?.(sceneId);
+  };
+
+  // -> false when cancelled, so the box can be cleared
+  const applyDirectUrl = (sceneId, url) => {
+    if (!mayReplace(sceneId, "the media at that address")) return false;
+    const isVideo = /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url) || /^https:\/\/api\.sync\.so\//i.test(url);
+    updateScenes(prev => prev.map(s => s.id === sceneId ? {
+      ...s,
+      url,
+      mediaUrl: url,
+      mediaType: isVideo ? "video" : "image",
+      stockSource: "direct",
+      thumbnail: isVideo ? null : url,
+    } : s));
+    return true;
+  };
+
+  // One question for Generate: the stick man warning with its price, or the long-scene price check.
+  const generate = (sc, isPresenter) => {
+    // Long scenes (HappyWan to 45s, MAGI-2 to 30s) cost a lot more than the 5s default: confirm the price first.
+    const seconds = effectiveSceneDuration(sc.duration, durationSpec);
+    const free = isFreeVideoModel(regenModel, ambassador), credits = sc.id === shownId ? estimatedCredits : null;
+    if (isStickScene(sc)) {
+      if (!confirmStickReplace(sc, { what: "AI video", cost: creditLine(credits, { free }) })) return;
+    } else if (!isPresenter && seconds > LONG_SCENE_SECONDS) {
+      const cost = free ? "It is free for you." : credits != null ? `Generating it will cost ${credits} credits.` : `Its price ${UNPRICED_TEXT}.`;
+      if (!window.confirm(`This scene is ${seconds}s long. ${cost} Generate?`)) return;
+    }
+    onGenerateScene(sc.id);
+  };
+
+  const lipSync = (sc, credits) => {
+    if (!mayReplace(sc.id, "a lip-synced video", `It will cost about ${credits} credits.`)) return;
+    onLipSyncScene(sc.id);
+  };
+
   const handleClearMedia = (sceneId) => {
+    if (!mayReplace(sceneId, "an empty scene")) return;
     updateScenes(prev => prev.map((sc) =>
       String(sc.id) !== String(sceneId) ? sc : { ...sc, url: "", mediaUrl: "", thumbnail: "", stockSource: "" }
     ));
@@ -477,7 +527,7 @@ export default function StoryboardPanel({
               <div style={{ display: "flex", alignItems: "center", gap: 4 }} onClick={(e) => e.stopPropagation()}>
                 <select
                   value={mode}
-                  onChange={(e) => updateField(sc.id, "mode", e.target.value)}
+                  onChange={(e) => changeMode(sc.id, e.target.value)}
                 >
                   <option value="ai">AI</option>
                   <option value="stock">Stock</option>
@@ -1250,7 +1300,7 @@ export default function StoryboardPanel({
                     type="file"
                     accept="video/*,image/*"
                     style={{ display: "none" }}
-                    onChange={(e) => handleUpload(sc.id, e.target.files?.[0])}
+                    onChange={(e) => { handleUpload(sc.id, e.target.files?.[0]); e.target.value = ""; }}
                   />
                   <span className="sceneSmallBtn" style={{ cursor: "pointer", display: "inline-block" }}>
                     {uploadingScene[sc.id] ? "Uploading…" : "Upload file"}
@@ -1267,16 +1317,7 @@ export default function StoryboardPanel({
                       style={{ flex: 1, padding: "6px 10px", borderRadius: 6, border: "0.5px solid var(--onyx-hairline-strong)", background: "var(--chip-bg)", color: "var(--onyx-text)", fontSize: 12, fontFamily: "inherit" }}
                       onBlur={e => {
                         const url = e.target.value.trim();
-                        if (!url) return;
-                        const isVideo = /\.(mp4|webm|mov|m4v)(\?|$)/i.test(url) || /^https:\/\/api\.sync\.so\//i.test(url);
-                        updateScenes(prev => prev.map(s => s.id === sc.id ? {
-                          ...s,
-                          url,
-                          mediaUrl: url,
-                          mediaType: isVideo ? "video" : "image",
-                          stockSource: "direct",
-                          thumbnail: isVideo ? null : url,
-                        } : s));
+                        if (url && !applyDirectUrl(sc.id, url)) e.target.value = "";
                       }}
                     />
                   </div>
@@ -1461,7 +1502,7 @@ export default function StoryboardPanel({
                 <div role="status" style={{ fontSize: 12, margin: "6px 0" }} onClick={(e) => e.stopPropagation()}>
                   A video you generated finished after this scene's media changed.
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
-                    <button type="button" className="sceneSmallBtn" onClick={() => onUseLateResult?.(sc.id)}>Use the finished video</button>
+                    <button type="button" className="sceneSmallBtn" onClick={() => applyLate(sc.id)}>Use the finished video</button>
                     <button type="button" className="sceneSmallBtn" onClick={() => updateField(sc.id, "lateResult", null)}>Keep what's here</button>
                   </div>
                 </div>
@@ -1475,14 +1516,7 @@ export default function StoryboardPanel({
                   title={isPresenter && sc.id === shownId && estimate?.presenter && estimate?.blocker ? estimate.blocker : undefined}
                   onClick={(e) => {
                     e.stopPropagation();
-                    // Long scenes (HappyWan to 45s, MAGI-2 to 30s) cost a lot
-                    // more than the 5s default: confirm the price first.
-                    const seconds = effectiveSceneDuration(sc.duration, durationSpec);
-                    if (!isPresenter && seconds > LONG_SCENE_SECONDS) {
-                      const cost = isFreeVideoModel(regenModel, ambassador) ? "It is free for you." : sc.id === shownId && estimatedCredits != null ? `Generating it will cost ${estimatedCredits} credits.` : `Its price ${UNPRICED_TEXT}.`;
-                      if (!window.confirm(`This scene is ${seconds}s long. ${cost} Generate?`)) return;
-                    }
-                    onGenerateScene(sc.id);
+                    generate(sc, isPresenter);
                   }}
                 >
                   {generatingScenes[sc.id]?.status === "submitting"
@@ -1545,7 +1579,7 @@ export default function StoryboardPanel({
                     className="sceneSmallBtn"
                     disabled={!!blocker || !!busy}
                     title={blocker || `Match mouth movement to this scene's voiceover (about ${estimate} credits, refunded if it fails)`}
-                    onClick={(e) => { e.stopPropagation(); if (!blocker && !busy) onLipSyncScene(sc.id); }}
+                    onClick={(e) => { e.stopPropagation(); if (!blocker && !busy) lipSync(sc, estimate); }}
                   >
                     {lipSyncingScenes[sc.id]?.status === "submitting"
                       ? "Starting…"
