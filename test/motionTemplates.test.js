@@ -17,6 +17,18 @@ test("the form carries the confirmed price only for a render, not a preview", ()
   assert.equal(preview.get("confirmCredits"), null);
   assert.equal(preview.get("audio"), null);
 });
+test("the web address always goes; the video and its start time only go with a real render", () => {
+  const video = new Blob(["v"]);
+  const fields = { headline: "Hi", price: "", url: "onyx-reelz.com", brandColor: "#3b6eff", images: [new Blob(["a"])], logo: null, audio: null, video, videoStart: "0.4", brandId: null };
+  const render = buildForm(fields, { confirmCredits: 0 });
+  assert.equal(render.get("url"), "onyx-reelz.com");
+  assert.equal(render.get("videoStart"), "0.4");
+  assert.equal(render.get("video").size, 1);
+  const preview = buildForm(fields);
+  assert.equal(preview.get("url"), "onyx-reelz.com");
+  assert.equal(preview.get("video"), null);
+  assert.equal(buildForm({ ...fields, video: null }, { confirmCredits: 0 }).get("videoStart"), null);
+});
 test("B-roll that an overlay would replace is found by overlapping time", () => {
   const video = { sceneId: "s2", startTime: 5, trimStart: 0, trimEnd: 4 };
   const broll = (id, startTime, len) => ({ id, startTime, trimStart: 0, trimEnd: len });
