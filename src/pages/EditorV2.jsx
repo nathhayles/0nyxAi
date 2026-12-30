@@ -39,7 +39,7 @@ import AssetsLibraryPanel from "../components/AssetsLibraryPanel.jsx";
 import AvatarPanel from "../components/AvatarPanel.jsx";
 import BrandingPanel from "../components/BrandingPanel.jsx";
 import MotionTemplatesModal from "../components/MotionTemplatesModal.jsx";
-import { templatesAvailable, brollInScene } from "../utils/motionTemplates.js";
+import { templatesAvailable, brollInScene, reelNameFrom } from "../utils/motionTemplates.js";
 import HelpTooltip from "../components/HelpTooltip.jsx";
 import ChatBot from "../components/ChatBot.jsx";
 import Toast from "../components/Toast.jsx";
@@ -2683,7 +2683,7 @@ export default function EditorV2() {
       if (autoTitleFiredRef.current) return;
       autoTitleFiredRef.current = true;
       const generated = await generateReelTitle(firstPrompt, "[EditorV2/autoTitle]");
-      if (generated) setTitle(generated);
+      if (generated) setTitle(current => (current && current.trim() && current !== "Untitled Reel" ? current : generated));
     }, 800);
   }, [scenes, title, reelLoaded]);
 
@@ -4493,6 +4493,7 @@ export default function EditorV2() {
       dispatch({ type: "ADD_CLIP", clip: makeClip({ trackKey: "video", sceneId: newId, startTime, duration: seconds, trimStart: 0, trimEnd: seconds, sourceDuration: seconds, src: job.url, type: "video", label: "Template" }) });
       setTimeout(() => { setActiveScene(newId); dispatch({ type: "SEEK", time: startTime }); }, 50);
     }
+    setTitle(current => reelNameFrom(current, job.headline));
     setShowTemplates(false);
     toast.show("Template added to your reel.", "success");
   }, [timelineState.tracks, activeScene, dispatch, pushHistorySnapshot, toast]);

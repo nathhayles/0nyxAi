@@ -109,3 +109,9 @@ export async function fileFromLibrary(item, kind, { fetchFn, getHeaders } = defa
   const filename = ext && !name.toLowerCase().endsWith(`.${ext}`) ? `${name}.${ext}` : name;
   return new File([blob], filename, { type });
 }
+
+// Adding a template clip names a reel that has no name yet after its headline. Any other name stays.
+export function reelNameFrom(current, headline) {
+  const name = String(headline ?? "").replace(/\s+/g, " ").trim();
+  return current === "Untitled Reel" && name ? name : current;
+}
