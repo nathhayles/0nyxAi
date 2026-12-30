@@ -74,7 +74,7 @@ export default function MotionTemplatesModal({ config, brand, brandId, ratio, on
     const { jobId } = await startRender(fields, config.credits);
     setBusy("Waiting to render…");
     const job = await waitForRender(jobId, { onStatus: (s) => setBusy(s === "queued" ? "Waiting for other renders to finish…" : "Rendering (a minute or two)…") });
-    onAdd(job);
+    onAdd({ ...job, headline });
   });
 
   return (

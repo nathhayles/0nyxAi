@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { priceText, confirmText, buildForm, brollInScene, waitForRender, templatesAvailable, pickable, fileFromLibrary } from "../src/utils/motionTemplates.js";
+import { priceText, confirmText, buildForm, brollInScene, waitForRender, templatesAvailable, pickable, fileFromLibrary, reelNameFrom } from "../src/utils/motionTemplates.js";
 
 test("the price is stated before confirming, and free accounts see what others pay", () => {
   assert.equal(priceText({ credits: 15, standardCredits: 15, free: false }), "This render costs 15 credits, taken when you confirm and refunded if it fails.");
@@ -73,4 +73,13 @@ test("a library file arrives as a normal file, named and typed, within the same 
   await assert.rejects(fileFromLibrary({ url: "https://cdn/a.png", name: "Huge" }, "logo", { fetchFn: async () => ({ ok: true, blob: async () => big }), getHeaders: async () => ({}) }), /Huge is over 10 MB/);
   await assert.rejects(fileFromLibrary({ url: "https://cdn/a.mp4", name: "Gone" }, "video", { fetchFn: async () => ({ ok: false }), getHeaders: async () => ({}) }), /Gone could not be loaded/);
   await assert.rejects(fileFromLibrary({ url: "https://cdn/a.mp4", name: "Blocked" }, "video", { fetchFn: async () => { throw new TypeError("Failed to fetch"); }, getHeaders: async () => ({}) }), /Blocked could not be loaded/);
+});
+
+test("an unnamed reel takes the template headline; a name already there is never replaced", () => {
+  assert.equal(reelNameFrom("Untitled Reel", "  Turn a script\n into a reel "), "Turn a script into a reel");
+  assert.equal(reelNameFrom("My launch", "Turn a script into a reel"), "My launch");
+  assert.equal(reelNameFrom("Untitled Reel 2", "Headline"), "Untitled Reel 2");
+  assert.equal(reelNameFrom("", "Headline"), "", "a name cleared by hand is left alone");
+  assert.equal(reelNameFrom("Untitled Reel", "   "), "Untitled Reel");
+  assert.equal(reelNameFrom("Untitled Reel", undefined), "Untitled Reel");
 });
