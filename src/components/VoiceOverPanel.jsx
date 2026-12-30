@@ -7,6 +7,7 @@ import { useVoiceoverEngine, STANDARD_VOICES, GOOGLE_LANGUAGES, normalizeNarrati
 import { getAuthHeaders } from "../utils/auth.js";
 import { normalizeVoiceVolume } from "../utils/voiceVolume.js";
 import HelpTooltip from "./HelpTooltip.jsx";
+import { panelSceneIndex } from "../utils/voicePanelScene.js";
 import { voiceIsInVideo, clipSpeaks } from "../utils/lipSyncState.js";
 import ReportOutputButton from "./ReportOutputButton.jsx";
 import { isGeneratedVoiceoverUrl } from "../utils/reportOutput.js";
@@ -65,6 +66,7 @@ const statusStyle = { fontSize: 10, lineHeight: 1.35, minWidth: 0, flex: "0 1 au
 export default function VoiceOverPanel({
   scenes = [],
   setScenes,
+  activeScene = null,
   voiceoverVolume,
   setVoiceoverVolume,
   generatingVoiceoverScenes,
@@ -73,7 +75,10 @@ export default function VoiceOverPanel({
 }) {
   const safeScenes = Array.isArray(scenes) ? scenes : [];
 
-  const [selectedSceneIndex, setSelectedSceneIndex] = useState(0);
+  // The editor's selected scene, unless another has been picked from the list here since the selection last changed.
+  const [pickedSceneId, setPickedSceneId] = useState(null);
+  useEffect(() => { setPickedSceneId(null); }, [activeScene]);
+  const selectedSceneIndex = panelSceneIndex(safeScenes, pickedSceneId, activeScene);
 
   // "Use my own recording": a voice recorded elsewhere, as the selected scene's voice-over. Uploaded as assetType
   // "voice", then applied the way a generated voice is (utils/ownRecording.js); captions get word timings when the
@@ -279,10 +284,6 @@ export default function VoiceOverPanel({
     setFilterLanguage("all");
     setFilterSearch("");
   }, [voiceTier]);
-
-  useEffect(() => {
-    if (selectedSceneIndex >= safeScenes.length) setSelectedSceneIndex(0);
-  }, [safeScenes.length]);
 
   // Shows the ⚙ button once the filter block has scrolled out of view.
   // Previously this collapsed the ~250px filter block itself past
@@ -727,7 +728,7 @@ export default function VoiceOverPanel({
               <button
                 key={scene?.id ?? index}
                 type="button"
-                onClick={() => setSelectedSceneIndex(index)}
+                onClick={() => setPickedSceneId(scene?.id ?? null)}
                 style={{
                   textAlign: "left",
                   width: "100%",

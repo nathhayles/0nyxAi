@@ -5457,7 +5457,7 @@ export default function EditorV2() {
               onClearMusic={clearMusic}
             /></Safe>}
             {activeMenu==="voiceover"  && <Safe name="VoiceOverPanel"><VoiceOverPanel
-              scenes={scenes} setScenes={handleSetScenes}
+              scenes={scenes} setScenes={handleSetScenes} activeScene={activeScene}
               voiceoverVolume={voiceoverVolume} setVoiceoverVolume={setVoiceoverVolume}
               generatingVoiceoverScenes={generatingVoiceoverScenes}
               setGeneratingVoiceoverScenes={setGeneratingVoiceoverScenes}
