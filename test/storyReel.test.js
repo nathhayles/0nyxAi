@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fromDraft, toStoryboard, editLine, staleLines, withFacts, spokenSeconds, renderMinutes, loadSayings, saveSayings, draftReel, startStory, sayWord, sceneFields } from "../src/utils/storyReel.js";
+import { fromDraft, toStoryboard, editLine, staleLines, withFacts, spokenSeconds, renderMinutes, loadSayings, saveSayings, draftReel, startStory, sayWord, sceneFields, listFacts } from "../src/utils/storyReel.js";
 
 const beat = (say, facts = []) => ({ say, title: "T", layout: "one", people: [], things: [{ what: "coin", label: "" }], facts });
 const lines = () => fromDraft({ beats: [beat("Cebu is an island.", ["Cebu is an island."]), beat("Hello there.")] });
@@ -9,7 +9,7 @@ test("each line keeps its own facts, and what is sent to render is only the stor
   const l = lines();
   assert.deepEqual(l.map((x) => x.facts), [["Cebu is an island."], []]);
   const sent = toStoryboard(l);
-  assert.deepEqual(Object.keys(sent.beats[0]).sort(), ["facts", "layout", "people", "say", "things", "title"]);
+  assert.deepEqual(Object.keys(sent.beats[0]).sort(), ["english", "facts", "layout", "people", "say", "things", "title"]);
 });
 test("an edited line is marked as not fact-listed until the facts are listed again", () => {
   let l = editLine(lines(), 1, { say: "Hello, the sea is warm." });
@@ -20,7 +20,7 @@ test("an edited line is marked as not fact-listed until the facts are listed aga
   assert.deepEqual([staleLines(l), l[1].facts], [[], ["The sea is warm."]]);
 });
 test("length is estimated from the words, and the wait from the length", () => {
-  assert.equal(spokenSeconds([{ say: "one two three four five six seven eight nine ten eleven twelve thirteen" }]), 5.3);
+  assert.equal(spokenSeconds([{ say: "one two three four five six seven eight nine ten eleven twelve thirteen" }]), 4.8);
   assert.equal(renderMinutes(60), 4);
 });
 test("your own word readings are remembered on this browser", () => {
@@ -55,4 +55,22 @@ test("the Create page asks for a new reel; the editor does not", async () => {
   await startStory({ ...order, newReel: true }, 0, io);
   await startStory(order, 0, io);
   assert.deepEqual(sent.map((s) => s.newReel), [true, false]);
+});
+
+test("length follows each language's speaking speed, with or without spaces", () => {
+  assert.equal(spokenSeconds([{ say: "雨".repeat(45) }], 4.5), 10.3);
+  assert.equal(spokenSeconds([{ say: "one two three four five six seven eight nine ten eleven twelve thirteen" }], 13), 4.8);
+});
+test("the English translation is kept with its line and refreshed with the facts", () => {
+  let l = fromDraft({ beats: [{ ...beat("비가 와요."), english: "It rains." }] });
+  assert.equal(l[0].english, "It rains.");
+  l = withFacts(editLine(l, 0, { say: "눈이 와요." }), [["It snows."]], ["It snows."]);
+  assert.deepEqual([l[0].english, staleLines(l)], ["It snows.", []]);
+});
+test("drafting and listing facts say which language they are in", async () => {
+  const sent = [];
+  const io = { fetchFn: async (_u, init) => { sent.push(JSON.parse(init.body)); return { ok: true, json: async () => ({ facts: [], english: [] }) }; }, getHeaders: async () => ({}) };
+  await draftReel({ topic: "Rain", language: "ko-KR" }, io);
+  await listFacts(lines(), "ko-KR", io);
+  assert.deepEqual([sent[0].language, sent[1].language], ["ko-KR", "ko-KR"]);
 });
