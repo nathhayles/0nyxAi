@@ -40,6 +40,7 @@ import AvatarPanel from "../components/AvatarPanel.jsx";
 import BrandingPanel from "../components/BrandingPanel.jsx";
 import MotionTemplatesModal from "../components/MotionTemplatesModal.jsx";
 import { templatesAvailable, brollInScene, reelNameFrom } from "../utils/motionTemplates.js";
+import { sceneFields } from "../utils/storyReel.js";
 import HelpTooltip from "../components/HelpTooltip.jsx";
 import ChatBot from "../components/ChatBot.jsx";
 import Toast from "../components/Toast.jsx";
@@ -4476,7 +4477,18 @@ export default function EditorV2() {
   const addTemplateClip = useCallback((job) => {
     const seconds = job.seconds || 6;
     const tracks = timelineState.tracks;
-    if (job.overlay) {
+    if (job.scenes?.length) {   // a stick man reel: one scene per script line, after the scenes already there
+      let at = (tracks?.find(t => t.key === "video")?.clips || []).reduce((max, c) => Math.max(max, (c.startTime || 0) + ((c.trimEnd || 0) - (c.trimStart || 0))), 0);
+      const from = at;
+      const added = sceneFields(job).map((fields, i) => ({ ...makeEmptyScene(typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : `sc_${Date.now().toString(36)}_${i}`, fields.label), ...fields }));
+      pushHistorySnapshot();
+      setScenes(prev => [...prev, ...added]);
+      for (const sc of added) {
+        dispatch({ type: "ADD_CLIP", clip: makeClip({ trackKey: "video", sceneId: sc.id, startTime: at, duration: sc.duration, trimStart: 0, trimEnd: sc.duration, sourceDuration: sc.duration, src: sc.url, type: "video", label: sc.label }) });
+        at += sc.duration;
+      }
+      setTimeout(() => { setActiveScene(added[0].id); dispatch({ type: "SEEK", time: from }); }, 50);
+    } else if (job.overlay) {
       const video = tracks?.find(t => t.key === "video")?.clips.find(c => c.sceneId === activeScene);
       if (!video) { toast.show("Select a scene first. The clip is saved in your Library.", "info"); return; }
       const existing = brollInScene(tracks, activeScene);

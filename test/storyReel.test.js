@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fromDraft, toStoryboard, editLine, staleLines, withFacts, spokenSeconds, renderMinutes, loadSayings, saveSayings, draftReel, startStory, sayWord } from "../src/utils/storyReel.js";
+import { fromDraft, toStoryboard, editLine, staleLines, withFacts, spokenSeconds, renderMinutes, loadSayings, saveSayings, draftReel, startStory, sayWord, sceneFields } from "../src/utils/storyReel.js";
 
 const beat = (say, facts = []) => ({ say, title: "T", layout: "one", people: [], things: [{ what: "coin", label: "" }], facts });
 const lines = () => fromDraft({ beats: [beat("Cebu is an island.", ["Cebu is an island."]), beat("Hello there.")] });
@@ -40,4 +40,19 @@ test("the requests carry the signed-in headers, and a server's reason is what yo
   const order = JSON.parse(seen[1][1].body);
   assert.deepEqual([order.look, order.voice, order.confirmCredits, order.storyboard.beats.length, order.sayings.length], ["whiteboard", "v", 0, 2, 1]);
   await assert.rejects(sayWord({ word: "a", saidAs: "", voice: "v" }, reply({ error: "Too long" }, false)), /Too long/);
+});
+
+test("one scene per line, in order, with the picture, voice and length of each, and no editor captions", () => {
+  const job = { scenes: [{ url: "https://cdn/1.mp4", thumbnailUrl: "https://cdn/1.jpg", seconds: 2.5, title: "Hook" }, { url: "https://cdn/2.mp4", thumbnailUrl: null, seconds: 4, title: "" }] };
+  const [a, b] = sceneFields(job);
+  assert.deepEqual([a.label, a.url, a.mediaUrl, a.mediaType, a.thumbnail, a.duration, a.trimStart, a.trimEnd, a.sourceDuration, a.captionsEnabled], ["Hook", "https://cdn/1.mp4", "https://cdn/1.mp4", "video", "https://cdn/1.jpg", 2.5, 0, 2.5, 2.5, false]);
+  assert.deepEqual([b.label, b.thumbnail], ["Line 2", "https://cdn/2.mp4"]);
+});
+test("the Create page asks for a new reel; the editor does not", async () => {
+  const sent = [];
+  const io = { fetchFn: async (_u, init) => { sent.push(JSON.parse(init.body)); return { ok: true, json: async () => ({ jobId: "j" }) }; }, getHeaders: async () => ({}) };
+  const order = { lines: lines(), look: "whiteboard", voice: "v", sayings: [] };
+  await startStory({ ...order, newReel: true }, 0, io);
+  await startStory(order, 0, io);
+  assert.deepEqual(sent.map((s) => s.newReel), [true, false]);
 });

@@ -3,6 +3,9 @@ import { LANDING_IDEA_KEY } from "../data/landingIdea";
 import { Navigate, Link, useNavigate } from "react-router-dom";
 import HelpTooltip from "../components/HelpTooltip.jsx";
 import { generateStoryboardFromScript } from "../lib/createStoryboard";
+import StoryReelForm from "../components/StoryReelForm.jsx";
+import { templatesAvailable } from "../utils/motionTemplates.js";
+import { storyOptions } from "../utils/storyReel.js";
 import { supabase } from "../supabaseClient.js";
 import BrandSelector from "../components/BrandSelector.jsx";
 import TemplateSelectorPill from "../components/TemplateSelectorPill.jsx";
@@ -230,6 +233,14 @@ export default function CreatePage() {
   // sharing this page rather than a new route so it reuses the auth/credits
   // gating above instead of duplicating it (2026-08-27 product call).
   const [pageMode, setPageMode] = useState("storyboard");
+  // Stick man reels: offered by the server to the superadmin only; the toggle appears only then.
+  const [stick, setStick] = useState(null);
+  const stillHere = useRef(true);
+  useEffect(() => {
+    stillHere.current = true;
+    Promise.all([templatesAvailable(), storyOptions()]).then(([config, options]) => { if (config && options) setStick({ config, options }); });
+    return () => { stillHere.current = false; };
+  }, []);
   // Create page settings rail: which collapsible sections are open.
   const [openSections, setOpenSections] = useState({ setup: true, format: true, video: false, characters: false, advanced: false });
 
@@ -862,6 +873,7 @@ export default function CreatePage() {
             { id: "storyboard", label: "Storyboard" },
             // Quick Create generates AI video -- not for Limited ambassadors.
             ...(features.aiVideo ? [{ id: "quick", label: "Quick Create" }] : []),
+            ...(stick ? [{ id: "stick", label: "Stick man" }] : []),
           ].map((t) => (
             <button
               key={t.id}
@@ -893,6 +905,11 @@ export default function CreatePage() {
           </b>
         </div>
         </div>
+
+        {pageMode === "stick" && stick && (
+          <StoryReelForm config={stick.config} options={stick.options} brandId={brand || null} newReel
+            onAdd={(job) => { if (stillHere.current && job.reelId) navigate(`/editor-v2?reelId=${job.reelId}`); }} />
+        )}
 
         {pageMode === "quick" && (
           <QuickCreatePanel
