@@ -32,7 +32,8 @@ test("your own word readings are remembered on this browser", () => {
 test("the requests carry the signed-in headers, and a server's reason is what you see", async () => {
   const seen = [];
   const reply = (body, ok = true) => ({ fetchFn: async (url, init) => { seen.push([url, init]); return { ok, json: async () => body, blob: async () => new Blob(["a"]) }; }, getHeaders: async () => ({ authorization: "t" }) });
-  await draftReel({ topic: "Coins" }, reply({ storyboard: { beats: [] } }));
+  await draftReel({ topic: "Coins", instructions: "Friendly" }, reply({ storyboard: { beats: [] } }));
+  assert.deepEqual(JSON.parse(seen[0][1].body), { topic: "Coins", instructions: "Friendly" });
   await startStory({ lines: lines(), look: "whiteboard", voice: "v", sayings: [{ word: "a", saidAs: "b" }] }, 0, reply({ jobId: "j" }));
   assert.equal(seen[0][0], "/api/motion-templates/story/draft");
   assert.equal(seen[0][1].headers.authorization, "t");

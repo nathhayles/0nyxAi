@@ -34,7 +34,7 @@ export async function storyOptions({ fetchFn, getHeaders } = defaults) {
     return res.ok ? await res.json() : null;
   } catch { return null; }
 }
-export const draftReel = async ({ topic, script }, io = defaults) => (await post("/draft", { topic, script }, io)).json();
+export const draftReel = async ({ topic, script, instructions }, io = defaults) => (await post("/draft", { topic, script, instructions }, io)).json();
 export const listFacts = async (lines, io = defaults) => (await (await post("/facts", { lines: lines.map((l) => l.say) }, io)).json()).facts;
 export const sayWord = async ({ word, saidAs, voice }, io = defaults) => (await post("/say", { word, saidAs, voice }, io)).blob();
 export const startStory = async ({ lines, look, voice, sayings, brandId = null }, confirmCredits, io = defaults) =>

@@ -13,6 +13,7 @@ export default function StoryReelForm({ config, options, brandId, ratio, onAdd, 
   const [mode, setMode] = useState("topic");
   const [text, setText] = useState(saved()?.text || "");
   const [lines, setLines] = useState(saved()?.lines || []);
+  const [instructions, setInstructions] = useState(saved()?.instructions || "");
   const [look, setLook] = useState("whiteboard");
   const [voice, setVoice] = useState(options.voices[0]?.id || "");
   const [sayings, setSayings] = useState(() => loadSayings());
@@ -20,7 +21,7 @@ export default function StoryReelForm({ config, options, brandId, ratio, onAdd, 
   const [error, setError] = useState("");
 
   useEffect(() => { saveSayings(sayings); }, [sayings]);
-  useEffect(() => { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ text, lines })); } catch { /* private window */ } }, [text, lines]);
+  useEffect(() => { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ text, lines, instructions })); } catch { /* private window */ } }, [text, lines, instructions]);
 
   const run = async (what, work) => {
     setBusy(what); setError("");
@@ -28,7 +29,7 @@ export default function StoryReelForm({ config, options, brandId, ratio, onAdd, 
     setBusy("");
   };
   const draft = () => run("Writing the script…", async () => {
-    const { storyboard } = await draftReel(mode === "topic" ? { topic: text } : { script: text });
+    const { storyboard } = await draftReel(mode === "topic" ? { topic: text, instructions } : { script: text });
     setLines(fromDraft(storyboard));
   });
   const relist = () => run("Listing the facts…", async () => setLines(withFacts(lines, await listFacts(lines))));
@@ -60,6 +61,12 @@ export default function StoryReelForm({ config, options, brandId, ratio, onAdd, 
       </div>
       <textarea aria-label={mode === "topic" ? "Topic" : "Script"} rows={mode === "topic" ? 2 : 5} maxLength={mode === "topic" ? 300 : 900} style={{ ...field, resize: "vertical" }}
         placeholder={mode === "topic" ? "What should the reel explain?" : "Paste your script. Its words are kept as they are."} value={text} onChange={(e) => setText(e.target.value)} />
+      {mode === "topic" && (
+        <>
+          <label style={label} htmlFor="story-instructions">Instructions for the writer (optional)</label>
+          <textarea id="story-instructions" rows={2} maxLength={500} style={{ ...field, resize: "vertical" }} placeholder="Tone, audience, angle, call to action" value={instructions} onChange={(e) => setInstructions(e.target.value)} />
+        </>
+      )}
       <button className="btn-secondary" style={{ marginTop: 6 }} disabled={!text.trim() || !!busy} onClick={draft}>{lines.length ? "Write it again" : "Write the script"}</button>
 
       {lines.length > 0 && (
