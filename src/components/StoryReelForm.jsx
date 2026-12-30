@@ -3,13 +3,14 @@ import React, { useEffect, useState } from "react";
 import { priceText, confirmText, waitForRender } from "../utils/motionTemplates.js";
 import { fromDraft, editLine, staleLines, withFacts, spokenSeconds, renderMinutes, loadSayings, saveSayings, draftReel, listFacts, sayWord, startStory } from "../utils/storyReel.js";
 
-const field = { width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 8, border: "1px solid var(--st-edge,#2b3442)", background: "var(--st-well,rgba(0,0,0,.25))", color: "inherit", fontFamily: "inherit", fontSize: 13 };
+// --st-* exist in the editor; the other names are the app's own, for the Create page
+const field = { width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 8, border: "1px solid var(--st-edge,var(--onyx-hairline-strong,#2b3442))", background: "var(--st-well,var(--input-bg,rgba(0,0,0,.25)))", color: "inherit", fontFamily: "inherit", fontSize: 13 };
 const label = { display: "block", fontSize: 11.5, fontWeight: 600, margin: "10px 0 4px", opacity: 0.8 };
 const LOOK_NAMES = { whiteboard: "Whiteboard", chalkboard: "Chalkboard" };
 const DRAFT_KEY = "onyx-story-draft";   // so closing the box by accident does not lose an edited script
 const saved = () => { try { return JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "null"); } catch { return null; } };
 
-export default function StoryReelForm({ config, options, brandId, ratio, onAdd, onClose }) {
+export default function StoryReelForm({ config, options, brandId, ratio, newReel = false, onAdd, onClose }) {
   const [mode, setMode] = useState("topic");
   const [text, setText] = useState(saved()?.text || "");
   const [lines, setLines] = useState(saved()?.lines || []);
@@ -40,7 +41,7 @@ export default function StoryReelForm({ config, options, brandId, ratio, onAdd, 
     await audio.play();
   });
   const render = () => run("Sending…", async () => {
-    const { jobId } = await startStory({ lines, look, voice, sayings, brandId }, config.credits);
+    const { jobId } = await startStory({ lines, look, voice, sayings, brandId, newReel }, config.credits);
     const wait = `about ${renderMinutes(spokenSeconds(lines))} minutes`;
     setBusy("Waiting to render…");
     const job = await waitForRender(jobId, { onStatus: (s) => setBusy(s === "queued" ? "Waiting for another reel to finish…" : `Recording and drawing (${wait})…`) });
@@ -53,7 +54,7 @@ export default function StoryReelForm({ config, options, brandId, ratio, onAdd, 
   const setSaying = (i, change) => setSayings(sayings.map((s, j) => (j === i ? { ...s, ...change } : s)));
   return (
     <div style={{ width: "100%" }}>
-      <p style={{ fontSize: 12, opacity: 0.7, margin: "4px 0 0" }}>Up to 60 seconds, 9:16, drawn stick figures. No AI video is used.{ratio !== "9:16" ? ` Your reel is ${ratio}, so the clip would be cropped.` : ""}</p>
+      <p style={{ fontSize: 12, opacity: 0.7, margin: "4px 0 0" }}>Up to 60 seconds, 9:16, drawn stick figures. No AI video is used.{!newReel && ratio !== "9:16" ? ` Your reel is ${ratio}, so the clip would be cropped.` : ""}</p>
       <div style={{ display: "flex", gap: 14, margin: "10px 0 4px", fontSize: 12.5 }}>
         {[["topic", "Type a topic"], ["script", "Paste a script"]].map(([id, name]) => (
           <label key={id} style={{ cursor: "pointer" }}><input type="radio" name="story-from" checked={mode === id} onChange={() => setMode(id)} /> {name}</label>
@@ -114,9 +115,9 @@ export default function StoryReelForm({ config, options, brandId, ratio, onAdd, 
       {busy && <p style={{ fontSize: 12.5 }}>{busy}</p>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
         {lines.length > 0 && <button className="btn-primary" disabled={!!busy || seconds > 60 || lines.some((l) => !l.say.trim())} onClick={render}>{confirmText(config)}</button>}
-        <button className="btn-secondary" onClick={onClose}>Close</button>
+        {onClose && <button className="btn-secondary" onClick={onClose}>Close</button>}
       </div>
-      {busy && <p style={{ fontSize: 11.5, opacity: 0.6 }}>If you close this, a started render still finishes and appears in your Library.</p>}
+      {busy && <p style={{ fontSize: 11.5, opacity: 0.6 }}>{newReel ? "If you leave this page, a started render still finishes and the new reel appears in your reels." : "If you close this, a started render still finishes and appears in your Library."}</p>}
     </div>
   );
 }
