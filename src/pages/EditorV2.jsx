@@ -40,7 +40,7 @@ import AvatarPanel from "../components/AvatarPanel.jsx";
 import BrandingPanel from "../components/BrandingPanel.jsx";
 import MotionTemplatesModal from "../components/MotionTemplatesModal.jsx";
 import { templatesAvailable, brollInScene, reelNameFrom } from "../utils/motionTemplates.js";
-import { sceneFields, sceneClip } from "../utils/storyReel.js";
+import { sceneFields, sceneClip, recipeField } from "../utils/storyReel.js";
 import { confirmStickReplace, brandApplyQuestion } from "../utils/stickReplace.js";
 import HelpTooltip from "../components/HelpTooltip.jsx";
 import ChatBot from "../components/ChatBot.jsx";
@@ -1807,6 +1807,7 @@ function normalizeScene(scene, fallbackId) {
     label: scene?.label || "",
     ...(scene?.name ? { name: scene.name } : {}),
     ...(scene?.voiceInVideoUrl ? { voiceInVideoUrl: scene.voiceInVideoUrl } : {}),
+    ...recipeField(scene),
     narration: scene?.narration || "",
     action: scene?.action || "",
     mode: scene?.mode || "ai",
