@@ -42,8 +42,16 @@ export const startStory = async ({ lines, look, voice, sayings, brandId = null, 
   (await post("/render", { storyboard: toStoryboard(lines), look, voice, sayings: sayings.filter((s) => s.word.trim() && s.saidAs.trim()), brandId, newReel, confirmCredits }, io)).json();
 
 // A finished render, as editor scenes: one per script line. The words are drawn into the picture, so no editor captions.
+// The line goes in Narration only when the server says it will not voice it again (voiceInVideo).
 export const sceneFields = (job) => job.scenes.map((s, i) => ({
-  label: s.title || `Line ${i + 1}`, narration: "", url: s.url, mediaUrl: s.url, mediaType: "video",
+  label: s.title || `Line ${i + 1}`, name: s.title || `Line ${i + 1}`, narration: s.voiceInVideo ? s.say || "" : "",
+  ...(s.voiceInVideo ? { voiceInVideoUrl: s.url } : {}), url: s.url, mediaUrl: s.url, mediaType: "video",
   thumbnail: s.thumbnailUrl || s.url, stockThumb: s.thumbnailUrl || s.url,
   duration: s.seconds, trimStart: 0, trimEnd: s.seconds, sourceDuration: s.seconds, captionsEnabled: false,
 }));
+
+// The timeline clip for one of those scenes. A new clip has captions on unless told otherwise, and would draw the narration.
+export const sceneClip = (scene, startTime) => ({
+  trackKey: "video", sceneId: scene.id, startTime, duration: scene.duration, trimStart: 0, trimEnd: scene.duration, sourceDuration: scene.duration,
+  src: scene.url, type: "video", label: scene.label, narration: scene.narration, captionsEnabled: false,
+});

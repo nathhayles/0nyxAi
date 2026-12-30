@@ -40,7 +40,7 @@ import AvatarPanel from "../components/AvatarPanel.jsx";
 import BrandingPanel from "../components/BrandingPanel.jsx";
 import MotionTemplatesModal from "../components/MotionTemplatesModal.jsx";
 import { templatesAvailable, brollInScene, reelNameFrom } from "../utils/motionTemplates.js";
-import { sceneFields } from "../utils/storyReel.js";
+import { sceneFields, sceneClip } from "../utils/storyReel.js";
 import HelpTooltip from "../components/HelpTooltip.jsx";
 import ChatBot from "../components/ChatBot.jsx";
 import Toast from "../components/Toast.jsx";
@@ -1804,6 +1804,8 @@ function normalizeScene(scene, fallbackId) {
   return {
     id: scene?.id ?? fallbackId,
     label: scene?.label || "",
+    ...(scene?.name ? { name: scene.name } : {}),
+    ...(scene?.voiceInVideoUrl ? { voiceInVideoUrl: scene.voiceInVideoUrl } : {}),
     narration: scene?.narration || "",
     action: scene?.action || "",
     mode: scene?.mode || "ai",
@@ -4484,7 +4486,7 @@ export default function EditorV2() {
       pushHistorySnapshot();
       setScenes(prev => [...prev, ...added]);
       for (const sc of added) {
-        dispatch({ type: "ADD_CLIP", clip: makeClip({ trackKey: "video", sceneId: sc.id, startTime: at, duration: sc.duration, trimStart: 0, trimEnd: sc.duration, sourceDuration: sc.duration, src: sc.url, type: "video", label: sc.label }) });
+        dispatch({ type: "ADD_CLIP", clip: makeClip(sceneClip(sc, at)) });
         at += sc.duration;
       }
       setTimeout(() => { setActiveScene(added[0].id); dispatch({ type: "SEEK", time: from }); }, 50);

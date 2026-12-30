@@ -7,7 +7,7 @@ import { useVoiceoverEngine, STANDARD_VOICES, GOOGLE_LANGUAGES, normalizeNarrati
 import { getAuthHeaders } from "../utils/auth.js";
 import { normalizeVoiceVolume } from "../utils/voiceVolume.js";
 import HelpTooltip from "./HelpTooltip.jsx";
-import { voiceIsInVideo } from "../utils/lipSyncState.js";
+import { voiceIsInVideo, clipSpeaks } from "../utils/lipSyncState.js";
 import ReportOutputButton from "./ReportOutputButton.jsx";
 import { isGeneratedVoiceoverUrl } from "../utils/reportOutput.js";
 import useAmbassador from "../hooks/useAmbassador.js";
@@ -829,6 +829,12 @@ export default function VoiceOverPanel({
         {voiceIsInVideo(selectedScene) && (
           <div style={{ fontSize: 10, color: "var(--onyx-amber)", marginBottom: 6, lineHeight: 1.4 }}>
             This scene's voice is in its lip-synced video. Applying a new voiceover mutes the video's own audio until you run Lip-sync again.
+          </div>
+        )}
+
+        {clipSpeaks(selectedScene) && !selectedScene.voiceoverUrl && (
+          <div style={{ fontSize: 10, color: "var(--onyx-amber)", marginBottom: 6, lineHeight: 1.4 }}>
+            This clip already says its line. Apply to all leaves it out. Applying a voiceover to this scene mutes the clip's own sound.
           </div>
         )}
 
