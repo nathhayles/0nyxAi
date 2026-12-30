@@ -4,9 +4,30 @@
 // media_folders API surface, but as a single filterable grid/list instead
 // of collapsible per-type sections, plus bulk select/move/delete -- none of
 // which the sidebar panel has room or need for.
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getAuthHeaders } from "../utils/auth.js";
+import { pickable } from "../utils/motionTemplates.js";
+
+// Picker mode (the `pick` prop) is this same window used to choose files: nothing can be deleted or moved from it.
+// pick = { kind: "image" | "logo" | "video" | "music", max, title, onPick(items) }
+const PICK_TYPES = { image: ["image"], logo: ["logo", "image"], video: ["video"] };
+
+// A video with no saved thumbnail shows its own first frame, loaded only once it scrolls into view.
+function VideoFrame({ url, box }) {
+  const ref = useRef(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const watcher = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) { setSeen(true); watcher.disconnect(); } });
+    watcher.observe(ref.current);
+    return () => watcher.disconnect();
+  }, []);
+  return (
+    <div ref={ref} style={box}>
+      {seen && <video src={`${url}#t=0.5`} muted preload="metadata" playsInline style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
+    </div>
+  );
+}
 
 const TYPE_OPTIONS = [
   { value: "", label: "All types" },
@@ -33,7 +54,7 @@ function detectMediaKind(item) {
   return "image";
 }
 
-function Thumb({ item, size }) {
+function Thumb({ item, size, frames = false }) {
   const kind = detectMediaKind(item);
   // Reset per item so a row reused for a different asset retries its own
   // thumbnail instead of inheriting the previous row's load failure.
@@ -44,11 +65,18 @@ function Thumb({ item, size }) {
   if (kind === "video" && item.thumbnail_url && !thumbFailed) {
     return <img src={item.thumbnail_url} alt="" onError={() => setThumbFailed(true)} style={{ ...box, objectFit: "cover" }} />;
   }
+  if (kind === "video" && frames) return <VideoFrame url={item.url} box={box} />;
   if (kind === "video") return <div style={{ ...box, fontSize: size > 60 ? 24 : 14 }}>🎬</div>;
   return <div style={{ ...box, fontSize: size > 60 ? 24 : 14 }}>🔊</div>;
 }
 
-export default function FileManagerModal({ onClose }) {
+export default function FileManagerModal({ onClose, pick = null }) {
+  const music = pick?.kind === "music";
+  const [chosen, setChosen] = useState([]);   // picker mode: in the order clicked
+  const choose = (item) => {
+    if (pick.max === 1) { pick.onPick([item]); return; }
+    setChosen((prev) => (prev.some((c) => c.id === item.id) ? prev.filter((c) => c.id !== item.id) : prev.length < pick.max ? [...prev, item] : prev));
+  };
   const [brands, setBrands] = useState([]);
   const [brandId, setBrandId] = useState("");
   const [folders, setFolders] = useState([]);
@@ -96,9 +124,15 @@ export default function FileManagerModal({ onClose }) {
         if (brandId) params.set("brand_id", brandId);
         if (folderId) params.set("folder_id", folderId);
         if (query) params.set("q", query);
-        const res = await fetch(`/api/media/assets?${params.toString()}`, { cache: "no-store", headers: await getAuthHeaders() });
+        // Music to pick comes from My Music; everything else from the media library. Both list only the signed-in user's files.
+        const res = await fetch(music ? "/api/music/saved" : `/api/media/assets?${params.toString()}`, { cache: "no-store", headers: await getAuthHeaders() });
         const data = await res.json().catch(() => []);
-        if (!cancelled) { setItems(Array.isArray(data) ? data : []); setSelected(new Set()); }
+        let list = music ? (data?.tracks || []).map((t) => ({ ...t, type: "music" })) : Array.isArray(data) ? data : [];
+        if (pick) {
+          list = list.filter((i) => i.url && (music || PICK_TYPES[pick.kind].includes(i.type)) && pickable(i, pick.kind));
+          if (music && query) list = list.filter((i) => String(i.name || "").toLowerCase().includes(query.toLowerCase()));
+        }
+        if (!cancelled) { setItems(list); setSelected(new Set()); }
       } catch (err) {
         console.error("file manager assets load error", err);
         if (!cancelled) { setError("Failed to load assets."); setItems([]); }
@@ -180,16 +214,17 @@ export default function FileManagerModal({ onClose }) {
   return createPortal(
     <div
       onClick={(e) => e.target === e.currentTarget && onClose()}
-      style={{ position: "fixed", inset: 0, zIndex: 9999, background: "rgba(0,0,0,0.75)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}
+      style={{ position: "fixed", inset: 0, zIndex: pick ? 10001 : 9999, background: "rgba(0,0,0,0.75)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }}
     >
       <div style={{ background: "var(--onyx-bg-2)", border: "1px solid var(--onyx-hairline-strong)", borderRadius: 14, width: "100%", maxWidth: 1100, height: "85vh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
 
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "16px 20px", borderBottom: "1px solid var(--onyx-hairline-strong)" }}>
-          <div style={{ fontSize: 16, fontWeight: 700, color: "var(--onyx-text)" }}>File Manager</div>
+          <div style={{ fontSize: 16, fontWeight: 700, color: "var(--onyx-text)" }}>{pick ? pick.title : "File Manager"}</div>
           <button onClick={onClose} aria-label="Close" style={{ background: "none", border: "none", color: "var(--onyx-text-faint)", fontSize: 16, cursor: "pointer" }}>✕</button>
         </div>
 
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, padding: "14px 20px", borderBottom: "1px solid var(--onyx-hairline-strong)", alignItems: "center" }}>
+          {!music && (<>
           <select value={brandId} onChange={(e) => setBrandId(e.target.value)} style={selectStyle}>
             <option value="">All brands</option>
             {/* Assets with no brand (every upload before brands were
@@ -208,11 +243,13 @@ export default function FileManagerModal({ onClose }) {
             ))}
           </select>
 
-          <select value={type} onChange={(e) => setType(e.target.value)} style={selectStyle}>
+          </>)}
+
+          {!pick && <select value={type} onChange={(e) => setType(e.target.value)} style={selectStyle}>
             {TYPE_OPTIONS.map((t) => (
               <option key={t.value} value={t.value}>{t.label}</option>
             ))}
-          </select>
+          </select>}
 
           <input
             value={query}
@@ -235,7 +272,7 @@ export default function FileManagerModal({ onClose }) {
           </div>
         </div>
 
-        {items.length > 0 && (
+        {!pick && items.length > 0 && (
           <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 20px", borderBottom: "1px solid var(--onyx-hairline-strong)", fontSize: 12 }}>
             <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer", color: "var(--onyx-text-faint)" }}>
               <input type="checkbox" checked={selected.size === items.length && items.length > 0} onChange={toggleSelectAll} />
@@ -280,7 +317,21 @@ export default function FileManagerModal({ onClose }) {
           ) : error ? (
             <div style={{ fontSize: 13, color: "var(--onyx-rose)" }}>{error}</div>
           ) : items.length === 0 ? (
-            <div style={{ fontSize: 13, color: "var(--onyx-text-faint)" }}>No assets match these filters.</div>
+            <div style={{ fontSize: 13, color: "var(--onyx-text-faint)" }}>{music ? "No saved tracks in My Music." : "No assets match these filters."}</div>
+          ) : pick ? (
+            <div style={view === "grid" ? { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: 12 } : { display: "grid", gap: 6 }}>
+              {items.map((item) => {
+                const at = chosen.findIndex((c) => c.id === item.id);
+                return (
+                  <button key={item.id} type="button" onClick={() => choose(item)} aria-pressed={at >= 0} title={item.name || "Untitled"}
+                    style={{ position: "relative", textAlign: "left", cursor: "pointer", border: `2px solid ${at >= 0 ? "var(--onyx-cyan)" : "var(--onyx-hairline-strong)"}`, borderRadius: 8, padding: 8, background: "transparent", color: "var(--onyx-text)", fontFamily: "inherit", display: "flex", flexDirection: view === "grid" ? "column" : "row", alignItems: view === "grid" ? "stretch" : "center", gap: 8, minWidth: 0 }}>
+                    {at >= 0 && <span style={{ position: "absolute", top: 8, left: 8, zIndex: 1, width: 22, height: 22, borderRadius: "50%", background: "var(--onyx-cyan)", color: "#000", fontSize: 12, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center" }}>{at + 1}</span>}
+                    <Thumb item={item} size={view === "grid" ? 122 : 32} frames={view === "grid"} />
+                    <span style={{ fontSize: 11.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>{item.name || "Untitled"}</span>
+                  </button>
+                );
+              })}
+            </div>
           ) : view === "grid" ? (
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(140px, 1fr))", gap: 12 }}>
               {items.map((item) => (
@@ -330,8 +381,16 @@ export default function FileManagerModal({ onClose }) {
             </div>
           )}
         </div>
+
+        {pick && pick.max > 1 && (
+          <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 20px", borderTop: "1px solid var(--onyx-hairline-strong)" }}>
+            <span style={{ fontSize: 12, color: "var(--onyx-text-dim)" }}>Click up to {pick.max}, in the order you want them shown.</span>
+            <button className="btn-primary" style={{ marginLeft: "auto" }} disabled={!chosen.length} onClick={() => pick.onPick(chosen)}>Use {chosen.length || ""} selected</button>
+          </div>
+        )}
       </div>
     </div>,
-    document.body
+    // Inside the editor when picking, so it takes the editor's theme.
+    (pick && document.getElementById("editor-v2")) || document.body
   );
 }

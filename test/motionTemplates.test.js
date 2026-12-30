@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { priceText, confirmText, buildForm, brollInScene, waitForRender, templatesAvailable } from "../src/utils/motionTemplates.js";
+import { priceText, confirmText, buildForm, brollInScene, waitForRender, templatesAvailable, pickable, fileFromLibrary } from "../src/utils/motionTemplates.js";
 
 test("the price is stated before confirming, and free accounts see what others pay", () => {
   assert.equal(priceText({ credits: 15, standardCredits: 15, free: false }), "This render costs 15 credits, taken when you confirm and refunded if it fails.");
@@ -50,4 +50,27 @@ test("waiting for a render returns the clip, or the server's reason", async () =
   assert.equal(out.url, "u");
   assert.deepEqual(seen, ["queued", "rendering"]);
   await assert.rejects(waitForRender("j", { fetchFn: async () => ({ ok: false, json: async () => ({ error: "no longer tracked" }) }), getHeaders: async () => ({}), wait: async () => {} }), /no longer tracked/);
+});
+
+test("the library only offers files the template can take", () => {
+  const item = (url, type) => ({ url, type });
+  assert.equal(pickable(item("https://cdn/a.PNG", "image"), "image"), true);
+  assert.equal(pickable(item("https://cdn/a.heic", "image"), "image"), false);
+  assert.equal(pickable(item("https://cdn/a.gif", "logo"), "logo"), false);
+  assert.equal(pickable(item("https://cdn/a.mov?x=1", "video"), "video"), true);
+  assert.equal(pickable(item("https://cdn/a.mkv", "video"), "video"), false);
+  assert.equal(pickable(item("/api/music/file/abc", "music"), "music"), true);   // saved songs have no extension
+});
+test("a library file arrives as a normal file, named and typed, within the same size limits", async () => {
+  const reply = (blob) => async (url, init) => { seen.push([url, init?.headers]); return { ok: true, blob: async () => blob }; };
+  const seen = [];
+  const file = await fileFromLibrary({ url: "https://cdn/x/abc123.jpg", name: "Front shot" }, "image", { fetchFn: reply(new Blob(["12"])), getHeaders: async () => ({ authorization: "t" }) });
+  assert.deepEqual([file.name, file.type, file.size], ["Front shot.jpg", "image/jpeg", 2]);
+  assert.equal(seen[0][1], undefined, "no login is sent to another site");
+  await fileFromLibrary({ url: "/api/music/file/abc", name: "Song" }, "music", { fetchFn: reply(new Blob(["1"], { type: "audio/mpeg" })), getHeaders: async () => ({ authorization: "t" }) });
+  assert.deepEqual(seen[1][1], { authorization: "t" });
+  const big = { size: 11 * 1024 * 1024, type: "" };
+  await assert.rejects(fileFromLibrary({ url: "https://cdn/a.png", name: "Huge" }, "logo", { fetchFn: async () => ({ ok: true, blob: async () => big }), getHeaders: async () => ({}) }), /Huge is over 10 MB/);
+  await assert.rejects(fileFromLibrary({ url: "https://cdn/a.mp4", name: "Gone" }, "video", { fetchFn: async () => ({ ok: false }), getHeaders: async () => ({}) }), /Gone could not be loaded/);
+  await assert.rejects(fileFromLibrary({ url: "https://cdn/a.mp4", name: "Blocked" }, "video", { fetchFn: async () => { throw new TypeError("Failed to fetch"); }, getHeaders: async () => ({}) }), /Blocked could not be loaded/);
 });
