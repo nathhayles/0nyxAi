@@ -593,7 +593,13 @@ export default function StoryboardPanel({
                   onClick={(e) => e.stopPropagation()}
                 >
                   <span style={{ fontSize: 12, opacity: 0.7, marginRight: 2 }}>Duration:</span>
-                  {spec.type === "discrete" ? (
+                  {sc.hookCard ? (   // a rendered card: its own length, not one of the video model's
+                    <>
+                      <input type="number" readOnly value={Number(sc.duration)} title="A hook card is always this long"
+                        style={{ width: 52, padding: "4px 6px", borderRadius: 6, fontSize: 12, border: "1px solid var(--st-edge, rgba(255,255,255,0.12))", background: "var(--onyx-bg)", color: "var(--onyx-text)" }} />
+                      <span style={{ fontSize: 11, opacity: 0.6 }}>s, fixed</span>
+                    </>
+                  ) : spec.type === "discrete" ? (
                     spec.values.map((s) => (
                       <button
                         key={s}

@@ -89,3 +89,8 @@ test("the Templates box offers the hook card only when the server prices it", ()
   assert.match(box, /config\.hookCard && \["hook", "Hook card"\]/);
   assert.match(box, /<HookCardForm /);
 });
+
+test("the card's Duration box shows its real length, not the model's whole-second rounding, and cannot be typed in", () => {
+  const panel = readFileSync(new URL("../src/components/StoryboardPanel.jsx", import.meta.url), "utf8");
+  assert.match(panel, /sc\.hookCard \? \([\s\S]{0,400}?type="number" readOnly value=\{Number\(sc\.duration\)\}/);
+});
