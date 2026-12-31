@@ -49,7 +49,7 @@ import RedoSceneModal from "../components/RedoSceneModal.jsx";
 import ToonRedoModal from "../components/ToonRedoModal.jsx";
 import { toonRedo, waitForToon } from "../utils/toonReel.js";
 import { waitForRender } from "../utils/motionTemplates.js";
-import { confirmStickReplace, brandApplyQuestion } from "../utils/stickReplace.js";
+import { confirmStickReplace, brandApplyQuestion, isStickScene } from "../utils/stickReplace.js";
 import HelpTooltip from "../components/HelpTooltip.jsx";
 import ChatBot from "../components/ChatBot.jsx";
 import Toast from "../components/Toast.jsx";
@@ -4128,7 +4128,7 @@ export default function EditorV2() {
           avatar_video_id: updated.avatar_video_id,
           avatar_position: updated.avatar_position,
         };
-        if (updated.__voDuration > 0) {
+        if (updated.__voDuration > 0 && !isStickScene(original)) {   // a clip that speaks keeps its own length
           changes.duration = voiceFitDuration({ voiceoverDuration: updated.__voDuration, mediaDuration: sceneFootageLength(original) });
         }
         // Same rule as useVoiceoverEngine: a new voiceover invalidates an
