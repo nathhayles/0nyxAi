@@ -17,3 +17,16 @@ test("on phones the closed help buttons sit in the page, not over it", () => {
   assert.match(read("styles/onyx.css"), /@media \(max-width: 640px\) \{\s*\.onyx-help-closed:not\(\.onyx-help-editor\) \{ position: static !important;/);
   assert.match(read("components/ChatBot.jsx"), /open \? "" : "onyx-help-closed"/);
 });
+
+test("the header keeps room for the workspace tabs, and the title and save status give way first", () => {
+  const css = read("styles/editorPolish.css"), page = read("pages/EditorV2.jsx");
+  assert.match(css, /\.onyx-spaces-wrap \{[^}]*min-width: 235px/);
+  assert.match(css, /\.onyx-header > \* \{ flex-shrink: 0; \}/);
+  assert.match(css, /\.onyx-header > \.onyx-title, \.onyx-header > \.onyx-saved \{ flex-shrink: 1; min-width: 0; \}/);
+  assert.match(css, /@media \(max-width: 1439px\) \{[^@]*\.onyx-wordmark, \.onyx-themelabel \{ display: none; \}/);
+  assert.match(css, /@media \(max-width: 1279px\) \{[^@]*\.onyx-hlabel \{ display: none; \}/);
+  for (const name of ["onyx-wordmark", "onyx-themelabel", "onyx-saved", "onyx-hlabel"]) assert.ok(page.includes(name), name);
+  // a button that loses its words keeps its name
+  assert.match(page, /data-tip="editor\.save"[^>]*aria-label="Save"/);
+  assert.match(page, /aria-label="Share"/);
+});
