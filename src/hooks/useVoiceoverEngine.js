@@ -12,6 +12,7 @@ import { voiceoverReplacedChanges, scenesToVoice } from "../utils/lipSyncState.j
 import { creditErrorMessage } from "../utils/creditErrors.js";
 import { voiceVolumeLevel01 } from "../utils/voiceVolume.js";
 import { batchWordTimings, needsTranscribeWords, appliedVoiceFields, transcribeWordsBody } from "../utils/voiceoverWords.js";
+import { sceneAsSent } from "../utils/voiceByScene.js";
 
 // OpenAI voices are no longer offered: OpenAI shuts down its speech models
 // on 2027-01-06 and the server now makes them with Google (backend
@@ -344,6 +345,8 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
 
     const requestId = Date.now() + Math.random();
     autoRefreshRequestIdRef.current = requestId;
+    // answers come back by position; a hook card added while waiting moves every position (utils/voiceByScene.js)
+    const sentAt = sceneAsSent(scenes, uniqueIndexes);
 
     setGeneratingVoiceoverScenes?.((prev) => {
       const next = new Set(prev);
@@ -400,8 +403,9 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
       const matchedVoice = voiceObj || voiceCatalogFor(tier).find((voice) => voice.id === voiceId);
 
       setScenes?.((prevScenes) =>
-        prevScenes.map((scene, index) => {
-          if (!uniqueIndexes.includes(index)) return scene;
+        prevScenes.map((scene) => {
+          const index = sentAt(scene);
+          if (index === undefined) return scene;
 
           const expectedSceneId = `scene_index_${index}`;
           const match = data.results.find((item) => {
@@ -504,8 +508,8 @@ export function useVoiceoverEngine({ scenes, setScenes, speed = 1, voiceoverVolu
             });
             const twData = await twRes.json();
             if (twData.words?.length) {
-              setScenes?.(prev => prev.map((s, i) =>
-                i === idx ? { ...s, word_timestamps: twData.words } : s
+              setScenes?.(prev => prev.map((s) =>
+                sentAt(s) === idx ? { ...s, word_timestamps: twData.words } : s
               ));
               setTimeout(() => onSave?.(), 500);
             }
