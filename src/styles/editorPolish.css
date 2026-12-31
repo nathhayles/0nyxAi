@@ -60,6 +60,9 @@
    first, and narrower windows drop words that an icon or the logo already says. */
 .onyx-header > * { flex-shrink: 0; }
 .onyx-header > .onyx-title, .onyx-header > .onyx-saved { flex-shrink: 1; min-width: 0; }
+.onyx-header > .onyx-saved { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A failure is never cut short: the title gives up the room, and a long message wraps inside the bar. */
+.onyx-header > .onyx-saved.failed { flex-shrink: 0; overflow: visible; white-space: normal; max-width: 150px; line-height: 1.25; }
 @media (max-width: 1439px) {
   .onyx-header { gap: 6px; }
   .onyx-wordmark, .onyx-themelabel { display: none; }

@@ -86,6 +86,7 @@ import { exportTrimEnd } from "../utils/clipTiming.js";
 import { defaultVideoModelFor } from "../utils/defaultVideoModel.js";
 import { sceneResolution } from "../utils/videoResolution.js";
 import TipWrap from "../components/TipWrap.js";
+import { isFailure } from "../utils/saveStatus.js";
 import { previewBg, clampAlpha } from "../utils/captionBg.js";
 import { previewFrameStyle } from "../utils/previewFrame.js";
 import { packOnLoad } from "../utils/videoPack.js";
@@ -348,7 +349,7 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
             style={{ background: "var(--input-bg,rgba(0,0,0,0.35))", border: "0.5px solid var(--onyx-cyan,#4dd0ff)", borderRadius: 5, padding: "3px 8px", fontSize: 13, fontWeight: 600, color: "var(--onyx-text,#f1f5fb)", fontFamily: "inherit", outline: "none", minWidth: 160 }}/>
         : <span className="onyx-title" title={title} onClick={() => setEditing(true)} style={{ fontSize: 13, fontWeight: 600, cursor: "text", color: "var(--onyx-text,#f1f5fb)" }}>{title}</span>
       }
-      {saved && <span className="onyx-saved" title={saved} style={{ overflow: "hidden", textOverflow: "ellipsis", fontSize: 12, fontWeight: 600, color: saved.startsWith("✗") ? "#ff6b6b" : saved.startsWith("✓") || saved === "Saved" ? "#4dd0ff" : "var(--onyx-text-dim)", background: "rgba(255,255,255,0.06)", border: "0.5px solid rgba(255,255,255,0.1)", borderRadius: 6, padding: "3px 9px", whiteSpace: "nowrap" }}>{saved}</span>}
+      {saved && <span className={`onyx-saved${isFailure(saved) ? " failed" : ""}`} role={isFailure(saved) ? "alert" : undefined} title={saved} style={{ fontSize: 12, fontWeight: 600, color: isFailure(saved) ? "#ff6b6b" : saved.startsWith("✓") || saved === "Saved" ? "#4dd0ff" : "var(--onyx-text-dim)", background: "rgba(255,255,255,0.06)", border: "0.5px solid rgba(255,255,255,0.1)", borderRadius: 6, padding: "3px 9px" }}>{saved}</span>}
 
       {/* GEO-Ready Output Package Step 1 -- description/tags entry, lives in
           the Create/export flow (this toolbar) rather than a separate page,
