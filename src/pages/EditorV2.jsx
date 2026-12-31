@@ -1817,6 +1817,7 @@ function normalizeScene(scene, fallbackId) {
     ...(scene?.name ? { name: scene.name } : {}),
     ...(scene?.voiceInVideoUrl ? { voiceInVideoUrl: scene.voiceInVideoUrl } : {}),
     ...recipeField(scene),
+    ...(scene?.endCard ? { endCard: true } : {}),
     ...(scene?.hookCard ? { hookCard: true } : {}),   // the title card opening the reel (utils/hookCard.js)
     narration: scene?.narration || "",
     action: scene?.action || "",
@@ -4579,7 +4580,7 @@ export default function EditorV2() {
       const startTime = (tracks?.find(t => t.key === "video")?.clips || []).reduce((max, c) => Math.max(max, (c.startTime || 0) + ((c.trimEnd || 0) - (c.trimStart || 0))), 0);
       const thumb = job.thumbnailUrl || job.url;
       pushHistorySnapshot();
-      setScenes(prev => [...prev, { ...makeEmptyScene(newId, "Template"), mediaUrl: job.url, url: job.url, mediaType: "video", thumbnail: thumb, stockThumb: thumb, duration: seconds, trimStart: 0, trimEnd: seconds, sourceDuration: seconds }]);
+      setScenes(prev => [...prev, { ...makeEmptyScene(newId, "Template"), ...(job.endCard ? { endCard: true } : {}), mediaUrl: job.url, url: job.url, mediaType: "video", thumbnail: thumb, stockThumb: thumb, duration: seconds, trimStart: 0, trimEnd: seconds, sourceDuration: seconds }]);
       dispatch({ type: "ADD_CLIP", clip: makeClip({ trackKey: "video", sceneId: newId, startTime, duration: seconds, trimStart: 0, trimEnd: seconds, sourceDuration: seconds, src: job.url, type: "video", label: "Template" }) });
       const music = job.endCard && musicToNewEnd(tracks, startTime, startTime + seconds);
       if (music) dispatch({ type: "UPDATE_CLIP", ...music });

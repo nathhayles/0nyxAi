@@ -39,7 +39,7 @@ function setJsonLd(data) {
   el.textContent = JSON.stringify(data);
 }
 
-export default function SEO({ title, description, path = "/", ogImage = DEFAULT_OG_IMAGE, imageAlt, ogType = "website", schemaType }) {
+export default function SEO({ title, description, path = "/", ogImage = DEFAULT_OG_IMAGE, imageAlt, ogType = "website", schemaType, noindex = false }) {
   useEffect(() => {
     const fullTitle = title ? `${title} | Onyx Reelz` : "Onyx Reelz";
     const url = `${SITE_URL}${path}`;
@@ -58,6 +58,9 @@ export default function SEO({ title, description, path = "/", ogImage = DEFAULT_
     setMetaTag("name", "twitter:image", ogImage);
     setMetaTag("name", "twitter:image:alt", imageAlt);
     setCanonicalTag(url);
+    // a draft page asks search engines to stay away; the tag is taken off again on leaving, so no other page inherits it
+    const robots = noindex ? document.createElement("meta") : null;
+    if (robots) { robots.setAttribute("name", "robots"); robots.setAttribute("content", "noindex, nofollow"); document.head.appendChild(robots); }
 
     const publisher = { "@type": "Organization", name: "Onyx Reelz", logo: { "@type": "ImageObject", url: DEFAULT_OG_IMAGE } };
     const jsonLd = schemaType === "Article" ? {
@@ -78,7 +81,8 @@ export default function SEO({ title, description, path = "/", ogImage = DEFAULT_
       publisher,
     } : null;
     setJsonLd(jsonLd);
-  }, [title, description, path, ogImage, imageAlt, ogType, schemaType]);
+    return () => robots?.remove();
+  }, [title, description, path, ogImage, imageAlt, ogType, schemaType, noindex]);
 
   return null;
 }
