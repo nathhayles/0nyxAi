@@ -21,6 +21,8 @@ import HookPicker from "./HookPicker.jsx";
 import { narrationOpeningRequest, applyNarrationHook } from "../utils/copyWriter.js";
 import { effectiveSceneDuration } from "../utils/sceneDuration.js";
 import ScenePrice from "./ScenePrice.jsx";
+import SceneStill from "./SceneStill.jsx";
+import { isTemplateCard } from "../utils/templateCard.js";
 import { sceneEstimateBody, estimateFor, UNPRICED_TEXT } from "../utils/scenePrice.js";
 
 function normalizeNarrationText(value) {
@@ -499,8 +501,7 @@ export default function StoryboardPanel({
               onDragEnd={() => { setDragIndex(null); setDragOverIndex(null); }}
               onDragOver={e => { if (dragIndex === null || dragIndex === index) return; e.preventDefault(); if (dragOverIndex !== index) setDragOverIndex(index); }}
               onDrop={e => { e.preventDefault(); if (dragIndex === null || dragIndex === index) return; onReorder?.(dragIndex, index); setDragIndex(null); setDragOverIndex(null); }}>
-              {still ? <img src={still} alt="" draggable={false}/>
-                : (sc.mediaUrl || sc.url) ? <video src={sc.mediaUrl || sc.url} muted preload="metadata" tabIndex={-1}/>
+              {still || sc.mediaUrl || sc.url ? <SceneStill picture={still} video={sc.mediaUrl || sc.url}/>
                 : <span className="onyx-film-empty">Empty</span>}
               <b>{index + 1}</b>
             </button>
@@ -513,6 +514,7 @@ export default function StoryboardPanel({
         if (sc.id !== shownId) return null;
         const mode = sc.mode || "ai";
         const isStock = mode === "stock";
+        const card = isTemplateCard(sc);   // a hook or end card: nothing here may generate over it
 
         return (
           <div
@@ -761,7 +763,7 @@ export default function StoryboardPanel({
                 aspect-ratio pickers never offer "auto" as a value at all
                 (2026-08-08 decision), so whatever's currently selected is
                 already the exact value that would be billed. ── */}
-            {sc.id === shownId && isPresenter && (
+            {sc.id === shownId && isPresenter && !card && (
               <div style={{ fontSize: 12, marginBottom: 8, opacity: 0.85 }} onClick={(e) => e.stopPropagation()}>
                 {estimateLoading ? (
                   <span style={{ opacity: 0.5 }}>Estimated cost: calculating…</span>
@@ -788,7 +790,7 @@ export default function StoryboardPanel({
                 )}
               </div>
             )}
-            {sc.id === shownId && !isPresenter && !isStock && ambF.regenerate && (
+            {!card && sc.id === shownId && !isPresenter && !isStock && ambF.regenerate && (
               <ScenePrice loading={estimateLoading} estimate={estimate} free={isFreeVideoModel(regenModel, ambassador)} />
             )}
 
@@ -1224,8 +1226,9 @@ export default function StoryboardPanel({
                 {/* Selected media preview */}
                 {sc.url && (
                   <div style={{ position: "relative", marginBottom: 10, marginTop: 8 }}>
-                    <img
-                      src={sc.thumbnail || sc.url}
+                    <SceneStill
+                      picture={sc.thumbnail || (sc.mediaType === "image" ? sc.url : "")}
+                      video={sc.url}
                       alt="Selected media"
                       style={{ width: "100%", borderRadius: 8, maxHeight: 120, objectFit: "cover", display: "block" }}
                     />
@@ -1520,9 +1523,9 @@ export default function StoryboardPanel({
                   </div>
                 </div>
               )}
-              {modelPicker}
+              {!card && modelPicker}
               <div className="onyx-scene-buttons">
-              {!isStock && ambF.regenerate && (
+              {!card && !isStock && ambF.regenerate && (
                 <button
                   className="sceneSmallBtn primary"
                   disabled={!!generatingScenes[sc.id] || isStillGenerating(sc) || (isPresenter && sc.id === shownId && !!estimate?.presenter && !!estimate?.blocker)}

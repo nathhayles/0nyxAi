@@ -14,6 +14,23 @@ export const learnHub = {
   schemaType: "CollectionPage",
 };
 
+// Drafts: routed, so they can be opened by their address, but kept out of the Learn hub, the sitemap and the prerender
+// (none of those read this list) and marked noindex. To publish one, move it into learnPages below.
+export const draftLearnPages = [
+  {
+    title: "Stick Man Reels: From a Topic to a Narrated Explainer",
+    description: "How to make a narrated stick man explainer in Onyx Reelz: write or paste a script, check the facts, choose a voice and render.",
+    path: "/learn/stick-man-reels",
+    noindex: true,
+  },
+  {
+    title: "Templates: Promos, Hook Cards and End Cards",
+    description: "How to use Onyx Reelz Templates for a product promo, a 2.5 second hook card or end card, and stick man reels.",
+    path: "/learn/templates",
+    noindex: true,
+  },
+];
+
 export const learnPages = [
   {
     title: "Kling Prompting Guide",

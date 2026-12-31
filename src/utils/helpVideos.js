@@ -7,5 +7,5 @@ const video = (title, name) => {
 
 export const HELP_VIDEOS = {
   stickman: [video("How to make stick man reels", "stick-man-reels-lyria-v2")],
-  templates: [video("How to use Templates", "templates-lyria-v2")],
+  templates: [video("How to use Templates", "templates-lyria-v2"), video("How to use the Hook card", "hook-card")],
 };
