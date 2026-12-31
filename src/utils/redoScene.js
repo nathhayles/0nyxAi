@@ -11,7 +11,7 @@ const trimmed = (s) => String(s ?? "").trim();
 const urlOf = (s) => s?.mediaUrl || s?.url || "";
 
 export function canRedo(scene) {
-  if (!scene || !(isStickScene(scene) || scene.storyRecipe) || !trimmed(scene.narration)) return false;
+  if (!scene || scene.storyRecipe?.toon || !(isStickScene(scene) || scene.storyRecipe) || !trimmed(scene.narration)) return false;   // a cartoon scene has its own redo
   // with a recipe we know what the clip says; without one, only that the narration was typed since
   const said = scene.storyRecipe?.beat?.say;
   return said !== undefined ? trimmed(scene.narration) !== trimmed(said) : !!scene.voiceoverStale;

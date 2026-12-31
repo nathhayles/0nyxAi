@@ -1,3 +1,4 @@
+import { isToonScene } from "../utils/toonReel.js";
 import React, { useState, useEffect } from "react";
 import { getAuthHeaders } from "../utils/auth.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
@@ -140,9 +141,10 @@ export default function AvatarPanel({ scenes, setScenes, activeScene, reelVideoU
       // blob: URL only exists inside this tab.
       const photoData = tab === "photo" ? await photoToDataUrl(photoFile) : null;
 
-      const targetScenes = scope === "all"
+      // never a cartoon scene: an avatar is a paid video over it
+      const targetScenes = (scope === "all"
         ? scenes
-        : scenes.filter(s => s.id === activeScene);
+        : scenes.filter(s => s.id === activeScene)).filter(s => !isToonScene(s));
 
       for (const scene of targetScenes) {
         // reel_id/scene_id let the backend's HeyGen webhook (routes/heygen.js)
@@ -393,7 +395,8 @@ export default function AvatarPanel({ scenes, setScenes, activeScene, reelVideoU
             <button onClick={() => setScope("this")} style={{ ...btnStyle(scope === "this"), fontSize: 10, padding: "3px 8px" }}>This scene</button>
             <button onClick={() => setScope("all")}  style={{ ...btnStyle(scope === "all"),  fontSize: 10, padding: "3px 8px" }}>All scenes</button>
           </div>
-          <button
+          {isToonScene(activeSceneObj) && <p style={{ fontSize: 11, color: "#94a3b8", margin: "0 0 8px" }}>Avatars are not offered on cartoon scenes.</p>}
+          {!(scope === "this" && isToonScene(activeSceneObj)) && <button
             onClick={handleGenerate}
             disabled={generating}
             style={{
@@ -405,7 +408,7 @@ export default function AvatarPanel({ scenes, setScenes, activeScene, reelVideoU
             }}
           >
             {generating ? "Generating..." : `Generate Avatar${scope === "all" ? " (All Scenes)" : ""}`}
-          </button>
+          </button>}
           {activeSceneObj?.avatar_status === "processing" && (
             <div style={{ marginTop: 6, fontSize: 11, color: "#f59e0b", textAlign: "center" }}>
               ⏳ Generating avatar... checking every 5s

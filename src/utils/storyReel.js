@@ -54,6 +54,16 @@ export const sceneFields = (job) => job.scenes.map((s, i) => ({
   duration: s.seconds, trimStart: 0, trimEnd: s.seconds, sourceDuration: s.seconds, captionsEnabled: false,
 }));
 
+// Where a finished reel's scenes go: end to end after whatever video is on the timeline now.
+// `makeScene(fields, i)` makes the editor's own scene. -> { added, from, clips: [[scene, startTime]] }
+export function placeReelScenes(job, tracks, makeScene) {
+  const from = (tracks?.find((t) => t.key === "video")?.clips || []).reduce((max, c) => Math.max(max, (c.startTime || 0) + ((c.trimEnd || 0) - (c.trimStart || 0))), 0);
+  const added = sceneFields(job).map(makeScene);
+  let at = from;
+  const clips = added.map((sc) => { const start = at; at += sc.duration; return sceneClip(sc, start); });
+  return { added, from, clips };
+}
+
 // The timeline clip for one of those scenes. A new clip has captions on unless told otherwise, and would draw the narration.
 export const sceneClip = (scene, startTime) => ({
   trackKey: "video", sceneId: scene.id, startTime, duration: scene.duration, trimStart: 0, trimEnd: scene.duration, sourceDuration: scene.duration,

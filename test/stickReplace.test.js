@@ -33,15 +33,26 @@ test("the price line says free, unknown, or nothing", () => {
   confirmStickReplace(stick, { what: "a stock video" }, ask);
   assert.equal(log[0], "This replaces your stick man clip with a stock video.\nContinue?");
 });
-test("Apply brand says what happens to the voice and what the avatar costs", () => {
+test("Apply brand says what keeps its voice and what the avatar costs", () => {
   const scenes = [stick, { ...stick, id: 2, narration: Array(160).fill("w").join(" ") }, { id: 3, url: "https://cdn/a.mp4", narration: "hi" }];
   const q = brandApplyQuestion(scenes, { default_voice_id: "v", default_avatar_id: "a" });
-  assert.match(q, /2 stick man clips/);
-  assert.match(q, /mutes their own sound/);
-  assert.match(q, /800 credits/);   // 200 + 400 + 200: every narrated scene gets an avatar, a minute at least each
-  assert.match(brandApplyQuestion([stick], { default_voice_id: "v" }), /no credit cost/i);
-  assert.equal(brandApplyQuestion(scenes, { default_music_url: "m" }), null, "music alone leaves the clips alone");
-  assert.equal(brandApplyQuestion([scenes[2]], { default_voice_id: "v" }), null);
+  assert.match(q, /including 2 stick man clips, about 800 credits/);   // 200 + 400 + 200: a minute at least each
+  assert.match(q, /keep their own voice/);
+  assert.doesNotMatch(q, /replaces|mutes/);
+  assert.doesNotMatch(brandApplyQuestion(scenes, { default_avatar_id: "a" }), /voice/);
+  assert.equal(brandApplyQuestion(scenes, { default_voice_id: "v" }), null, "a voice leaves these clips alone and costs nothing");
+  assert.equal(brandApplyQuestion(scenes, { default_music_url: "m" }), null);
+  assert.equal(brandApplyQuestion([scenes[2]], { default_avatar_id: "a" }), null, "no clip that speaks");
+});
+test("Apply brand neither prices nor promises an avatar on cartoon scenes", () => {
+  const cartoon = { ...stick, id: 4, storyRecipe: { toon: {} } };
+  const brand = { default_voice_id: "v", default_avatar_id: "a" };
+  const q = brandApplyQuestion([cartoon, stick], brand);
+  assert.match(q, /except cartoon scenes, including 1 stick man clip, about 200 credits/);
+  const mixed = brandApplyQuestion([cartoon, { id: 3, url: "https://cdn/a.mp4", narration: "hi" }], brand);
+  assert.doesNotMatch(mixed, /including/);
+  assert.match(mixed, /about 200 credits/);
+  assert.equal(brandApplyQuestion([cartoon], brand), null, "nothing changes and nothing is charged");
 });
 // Each way of replacing a clip must ask before it changes or sends anything.
 const src = (p) => fs.readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");

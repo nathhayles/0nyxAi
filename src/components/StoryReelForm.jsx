@@ -1,5 +1,5 @@
 // Stick man reel: a topic or a script becomes lines you edit, each with its facts to check beside it, then a render.
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { priceText, confirmText, waitForRender } from "../utils/motionTemplates.js";
 import HelpTooltip from "./HelpTooltip.jsx";
 import { fromDraft, editLine, staleLines, withFacts, spokenSeconds, renderMinutes, loadSayings, saveSayings, draftReel, listFacts, sayWord, startStory } from "../utils/storyReel.js";
@@ -11,7 +11,9 @@ const LOOK_NAMES = { whiteboard: "Whiteboard", chalkboard: "Chalkboard" };
 const DRAFT_KEY = "onyx-story-draft";   // so closing the box by accident does not lose an edited script
 const saved = () => { try { return JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "null"); } catch { return null; } };
 
-export default function StoryReelForm({ config, options, brandId, ratio, newReel = false, onAdd, onClose }) {
+export default function StoryReelForm({ config, options, brandId, ratio, newReel = false, onAdd, claim, onClose }) {
+  const open = useRef(true);   // false once the box is closed; a render under way carries on
+  useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
   const [mode, setMode] = useState("topic");
   const [text, setText] = useState(saved()?.text || "");
   const [lines, setLines] = useState(saved()?.lines || []);
@@ -51,12 +53,13 @@ export default function StoryReelForm({ config, options, brandId, ratio, newReel
     await audio.play();
   });
   const render = () => run("Sending…", async () => {
+    const deliver = claim?.();   // the reel these clips are for, noted before anything can change
     const { jobId } = await startStory({ lines, look, voice, sayings, brandId, newReel }, config.credits);
     const wait = `about ${renderMinutes(spokenSeconds(lines, language.rate))} minutes`;
     setBusy("Waiting to render…");
     const job = await waitForRender(jobId, { onStatus: (s) => setBusy(s === "queued" ? "Waiting for another reel to finish…" : `Recording and drawing (${wait})…`) });
     try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* private window */ }
-    onAdd(job);
+    if (deliver) deliver(job, { boxClosed: !open.current }); else onAdd(job);
   });
 
   const stale = staleLines(lines);

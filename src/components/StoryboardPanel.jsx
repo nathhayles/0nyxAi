@@ -23,6 +23,7 @@ import { effectiveSceneDuration } from "../utils/sceneDuration.js";
 import ScenePrice from "./ScenePrice.jsx";
 import SceneStill from "./SceneStill.jsx";
 import { isTemplateCard } from "../utils/templateCard.js";
+import { isToonScene } from "../utils/toonReel.js";
 import { sceneEstimateBody, estimateFor, UNPRICED_TEXT } from "../utils/scenePrice.js";
 
 function normalizeNarrationText(value) {
@@ -119,6 +120,7 @@ export default function StoryboardPanel({
   onDeleteScene,
   onGenerateScene,
   onRedoScene,
+  onRedoToon,
   onUseLateResult,
   generatingScenes = {},
   onAddScene,
@@ -223,7 +225,7 @@ export default function StoryboardPanel({
   const activeSceneObj = activeIndex >= 0 ? scenes[activeIndex] : null;
   const activeDuration = effectiveSceneDuration(activeSceneObj?.duration, durationSpec);
   const activeResolution = sceneResolution(activeSceneObj?.resolution, { resolutionOptions, supports1080pUpgrade });
-  const isPresenter = regenModel === TALKING_PRESENTER;
+  const isPresenter = regenModel === TALKING_PRESENTER && !isToonScene(activeSceneObj);
   const estimateKey = !activeSceneObj ? null : JSON.stringify(isPresenter
     ? { url: "/api/presenter/estimate", body: { ...presenterSceneBody(activeSceneObj), brand_id: brandId || null } }
     : { url: "/api/kling/estimate-scenes", body: sceneEstimateBody({
@@ -514,7 +516,8 @@ export default function StoryboardPanel({
         if (sc.id !== shownId) return null;
         const mode = sc.mode || "ai";
         const isStock = mode === "stock";
-        const card = isTemplateCard(sc);   // a hook or end card: nothing here may generate over it
+        const toon = isToonScene(sc);   // no paid options, start or end image, or camera settings
+        const card = isTemplateCard(sc) || toon;   // a card or a cartoon clip: nothing here may generate over it
 
         return (
           <div
@@ -583,7 +586,7 @@ export default function StoryboardPanel({
                 Vidu models: 1-16). Falls back to Kling's own spec (the
                 app's default model) during the brief window before
                 capabilities have loaded, rather than rendering nothing. */}
-            {isPresenter ? (
+            {toon ? null : isPresenter ? (   // a cartoon clip is as long as its lines; 5s or 10s would cut or pad it
               <div style={{ fontSize: 12, opacity: 0.7, marginBottom: 8 }} onClick={(e) => e.stopPropagation()}>
                 Length: follows the voiceover (5–15 seconds)
               </div>
@@ -697,7 +700,7 @@ export default function StoryboardPanel({
                 default stays 720p ($0.10/s); checking this sends
                 resolution: "1080p" through to getSceneCost (real charge:
                 $0.15/s) and the provider payload's resolution field. */}
-            {supports1080pUpgrade && (
+            {supports1080pUpgrade && !toon && (
               <label
                 style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8, fontSize: 12, cursor: "pointer" }}
                 onClick={(e) => e.stopPropagation()}
@@ -714,7 +717,7 @@ export default function StoryboardPanel({
             {/* ── Resolution choice (seedance-2.5 today: real 480p/720p
                 enum, distinct from wan-2.7's binary upgrade-toggle above --
                 see resolutionOptions' own comment in EditorV2.jsx) ── */}
-            {resolutionOptions && (
+            {resolutionOptions && !toon && (
               <div
                 style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}
                 onClick={(e) => e.stopPropagation()}
@@ -814,7 +817,7 @@ export default function StoryboardPanel({
               onClick={(e) => e.stopPropagation()}
             >
               Narration <HelpTooltip topic="narration" />
-              {index === 0 && String(sc.narration || "").trim() ? (
+              {!toon && index === 0 && String(sc.narration || "").trim() ? (   // hooks cost a credit
                 <button
                   type="button"
                   onClick={() => setHookSceneId(sc.id)}
@@ -872,6 +875,11 @@ export default function StoryboardPanel({
               onClick={(e) => e.stopPropagation()}
               characters={characters}
             />
+            {onRedoToon && sc.storyRecipe?.toon && (
+              <button type="button" className="sceneSmallBtn primary" style={{ margin: "6px 0" }} onClick={(e) => { e.stopPropagation(); onRedoToon(sc.id); }}>
+                Redo this cartoon scene
+              </button>
+            )}
             {onRedoScene && canRedo(sc) && (
               <button type="button" className="sceneSmallBtn primary" style={{ margin: "6px 0" }} onClick={(e) => { e.stopPropagation(); onRedoScene(sc.id); }}>
                 Redo this scene
@@ -881,6 +889,7 @@ export default function StoryboardPanel({
             {/* ── AI mode fields ── */}
             {!isStock && (
               <>
+                {!toon && (<>
                 {parseTaggedNames(sc.action).length > 0 && (
                   <div
                     style={{ display: "flex", flexWrap: "wrap", gap: 4, marginBottom: 4, opacity: supportsRefs ? 1 : 0.4 }}
@@ -1153,6 +1162,8 @@ export default function StoryboardPanel({
                   )}
                 </div>
 
+                </>)}
+
                 {sc.mediaType === "video" && (
                   <div
                     style={{ marginTop: 8, padding: 10, border: "0.5px solid var(--onyx-hairline-strong)", borderRadius: 10, background: "var(--onyx-surface)" }}
@@ -1400,7 +1411,7 @@ export default function StoryboardPanel({
             </div>
             <div className="onyx-scene-actions" onClick={e => e.stopPropagation()}>
             {/* ── Upscale panel ── */}
-            {onUpscaleScene && ambF.upscale && upscaleOpen[sc.id] && (() => {
+            {!toon && onUpscaleScene && ambF.upscale && upscaleOpen[sc.id] && (() => {
               const modelId = upscaleModel[sc.id] || "topaz";
               const cap = upscaleCapabilities[modelId];
               const control = cap?.uiControl;
@@ -1563,7 +1574,7 @@ export default function StoryboardPanel({
                   disabled) when there's no media yet, rather than
                   disappearing, so it doesn't read as random flicker while
                   scrubbing between scenes. */}
-              {onUpscaleScene && ambF.upscale && (() => {
+              {!toon && onUpscaleScene && ambF.upscale && (() => {
                 const hasMedia = !!(sc.mediaUrl || sc.url);
                 const disabled = !hasMedia || !!upscalingScenes[sc.id];
                 return (
@@ -1586,7 +1597,7 @@ export default function StoryboardPanel({
                   voiceover without regenerating it (EditorV2's lipSyncScene
                   -> POST /api/lipsync/generate). Stays rendered but disabled,
                   with the reason in its tooltip, when the scene isn't ready. */}
-              {onLipSyncScene && ambF.lipSync && (() => {
+              {!toon && onLipSyncScene && ambF.lipSync && (() => {
                 const busy = lipSyncingScenes[sc.id] || sc.lipSyncJobId;
                 const blocker = lipSyncBlocker(sc, !!generatingScenes[sc.id]);
                 const estimate = lipSyncCreditEstimate(sc);

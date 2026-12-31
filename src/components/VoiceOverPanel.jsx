@@ -9,6 +9,7 @@ import { normalizeVoiceVolume } from "../utils/voiceVolume.js";
 import HelpTooltip from "./HelpTooltip.jsx";
 import { panelSceneIndex } from "../utils/voicePanelScene.js";
 import { voiceIsInVideo, clipSpeaks } from "../utils/lipSyncState.js";
+import { isToonScene } from "../utils/toonReel.js";
 import ReportOutputButton from "./ReportOutputButton.jsx";
 import { isGeneratedVoiceoverUrl } from "../utils/reportOutput.js";
 import useAmbassador from "../hooks/useAmbassador.js";
@@ -361,6 +362,7 @@ export default function VoiceOverPanel({
   // run out -- the server then charges this same normal price).
   const selectedVoicePaid = !!selectedVoice && voiceCostsCredits(selectedVoice) && !voiceFreeForAmbassador(selectedVoice);
   const narrationChars = (scene) => normalizeNarrationText(scene?.narration || "").length;
+  const paidOnToon = selectedVoicePaid && isToonScene(selectedScene);   // the clip has its voice: no paid one over it
 
   // Proactive "your selection won't apply here" note (Option 1, 2026-08-12)
   // -- computed BEFORE the user clicks Apply, from the same characters data
@@ -843,17 +845,19 @@ export default function VoiceOverPanel({
         {selectedVoicePaid && (
           <div style={{ fontSize: 11, color: "var(--onyx-text-dim)", marginBottom: 6 }}>
             {selectedVoice.name} costs 1.5 credits per 100 characters
-            {selectedScene && narrationChars(selectedScene) > 0 && ` · this scene ≈ ${premiumVoiceCredits(narrationChars(selectedScene))} credits`}
+            {!paidOnToon && selectedScene && narrationChars(selectedScene) > 0 && ` · this scene ≈ ${premiumVoiceCredits(narrationChars(selectedScene))} credits`}
             {narratedSceneIndexes.length > 1 && ` · all scenes ≈ ${premiumVoiceCredits(narratedSceneIndexes.reduce((n, i) => n + narrationChars(safeScenes[i]), 0))} credits`}
           </div>
         )}
+
+        {paidOnToon && <div style={{ fontSize: 11, color: "var(--onyx-amber)", marginBottom: 6 }}>Paid voices are not offered on cartoon scenes.</div>}
 
         {/* Apply buttons */}
         <div style={{ display: "flex", gap: 8 }}>
           <button
             type="button"
             onClick={handleApplyToScene}
-            disabled={!selectedScene || !normalizeNarrationText(selectedScene?.narration || "") || loading || isGeneratingSelected || !selectedVoice}
+            disabled={paidOnToon || !selectedScene || !normalizeNarrationText(selectedScene?.narration || "") || loading || isGeneratingSelected || !selectedVoice}
             style={{ flex: 1, padding: "9px 10px", borderRadius: 8, fontSize: 12, fontWeight: 600, background: "var(--btn-primary-grad)", border: "none", color: "var(--btn-primary-text)", cursor: (loading || isGeneratingSelected) ? "not-allowed" : "pointer" }}
           >
             {isGeneratingSelected ? "Applying…" : "Apply to scene"}
