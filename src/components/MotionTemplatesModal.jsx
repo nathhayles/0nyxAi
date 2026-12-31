@@ -4,6 +4,8 @@ import FileManagerModal from "./FileManagerModal.jsx";
 import StoryReelForm from "./StoryReelForm.jsx";
 import EndCardForm from "./EndCardForm.jsx";
 import HookCardForm from "./HookCardForm.jsx";
+import ToonReelForm from "./ToonReelForm.jsx";
+import { toonOptions } from "../utils/toonReel.js";
 import HelpTooltip from "./HelpTooltip.jsx";
 import { storyOptions } from "../utils/storyReel.js";
 import { priceText, confirmText, draftText, previewImage, startRender, waitForRender, fileFromLibrary } from "../utils/motionTemplates.js";
@@ -15,6 +17,8 @@ export default function MotionTemplatesModal({ config, brand, brandId, ratio, on
   const [kind, setKind] = useState("promo");         // which template is open
   const [story, setStory] = useState(null);           // voices and looks, when the server offers stick man reels
   useEffect(() => { storyOptions().then(setStory); }, []);
+  const [toon, setToon] = useState(null);             // voices and prices, when the server offers cartoon reels
+  useEffect(() => { toonOptions().then(setToon); }, []);
   const [about, setAbout] = useState("");
   const [headline, setHeadline] = useState("");
   const [price, setPrice] = useState("");
@@ -90,13 +94,15 @@ export default function MotionTemplatesModal({ config, brand, brandId, ratio, on
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.65)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
       <div role="dialog" aria-label="Templates" style={{ width: 720, maxWidth: "100%", maxHeight: "92vh", overflow: "auto", background: "var(--st-menu,#121822)", color: "var(--onyx-text,#e8edf5)", border: "1px solid var(--st-edge,#2b3442)", borderRadius: 14, padding: 18, display: "flex", gap: 18, flexWrap: "wrap" }}>
-        {(story || config.endCard || config.hookCard) && <div style={{ display: "flex", gap: 8, width: "100%", flexWrap: "wrap" }}>
-          {[["promo", "Product promo"], config.hookCard && ["hook", "Hook card"], config.endCard && ["endcard", "End card"], story && ["story", "Stick man reel"]].filter(Boolean).map(([id, name]) => (
+        {(story || toon || config.endCard || config.hookCard) && <div style={{ display: "flex", gap: 8, width: "100%", flexWrap: "wrap" }}>
+          {[["promo", "Product promo"], config.hookCard && ["hook", "Hook card"], config.endCard && ["endcard", "End card"], story && ["story", "Stick man reel"], toon && ["toon", "Cartoon reel"]].filter(Boolean).map(([id, name]) => (
             <button key={id} type="button" className={kind === id ? "btn-primary" : "btn-secondary"} aria-pressed={kind === id} onClick={() => setKind(id)}>{name}</button>
           ))}
           <span style={{ alignSelf: "center" }}><HelpTooltip topic="templates" /></span>
         </div>}
-        {kind === "story" && story ? (
+        {kind === "toon" && toon ? (
+          <ToonReelForm options={toon} ratio={ratio} field={field} label={label} onAdd={onAdd} onClose={onClose} />
+        ) : kind === "story" && story ? (
           <StoryReelForm config={config} options={story} brandId={brandId} ratio={ratio} onAdd={onAdd} onClose={onClose} />
         ) : kind === "hook" && config.hookCard ? (
           <HookCardForm price={{ ...config.hookCard, free: config.free }} brand={brand} brandId={brandId} ratio={ratio} field={field} label={label}

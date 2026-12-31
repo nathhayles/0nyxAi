@@ -45,6 +45,8 @@ import { templatesAvailable, brollInScene, reelNameFrom } from "../utils/motionT
 import { sceneFields, sceneClip, recipeField, storyOptions } from "../utils/storyReel.js";
 import { applyRedo, wasSaved, startRedo } from "../utils/redoScene.js";
 import RedoSceneModal from "../components/RedoSceneModal.jsx";
+import ToonRedoModal from "../components/ToonRedoModal.jsx";
+import { toonRedo, waitForToon } from "../utils/toonReel.js";
 import { waitForRender } from "../utils/motionTemplates.js";
 import { confirmStickReplace, brandApplyQuestion } from "../utils/stickReplace.js";
 import HelpTooltip from "../components/HelpTooltip.jsx";
@@ -4538,6 +4540,19 @@ export default function EditorV2() {
     } catch (err) { toast.show(err.message, "error"); throw err; }
   }, [toast]);
 
+  // The same for a cartoon scene: its own lines and price, the same way into the reel.
+  const [toonRedoId, setToonRedoId] = useState(null);
+  const redoToonScene = useCallback(async (request, { onStatus } = {}) => {
+    const before = scenesRef.current.find(s => s.id === request.sceneId);
+    const clipWas = before?.mediaUrl || before?.url;
+    try {
+      const { jobId } = await toonRedo(request);
+      const job = await waitForToon(jobId, { onStatus });
+      if (!takeRedoRef.current(request.sceneId, job.scenes[0], before?.narration, clipWas)) throw new Error("This scene changed while it was being redone, so it was left as it is. The new clip is in your Library.");
+      toast.show("Scene redone. Undo brings the old clip back.", "success");
+    } catch (err) { toast.show(err.message, "error"); throw err; }
+  }, [toast]);
+
   // A finished template clip becomes a new scene at the end of the reel. A see-through one (job.overlay)
   // goes over the current scene as B-roll instead, after asking if that would replace B-roll already there.
   const addTemplateClip = useCallback((job) => {
@@ -5160,6 +5175,9 @@ export default function EditorV2() {
       {redoSceneId != null && storyChoices && scenes.some(s => s.id === redoSceneId) && (
         <RedoSceneModal scene={scenes.find(s => s.id === redoSceneId)} tracks={timelineState.tracks} choices={storyChoices} save={saveForRedo} redo={redoScene} onClose={() => setRedoSceneId(null)} />
       )}
+        {toonRedoId && scenes.some(s => s.id === toonRedoId) && (
+          <ToonRedoModal scene={scenes.find(s => s.id === toonRedoId)} tracks={timelineState.tracks} save={saveForRedo} redo={redoToonScene} onClose={() => setToonRedoId(null)} />
+        )}
         {showTemplates && templatesConfig && (
           <MotionTemplatesModal config={templatesConfig} brand={brand} brandId={selectedBrandId} ratio={ratio} onAdd={addTemplateClip} onClose={() => setShowTemplates(false)} />
         )}
@@ -5446,7 +5464,7 @@ export default function EditorV2() {
         <div className="onyx-middle">
           {/* Sidebar */}
           <Sidebar open={sidebarOpen} activeTab={activeMenu} setActiveTab={setActiveMenu}>
-            {activeMenu==="storyboard" && <Safe name="StoryboardPanel"><StoryboardPanel brandId={selectedBrandId} scenes={scenes} activeScene={activeScene} setActiveScene={setActiveScene} updateScenes={handleSetScenes} onSaveScene={() => { saveNow(); saveSceneToAiStudio(activeScene); }} onDeleteScene={deleteScene} onGenerateScene={regenerateScene} onRedoScene={storyChoices ? setRedoSceneId : undefined} onUseLateResult={(id) => { const sc = (scenesRef.current || []).find(s => s.id === id); if (sc?.lateResult) applyKlingResult(id, sc.lateResult, { force: true }); }} generatingScenes={generatingScenes} onAddScene={addScene} regenModel={regenModel} onRegenModelChange={setRegenModel} supportsRefs={supportsRefs} supportsEndFrame={supportsEndFrame} supportsStartImage={supportsStartImage} supportsAddLogo={modelCapabilities[regenModel]?.supportsAddLogo ?? false} imageLimits={modelCapabilities[regenModel]?.imageLimits ?? null} logoModels={logoModelNames(modelCapabilities)} durationSpec={durationSpec} supports1080pUpgrade={supports1080pUpgrade} resolutionOptions={resolutionOptions} aspectRatio={ratio} onUpscaleScene={upscaleScene} upscalingScenes={upscalingScenes} onLipSyncScene={lipSyncScene} lipSyncingScenes={lipSyncingScenes} upscaleCapabilities={upscaleCapabilities} onReorder={moveScene} timelineState={timelineState} dispatch={dispatchWithHistory}/></Safe>}
+            {activeMenu==="storyboard" && <Safe name="StoryboardPanel"><StoryboardPanel brandId={selectedBrandId} scenes={scenes} activeScene={activeScene} setActiveScene={setActiveScene} updateScenes={handleSetScenes} onSaveScene={() => { saveNow(); saveSceneToAiStudio(activeScene); }} onDeleteScene={deleteScene} onGenerateScene={regenerateScene} onRedoScene={storyChoices ? setRedoSceneId : undefined} onRedoToon={templatesConfig ? setToonRedoId : undefined} onUseLateResult={(id) => { const sc = (scenesRef.current || []).find(s => s.id === id); if (sc?.lateResult) applyKlingResult(id, sc.lateResult, { force: true }); }} generatingScenes={generatingScenes} onAddScene={addScene} regenModel={regenModel} onRegenModelChange={setRegenModel} supportsRefs={supportsRefs} supportsEndFrame={supportsEndFrame} supportsStartImage={supportsStartImage} supportsAddLogo={modelCapabilities[regenModel]?.supportsAddLogo ?? false} imageLimits={modelCapabilities[regenModel]?.imageLimits ?? null} logoModels={logoModelNames(modelCapabilities)} durationSpec={durationSpec} supports1080pUpgrade={supports1080pUpgrade} resolutionOptions={resolutionOptions} aspectRatio={ratio} onUpscaleScene={upscaleScene} upscalingScenes={upscalingScenes} onLipSyncScene={lipSyncScene} lipSyncingScenes={lipSyncingScenes} upscaleCapabilities={upscaleCapabilities} onReorder={moveScene} timelineState={timelineState} dispatch={dispatchWithHistory}/></Safe>}
             {activeMenu==="visuals"    && <Safe name="VisualsPanel"><VisualsPanel
               tab={visualsTab} setTab={setVisualsTab}
               scenes={scenes} activeScene={activeScene}

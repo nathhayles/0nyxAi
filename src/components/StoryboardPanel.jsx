@@ -119,6 +119,7 @@ export default function StoryboardPanel({
   onDeleteScene,
   onGenerateScene,
   onRedoScene,
+  onRedoToon,
   onUseLateResult,
   generatingScenes = {},
   onAddScene,
@@ -514,7 +515,7 @@ export default function StoryboardPanel({
         if (sc.id !== shownId) return null;
         const mode = sc.mode || "ai";
         const isStock = mode === "stock";
-        const card = isTemplateCard(sc);   // a hook or end card: nothing here may generate over it
+        const card = isTemplateCard(sc) || !!sc.storyRecipe?.toon;   // a card or a cartoon clip: nothing here may generate over it
 
         return (
           <div
@@ -872,6 +873,11 @@ export default function StoryboardPanel({
               onClick={(e) => e.stopPropagation()}
               characters={characters}
             />
+            {onRedoToon && sc.storyRecipe?.toon && (
+              <button type="button" className="sceneSmallBtn primary" style={{ margin: "6px 0" }} onClick={(e) => { e.stopPropagation(); onRedoToon(sc.id); }}>
+                Redo this cartoon scene
+              </button>
+            )}
             {onRedoScene && canRedo(sc) && (
               <button type="button" className="sceneSmallBtn primary" style={{ margin: "6px 0" }} onClick={(e) => { e.stopPropagation(); onRedoScene(sc.id); }}>
                 Redo this scene
