@@ -277,7 +277,7 @@ function OnyxMark() {
       React.createElement("path", { d: "M12 2L22 12L12 22L2 12Z", fill: "none", stroke: "rgba(255,255,255,0.4)", strokeWidth: "0.5" }),
       React.createElement("path", { d: "M12 7L17 12L12 17L7 12Z", fill: "rgba(8,12,20,0.5)" })
     ),
-    React.createElement("span", { style: { fontSize: 14, fontWeight: 600, letterSpacing: "0.32em", color: "var(--onyx-text, #f1f5fb)" } }, "ONYX")
+    React.createElement("span", { className: "onyx-wordmark", style: { fontSize: 14, fontWeight: 600, letterSpacing: "0.32em", color: "var(--onyx-text, #f1f5fb)" } }, "ONYX")
   );
 }
 
@@ -348,7 +348,7 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
             style={{ background: "var(--input-bg,rgba(0,0,0,0.35))", border: "0.5px solid var(--onyx-cyan,#4dd0ff)", borderRadius: 5, padding: "3px 8px", fontSize: 13, fontWeight: 600, color: "var(--onyx-text,#f1f5fb)", fontFamily: "inherit", outline: "none", minWidth: 160 }}/>
         : <span className="onyx-title" title={title} onClick={() => setEditing(true)} style={{ fontSize: 13, fontWeight: 600, cursor: "text", color: "var(--onyx-text,#f1f5fb)" }}>{title}</span>
       }
-      {saved && <span style={{ fontSize: 12, fontWeight: 600, color: saved.startsWith("✗") ? "#ff6b6b" : saved.startsWith("✓") || saved === "Saved" ? "#4dd0ff" : "var(--onyx-text-dim)", background: "rgba(255,255,255,0.06)", border: "0.5px solid rgba(255,255,255,0.1)", borderRadius: 6, padding: "3px 9px", whiteSpace: "nowrap" }}>{saved}</span>}
+      {saved && <span className="onyx-saved" title={saved} style={{ overflow: "hidden", textOverflow: "ellipsis", fontSize: 12, fontWeight: 600, color: saved.startsWith("✗") ? "#ff6b6b" : saved.startsWith("✓") || saved === "Saved" ? "#4dd0ff" : "var(--onyx-text-dim)", background: "rgba(255,255,255,0.06)", border: "0.5px solid rgba(255,255,255,0.1)", borderRadius: 6, padding: "3px 9px", whiteSpace: "nowrap" }}>{saved}</span>}
 
       {/* GEO-Ready Output Package Step 1 -- description/tags entry, lives in
           the Create/export flow (this toolbar) rather than a separate page,
@@ -429,19 +429,19 @@ function Toolbar({ title, onTitleChange, description, onDescriptionChange, tags,
       </div>
 
       {/* Theme toggle -- lowest emphasis, a preference not an action */}
-      <button data-tip="editor.theme" onClick={onThemeToggle} className="btn-ghost" style={{ padding: "5px 10px", fontSize: 11, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 5 }}>
+      <button data-tip="editor.theme" aria-label={theme === "onyx" ? "Opal theme" : "Onyx theme"} onClick={onThemeToggle} className="btn-ghost" style={{ padding: "5px 10px", fontSize: 11, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 5 }}>
         <Glyph name={theme === "onyx" ? "sun" : "moon"} size={12} color="var(--onyx-cyan,#4dd0ff)"/>
-        {theme === "onyx" ? "Opal" : "Onyx"}
+        <span className="onyx-themelabel">{theme === "onyx" ? "Opal" : "Onyx"}</span>
       </button>
 
       {/* Save */}
-      <button data-tip="editor.save" onClick={onSave} className="btn-secondary" style={{ padding: "6px 13px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6 }}>
-        <Glyph name="save" size={13} color="var(--onyx-cyan,#4dd0ff)"/> Save
+      <button data-tip="editor.save" aria-label="Save" onClick={onSave} className="btn-secondary" style={{ padding: "6px 13px", fontWeight: 600, fontSize: 12.5, fontFamily: "inherit", display: "flex", alignItems: "center", gap: 6 }}>
+        <Glyph name="save" size={13} color="var(--onyx-cyan,#4dd0ff)"/> <span className="onyx-hlabel">Save</span>
       </button>
 
       <div className="onyx-menu-wrap">
-        <button className="btn-secondary onyx-hbtn" aria-haspopup="menu" aria-expanded={menu === "share"} onClick={() => setMenu(m => m === "share" ? null : "share")}>
-          <Glyph name="share" size={13} color="var(--onyx-cyan,#4dd0ff)"/> Share ▾
+        <button className="btn-secondary onyx-hbtn" aria-label="Share" aria-haspopup="menu" aria-expanded={menu === "share"} onClick={() => setMenu(m => m === "share" ? null : "share")}>
+          <Glyph name="share" size={13} color="var(--onyx-cyan,#4dd0ff)"/> <span className="onyx-hlabel">Share</span> ▾
         </button>
         {menu === "share" && (
           <div className="onyx-menu" role="menu">

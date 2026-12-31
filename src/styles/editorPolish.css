@@ -56,7 +56,22 @@
 .onyx-hbtn { display: flex; align-items: center; gap: 6px; padding: 7px 12px; font-size: 12px; white-space: nowrap; }
 .onyx-header .btn-primary { background: linear-gradient(100deg, #6fe0ff, #b9a0ff 55%, #ffb6c9) !important; color: #10142a !important; border: 0 !important; }
 .onyx-header .btn-primary svg { stroke: #10142a; }
-.onyx-spaces-wrap { flex: 1; min-width: 0; display: flex; justify-content: center; container-type: inline-size; }
+/* One row: the tabs keep their room (235px is the icons with the longest open name, Presenter), the title and save status give way
+   first, and narrower windows drop words that an icon or the logo already says. */
+.onyx-header > * { flex-shrink: 0; }
+.onyx-header > .onyx-title, .onyx-header > .onyx-saved { flex-shrink: 1; min-width: 0; }
+@media (max-width: 1439px) {
+  .onyx-header { gap: 6px; }
+  .onyx-wordmark, .onyx-themelabel { display: none; }
+}
+@media (max-width: 1279px) {
+  .onyx-hlabel { display: none; }
+}
+@media (max-width: 1149px) {
+  .onyx-header { gap: 4px; }
+  #editor-v2 .onyx-header > button, #editor-v2 .onyx-header > span > button, #editor-v2 .onyx-header .onyx-hbtn { padding-left: 7px !important; padding-right: 7px !important; }
+}
+.onyx-spaces-wrap { flex: 1; min-width: 235px; display: flex; justify-content: center; container-type: inline-size; }
 .onyx-title { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .onyx-spaces { display: flex; gap: 2px; padding: 3px; border-radius: 14px; background: var(--st-well); border: 1px solid var(--st-edge); }
 .onyx-space { display: flex; align-items: center; gap: 7px; border: 0; background: none; cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; color: var(--onyx-text-dim); padding: 8px 11px; white-space: nowrap; }
