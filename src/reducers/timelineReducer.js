@@ -8,6 +8,7 @@ import { anchorVoiceoverClips } from "../utils/sceneAutoFit.js";
 import { splitClip, sourceSeconds } from "../utils/clipTiming.js";
 import { importedSceneLength } from "../utils/voiceGap.js";
 import { packVideoTrack, actionTouchesVideo } from "../utils/videoPack.js";
+import { insertHookCard, removeHookCard, hookCardDeletedBy } from "../utils/hookCard.js";
 
 export const TRACK_TYPES = {
   VIDEO:     { id: 0, key: "video",     label: "Video",    icon: "🎬", color: "#7c3aed", kind: "video" },
@@ -167,6 +168,7 @@ export function importFromScenes(scenes = [], globalMusicUrl = "", globalMusicNa
       thumbnail:       sc.thumbnail || sc.mediaUrl || "",
       label:           `S${i + 1}`,
       sceneId:         sc.id,
+      ...(sc.hookCard ? { hookCard: true } : {}),
       captionsEnabled: sc.captionsEnabled !== false,
       voiceoverUrl:    sc.voiceoverUrl || "",
       // sc.action is the internal AI generation prompt, never user-facing --
@@ -452,9 +454,15 @@ function baseTimelineReducer(state, action) {
       return { ...state, tracks };
     }
 
+    case "INSERT_HOOK_CARD": {
+      // action: { clip } — a video clip that goes on the start; every other clip makes room (utils/hookCard.js)
+      return { ...state, tracks: insertHookCard(state.tracks, action.clip) };
+    }
+
     case "DELETE_CLIP": {
       // action: { clipId }
-      const tracks = state.tracks.map(t => ({
+      // Deleting the hook card that opens the reel moves everything it pushed later back again.
+      const tracks = hookCardDeletedBy(action, state.tracks) != null ? removeHookCard(state.tracks, action.clipId) : state.tracks.map(t => ({
         ...t,
         clips: t.clips.filter(c => c.id !== action.clipId),
       }));

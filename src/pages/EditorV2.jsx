@@ -89,6 +89,7 @@ import TipWrap from "../components/TipWrap.js";
 import { previewBg, clampAlpha } from "../utils/captionBg.js";
 import { previewFrameStyle } from "../utils/previewFrame.js";
 import { packOnLoad } from "../utils/videoPack.js";
+import { hookCardDeletedBy, hookCardAtStart } from "../utils/hookCard.js";
 import { mergeServerVoicing, sceneVoiceRemovedBy, removedVoiceFields } from "../utils/serverVoicing.js";
 
 const previewWarnOnce = makeWarnOnce(); // "why is this clip silent", once per clip per page session
@@ -1816,6 +1817,7 @@ function normalizeScene(scene, fallbackId) {
     ...(scene?.name ? { name: scene.name } : {}),
     ...(scene?.voiceInVideoUrl ? { voiceInVideoUrl: scene.voiceInVideoUrl } : {}),
     ...recipeField(scene),
+    ...(scene?.hookCard ? { hookCard: true } : {}),   // the title card opening the reel (utils/hookCard.js)
     narration: scene?.narration || "",
     action: scene?.action || "",
     mode: scene?.mode || "ai",
@@ -1892,7 +1894,10 @@ export default function EditorV2() {
     if (!noRecord.includes(action.type)) pushHistorySnapshot(action.gesture);
     // Deleting a scene's last voice clip removes its voiceover for good (the snapshot above lets Undo bring it back).
     const removedFrom = sceneVoiceRemovedBy(action, tracksRef.current);
+    // Deleting the hook card's clip takes its scene with it (the reducer moves everything else back).
+    const cardRemoved = hookCardDeletedBy(action, tracksRef.current);
     dispatch(action);
+    if (cardRemoved != null) setScenes(prev => prev.filter(s => s.id !== cardRemoved));
     if (removedFrom != null) setScenes(prev => prev.map(s => (s.id === removedFrom ? { ...s, ...removedVoiceFields() } : s)));
   }, [dispatch, pushHistorySnapshot]);
 
@@ -4547,6 +4552,20 @@ export default function EditorV2() {
         at += sc.duration;
       }
       setTimeout(() => { setActiveScene(added[0].id); dispatch({ type: "SEEK", time: from }); }, 50);
+    } else if (job.hookCard) {   // on the start: everything already on the timeline makes room (utils/hookCard.js)
+      const thumb = job.thumbnailUrl || job.url;
+      const media = { mediaUrl: job.url, url: job.url, mediaType: "video", thumbnail: thumb, stockThumb: thumb };
+      const old = hookCardAtStart(tracks);
+      const newId = old?.sceneId ?? (typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : `sc_${Date.now().toString(36)}`);
+      pushHistorySnapshot();
+      if (old) {   // a second hook card takes the first one's place
+        setScenes(prev => prev.map(s => (s.id === newId ? { ...s, ...media } : s)));
+        dispatch({ type: "UPDATE_CLIP", clipId: old.id, changes: { src: job.url, thumbnail: thumb } });
+      } else {
+        setScenes(prev => [{ ...makeEmptyScene(newId, "Hook"), ...media, hookCard: true, captionsEnabled: false, duration: seconds, trimStart: 0, trimEnd: seconds, sourceDuration: seconds }, ...prev]);
+        dispatch({ type: "INSERT_HOOK_CARD", clip: makeClip({ trackKey: "video", sceneId: newId, hookCard: true, captionsEnabled: false, startTime: 0, duration: seconds, trimStart: 0, trimEnd: seconds, sourceDuration: seconds, src: job.url, type: "video", label: "Hook" }) });
+      }
+      setTimeout(() => { setActiveScene(newId); dispatch({ type: "SEEK", time: 0 }); }, 50);
     } else if (job.overlay) {
       const video = tracks?.find(t => t.key === "video")?.clips.find(c => c.sceneId === activeScene);
       if (!video) { toast.show("Select a scene first. The clip is saved in your Library.", "info"); return; }

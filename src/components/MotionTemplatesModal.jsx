@@ -3,6 +3,7 @@ import React, { useEffect, useState } from "react";
 import FileManagerModal from "./FileManagerModal.jsx";
 import StoryReelForm from "./StoryReelForm.jsx";
 import EndCardForm from "./EndCardForm.jsx";
+import HookCardForm from "./HookCardForm.jsx";
 import HelpTooltip from "./HelpTooltip.jsx";
 import { storyOptions } from "../utils/storyReel.js";
 import { priceText, confirmText, draftText, previewImage, startRender, waitForRender, fileFromLibrary } from "../utils/motionTemplates.js";
@@ -24,6 +25,7 @@ export default function MotionTemplatesModal({ config, brand, brandId, ratio, on
   const [images, setImages] = useState([]);
   const [logo, setLogo] = useState(null);
   const [audio, setAudio] = useState(null);
+  const [background, setBackground] = useState([]);   // the hook card's picture
   const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -43,6 +45,7 @@ export default function MotionTemplatesModal({ config, brand, brandId, ratio, on
   // One row per file field: the usual upload, or the same thing chosen from the library. Either one replaces the other.
   const FIELDS = {
     images: { kind: "image", max: 3, title: "Choose images (up to 3)", accept: "image/png,image/jpeg,image/webp", set: setImages },
+    background: { kind: "image", max: 1, title: "Choose a background picture", accept: "image/png,image/jpeg,image/webp", set: (files) => setBackground(files.slice(0, 1)) },
     video: { kind: "video", max: 1, title: "Choose a video", accept: "video/mp4,video/quicktime,video/webm", set: (files) => setVideo(files[0] || null) },
     logo: { kind: "logo", max: 1, title: "Choose a logo", accept: "image/png,image/jpeg,image/webp", set: (files) => setLogo(files[0] || null) },
     audio: { kind: "music", max: 1, title: "Choose from My Music", accept: "audio/*", set: (files) => setAudio(files[0] || null) },
@@ -87,14 +90,17 @@ export default function MotionTemplatesModal({ config, brand, brandId, ratio, on
   return (
     <div style={{ position: "fixed", inset: 0, zIndex: 10000, background: "rgba(0,0,0,.65)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}>
       <div role="dialog" aria-label="Templates" style={{ width: 720, maxWidth: "100%", maxHeight: "92vh", overflow: "auto", background: "var(--st-menu,#121822)", color: "var(--onyx-text,#e8edf5)", border: "1px solid var(--st-edge,#2b3442)", borderRadius: 14, padding: 18, display: "flex", gap: 18, flexWrap: "wrap" }}>
-        {(story || config.endCard) && <div style={{ display: "flex", gap: 8, width: "100%", flexWrap: "wrap" }}>
-          {[["promo", "Product promo"], config.endCard && ["endcard", "End card"], story && ["story", "Stick man reel"]].filter(Boolean).map(([id, name]) => (
+        {(story || config.endCard || config.hookCard) && <div style={{ display: "flex", gap: 8, width: "100%", flexWrap: "wrap" }}>
+          {[["promo", "Product promo"], config.hookCard && ["hook", "Hook card"], config.endCard && ["endcard", "End card"], story && ["story", "Stick man reel"]].filter(Boolean).map(([id, name]) => (
             <button key={id} type="button" className={kind === id ? "btn-primary" : "btn-secondary"} aria-pressed={kind === id} onClick={() => setKind(id)}>{name}</button>
           ))}
           <span style={{ alignSelf: "center" }}><HelpTooltip topic="templates" /></span>
         </div>}
         {kind === "story" && story ? (
           <StoryReelForm config={config} options={story} brandId={brandId} ratio={ratio} onAdd={onAdd} onClose={onClose} />
+        ) : kind === "hook" && config.hookCard ? (
+          <HookCardForm price={{ ...config.hookCard, free: config.free }} brand={brand} brandId={brandId} ratio={ratio} field={field} label={label}
+            fileField={fileField} images={background} locked={!!busy} onAdd={onAdd} onClose={onClose} />
         ) : kind === "endcard" && config.endCard ? (
           <EndCardForm price={{ ...config.endCard, free: config.free }} brand={brand} brandId={brandId} ratio={ratio} field={field} label={label}
             fileField={fileField} logo={logo} locked={!!busy} onAdd={onAdd} onClose={onClose} />

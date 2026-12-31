@@ -10,12 +10,19 @@ export const priceText = ({ credits, standardCredits, free }) =>
 export const confirmText = ({ credits, free }) => (free ? "Render (free)" : `Render for ${credit(credits)}`);
 
 // confirmCredits present = a real render; absent = the free preview (which needs no sound).
-export function buildForm({ template, button = "", headline, price, url = "", brandColor, images, logo, audio, video, videoStart, brandId }, { confirmCredits } = {}) {
+export function buildForm({ template, button = "", label = "", headline, price, url = "", brandColor, images, logo, audio, video, videoStart, brandId }, { confirmCredits } = {}) {
   const form = new FormData();
   if (template === "endcard") {   // no pictures, sound or video of its own
     for (const [key, value] of Object.entries({ template, headline, button, url, brandColor })) form.set(key, value);
     if (brandId) form.set("brandId", brandId);
     if (logo) form.set("logo", logo);
+    if (confirmCredits != null) form.set("confirmCredits", String(confirmCredits));
+    return form;
+  }
+  if (template === "hook") {   // one optional background picture
+    for (const [key, value] of Object.entries({ template, headline, label, brandColor })) form.set(key, value);
+    if (brandId) form.set("brandId", brandId);
+    for (const image of images) form.append("images", image);
     if (confirmCredits != null) form.set("confirmCredits", String(confirmCredits));
     return form;
   }
