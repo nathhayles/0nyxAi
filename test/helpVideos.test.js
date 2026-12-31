@@ -11,9 +11,23 @@ test("only Stick man and Templates have videos, each with a title, a file and a 
   assert.deepEqual(Object.keys(HELP_VIDEOS).sort(), ["stickman", "templates"]);
   for (const list of Object.values(HELP_VIDEOS)) for (const v of list) {
     assert.ok(v.title);
-    assert.match(v.src, /^https:\/\/pub-[0-9a-f]+\.r2\.dev\/help\/tutorials\/[a-z0-9-]+-v\d+\.mp4$/);
+    assert.match(v.src, /^https:\/\/pub-[0-9a-f]+\.r2\.dev\/help\/tutorials\/[a-z0-9-]+\.mp4$/);
     assert.equal(v.poster, v.src.replace(/\.mp4$/, ".jpg"));
   }
+});
+
+test("Templates lists the general video first, then the Hook card one, which the learn page shows in its own section", () => {
+  const [general, hook, ...rest] = HELP_VIDEOS.templates;
+  assert.equal(general.title, "How to use Templates");
+  assert.equal(hook.title, "How to use the Hook card");
+  assert.match(hook.src, /\/help\/tutorials\/hook-card\.mp4$/);
+  assert.equal(rest.length, 0);
+  const page = src("pages/LearnTemplates.jsx");
+  const section = page.slice(page.indexOf(">Hook card</h2>"), page.indexOf(">End card</h2>"));
+  assert.match(section, /<TutorialVideo video=\{hookVideo\}/);
+  assert.match(page.slice(0, page.indexOf("Where to find them")), /<TutorialVideo video=\{generalVideo\}/);
+  assert.match(page, /you can check a free preview before you pay/);
+  assert.doesNotMatch(page, /looks the way the preview showed it/);
 });
 
 test("Help highlighting is one mark on the page, put on and taken off", () => {
