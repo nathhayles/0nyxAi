@@ -43,6 +43,15 @@ test("Apply brand says what happens to the voice and what the avatar costs", () 
   assert.equal(brandApplyQuestion(scenes, { default_music_url: "m" }), null, "music alone leaves the clips alone");
   assert.equal(brandApplyQuestion([scenes[2]], { default_voice_id: "v" }), null);
 });
+test("Apply brand neither prices nor promises an avatar on cartoon scenes", () => {
+  const cartoon = { ...stick, id: 4, storyRecipe: { toon: {} } };
+  const brand = { default_voice_id: "v", default_avatar_id: "a" };
+  const q = brandApplyQuestion([cartoon, stick], brand);
+  assert.match(q, /except cartoon scenes, about 200 credits/);
+  const only = brandApplyQuestion([cartoon], brand);
+  assert.match(only, /no credit cost/i);
+  assert.doesNotMatch(only, /avatar is added/);
+});
 // Each way of replacing a clip must ask before it changes or sends anything.
 const src = (p) => fs.readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");
 const askedBefore = (text, start, effect) => {

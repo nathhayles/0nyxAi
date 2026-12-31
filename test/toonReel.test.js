@@ -63,4 +63,5 @@ test("a cartoon scene offers no paid option, start or end image, or camera setti
   assert.ok(!hidden.includes("Clip Audio") && !hidden.includes("Trim Clip"), "sound and trim stay");
   assert.match(read("components/AvatarPanel.jsx"), /filter\(s => !isToonScene\(s\)\)/);
   assert.match(read("components/VoiceOverPanel.jsx"), /disabled=\{paidOnToon \|\|/);
+  assert.match(panel, /\{toon \? null : isPresenter \?/, "no 5s/10s buttons");
 });

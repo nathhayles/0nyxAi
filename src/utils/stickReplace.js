@@ -1,5 +1,6 @@
 // Stick man clips are drawn and voiced to order, so anything that would replace one asks first. Cancel does nothing.
 import { clipSpeaks } from "./lipSyncState.js";
+import { isToonScene } from "./toonReel.js";
 import { AVATAR_PER_MINUTE } from "../data/creditPrices.js";
 
 // Clips made before scenes carried the mark are still known by where a stick man render is published (one file per line).
@@ -21,13 +22,15 @@ export function brandApplyQuestion(scenes, brand) {
   const narrated = (scenes || []).filter((s) => String(s?.narration || "").trim());
   const stick = narrated.filter(isStickScene).length;
   if (!stick) return null;
+  // Cartoon scenes get no avatar (the server's lib/brandApply.js), so they are not priced.
+  const presented = narrated.filter((s) => !isToonScene(s));
   const avatar = brand.default_avatar_id
-    ? narrated.reduce((total, s) => total + Math.max(1, Math.ceil(s.narration.trim().split(/\s+/).length / 150)) * AVATAR_PER_MINUTE, 0)
+    ? presented.reduce((total, s) => total + Math.max(1, Math.ceil(s.narration.trim().split(/\s+/).length / 150)) * AVATAR_PER_MINUTE, 0)
     : 0;
   return [
     `Apply brand changes ${stick} stick man clip${stick === 1 ? "" : "s"}.`,
     brand.default_voice_id ? "The brand voice replaces their spoken lines and mutes their own sound." : "",
-    brand.default_avatar_id ? `The brand avatar is added over every scene with narration, about ${avatar} credits.` : "There is no credit cost.",
+    avatar ? `The brand avatar is added over every scene with narration${presented.length < narrated.length ? " except cartoon scenes" : ""}, about ${avatar} credits.` : "There is no credit cost.",
     "Continue?",
   ].filter(Boolean).join("\n");
 }

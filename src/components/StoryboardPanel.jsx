@@ -586,7 +586,7 @@ export default function StoryboardPanel({
                 Vidu models: 1-16). Falls back to Kling's own spec (the
                 app's default model) during the brief window before
                 capabilities have loaded, rather than rendering nothing. */}
-            {isPresenter ? (
+            {toon ? null : isPresenter ? (   // a cartoon clip is as long as its lines; 5s or 10s would cut or pad it
               <div style={{ fontSize: 12, opacity: 0.7, marginBottom: 8 }} onClick={(e) => e.stopPropagation()}>
                 Length: follows the voiceover (5–15 seconds)
               </div>
