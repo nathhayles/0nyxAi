@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { toonOptions, toonRender, toonRedo, waitForToon, voiceChoice, editLine, tooLong, SCENE_NAMES } from "../src/utils/toonReel.js";
+import { isToonScene, toonOptions, toonRender, toonRedo, waitForToon, voiceChoice, editLine, tooLong, SCENE_NAMES } from "../src/utils/toonReel.js";
 import { canRedo } from "../src/utils/redoScene.js";
 
 const read = (p) => fs.readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");
@@ -48,5 +48,19 @@ test("a cartoon scene gets the cartoon redo, never the stick man one", () => {
 });
 
 test("a cartoon scene offers no AI video, which would replace the clip and charge for it", () => {
-  assert.match(read("components/StoryboardPanel.jsx"), /const card = isTemplateCard\(sc\) \|\| !!sc\.storyRecipe\?\.toon;/);
+  assert.match(read("components/StoryboardPanel.jsx"), /const card = isTemplateCard\(sc\) \|\| toon;/);
+});
+
+test("a cartoon scene offers no paid option, start or end image, or camera settings", () => {
+  assert.equal(isToonScene({ storyRecipe: { toon: {} } }), true);
+  assert.equal(isToonScene({ storyRecipe: { beat: {} } }), false);
+  assert.equal(isToonScene(undefined), false);
+  const panel = read("components/StoryboardPanel.jsx");
+  for (const gate of [/!toon && onUpscaleScene && ambF\.upscale && upscaleOpen/, /\{!toon && onUpscaleScene && ambF\.upscale && \(\(\) =>/, /!toon && onLipSyncScene/,
+    /!toon && index === 0/, /supports1080pUpgrade && !toon/, /resolutionOptions && !toon/, /isPresenter = regenModel === TALKING_PRESENTER && !isToonScene/]) assert.match(panel, gate);
+  const hidden = panel.slice(panel.indexOf("{!toon && (<>"), panel.indexOf("</>)}", panel.indexOf("{!toon && (<>")));
+  for (const part of ["Action / Background", "<PromptHelper", "Start Image", "End Frame", "startFrameModels", "continueFromPrevious"]) assert.ok(hidden.includes(part), part);
+  assert.ok(!hidden.includes("Clip Audio") && !hidden.includes("Trim Clip"), "sound and trim stay");
+  assert.match(read("components/AvatarPanel.jsx"), /filter\(s => !isToonScene\(s\)\)/);
+  assert.match(read("components/VoiceOverPanel.jsx"), /disabled=\{paidOnToon \|\|/);
 });

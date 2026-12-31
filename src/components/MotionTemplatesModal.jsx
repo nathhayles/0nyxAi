@@ -13,7 +13,7 @@ import { priceText, confirmText, draftText, previewImage, startRender, waitForRe
 const field = { width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 8, border: "1px solid var(--st-edge,#2b3442)", background: "var(--st-well,rgba(0,0,0,.25))", color: "inherit", fontFamily: "inherit", fontSize: 13 };
 const label = { display: "block", fontSize: 11.5, fontWeight: 600, margin: "10px 0 4px", opacity: 0.8 };
 
-export default function MotionTemplatesModal({ config, brand, brandId, ratio, onAdd, onClose }) {
+export default function MotionTemplatesModal({ config, brand, brandId, ratio, onAdd, claim, onClose }) {
   const [kind, setKind] = useState("promo");         // which template is open
   const [story, setStory] = useState(null);           // voices and looks, when the server offers stick man reels
   useEffect(() => { storyOptions().then(setStory); }, []);
@@ -101,9 +101,9 @@ export default function MotionTemplatesModal({ config, brand, brandId, ratio, on
           <span style={{ alignSelf: "center" }}><HelpTooltip topic="templates" /></span>
         </div>}
         {kind === "toon" && toon ? (
-          <ToonReelForm options={toon} ratio={ratio} field={field} label={label} onAdd={onAdd} onClose={onClose} />
+          <ToonReelForm options={toon} ratio={ratio} field={field} label={label} onAdd={onAdd} claim={claim} onClose={onClose} />
         ) : kind === "story" && story ? (
-          <StoryReelForm config={config} options={story} brandId={brandId} ratio={ratio} onAdd={onAdd} onClose={onClose} />
+          <StoryReelForm config={config} options={story} brandId={brandId} ratio={ratio} onAdd={onAdd} claim={claim} onClose={onClose} />
         ) : kind === "hook" && config.hookCard ? (
           <HookCardForm price={{ ...config.hookCard, free: config.free }} brand={brand} brandId={brandId} ratio={ratio} field={field} label={label}
             fileField={fileField} images={background} locked={!!busy} onAdd={onAdd} onClose={onClose} />

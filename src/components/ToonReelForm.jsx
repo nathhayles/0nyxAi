@@ -4,7 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { priceText, confirmText } from "../utils/motionTemplates.js";
 import { toonVoices, toonDraft, toonPreview, toonQuote, toonRender, waitForToon, voiceChoice, editLine, tooLong, SCENE_NAMES } from "../utils/toonReel.js";
 
-export default function ToonReelForm({ options, ratio, field, label, onAdd, onClose }) {
+export default function ToonReelForm({ options, ratio, field, label, onAdd, claim, onClose }) {
   const [topic, setTopic] = useState("");
   const [language, setLanguage] = useState("en-US");
   const [plan, setPlan] = useState(null);
@@ -19,6 +19,8 @@ export default function ToonReelForm({ options, ratio, field, label, onAdd, onCl
   const [error, setError] = useState("");
   const [again, setAgain] = useState(0);   // asks again while the premium library is still loading
   const player = useRef(null);
+  const open = useRef(true);   // false once the box is closed; a render under way carries on
+  useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
 
   useEffect(() => () => player.current?.pause(), []);
   useEffect(() => {   // the voices of the chosen accent; a short pause so typing a search does not send every letter
@@ -57,10 +59,12 @@ export default function ToonReelForm({ options, ratio, field, label, onAdd, onCl
   });
   const look = () => run("Drawing the preview…", async () => setPreview(await toonPreview(plan, voiceChoice(voice))));
   const render = () => run("Sending…", async () => {
+    const deliver = claim?.();   // the reel these clips are for, noted before anything can change
     const { jobId } = await toonRender(plan, voiceChoice(voice), quote.credits);
     setBusy("Waiting to render…");
-    onAdd(await waitForToon(jobId, { onStatus: (s) => setBusy(s === "queued" ? "Waiting for another reel to finish…" : "Recording and drawing (two to three minutes)…") }));
-    onClose();
+    const job = await waitForToon(jobId, { onStatus: (s) => setBusy(s === "queued" ? "Waiting for another reel to finish…" : "Recording and drawing (two to three minutes)…") });
+    if (deliver) deliver(job, { boxClosed: !open.current }); else onAdd(job);
+    if (open.current) onClose();   // a box opened since then stays open
   });
   const list = voices[tier] || [];
 

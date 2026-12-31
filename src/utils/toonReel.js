@@ -12,6 +12,9 @@ async function call(path, body, { fetchFn, getHeaders } = defaults) {
   return answer;
 }
 
+// A scene made by a cartoon reel. It is redone from its own box, so nothing that generates over it or charges is offered.
+export const isToonScene = (scene) => !!scene?.storyRecipe?.toon;
+
 // What the screen needs, or null when this account has no cartoon reels.
 export const toonOptions = async (deps) => { try { return await call("/options", undefined, deps); } catch { return null; } };
 export const toonVoices = (language, q = "", deps) => call(`/voices?language=${encodeURIComponent(language)}&q=${encodeURIComponent(q)}`, undefined, deps);

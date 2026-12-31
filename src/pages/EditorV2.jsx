@@ -42,7 +42,8 @@ import MotionTemplatesModal from "../components/MotionTemplatesModal.jsx";
 import { setHelpHighlight } from "../utils/helpHighlight.js";
 import { musicToNewEnd } from "../utils/musicToNewEnd.js";
 import { templatesAvailable, brollInScene, reelNameFrom } from "../utils/motionTemplates.js";
-import { sceneFields, sceneClip, recipeField, storyOptions } from "../utils/storyReel.js";
+import { placeReelScenes, recipeField, storyOptions } from "../utils/storyReel.js";
+import { registerEditor, claimReel } from "../utils/reelDelivery.js";
 import { applyRedo, wasSaved, startRedo } from "../utils/redoScene.js";
 import RedoSceneModal from "../components/RedoSceneModal.jsx";
 import ToonRedoModal from "../components/ToonRedoModal.jsx";
@@ -4555,20 +4556,16 @@ export default function EditorV2() {
 
   // A finished template clip becomes a new scene at the end of the reel. A see-through one (job.overlay)
   // goes over the current scene as B-roll instead, after asking if that would replace B-roll already there.
-  const addTemplateClip = useCallback((job) => {
+  // `boxClosed`: the render finished after its box was closed, so the selection, playhead and any open box are left alone.
+  const addTemplateClip = useCallback((job, { boxClosed = false } = {}) => {
     const seconds = job.seconds || 6;
     const tracks = timelineState.tracks;
     if (job.scenes?.length) {   // a stick man reel: one scene per script line, after the scenes already there
-      let at = (tracks?.find(t => t.key === "video")?.clips || []).reduce((max, c) => Math.max(max, (c.startTime || 0) + ((c.trimEnd || 0) - (c.trimStart || 0))), 0);
-      const from = at;
-      const added = sceneFields(job).map((fields, i) => ({ ...makeEmptyScene(typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : `sc_${Date.now().toString(36)}_${i}`, fields.label), ...fields }));
+      const { added, from, clips } = placeReelScenes(job, tracks, (fields, i) => ({ ...makeEmptyScene(typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : `sc_${Date.now().toString(36)}_${i}`, fields.label), ...fields }));
       pushHistorySnapshot();
       setScenes(prev => [...prev, ...added]);
-      for (const sc of added) {
-        dispatch({ type: "ADD_CLIP", clip: makeClip(sceneClip(sc, at)) });
-        at += sc.duration;
-      }
-      setTimeout(() => { setActiveScene(added[0].id); dispatch({ type: "SEEK", time: from }); }, 50);
+      for (const clip of clips) dispatch({ type: "ADD_CLIP", clip: makeClip(clip) });
+      if (!boxClosed) setTimeout(() => { setActiveScene(added[0].id); dispatch({ type: "SEEK", time: from }); }, 50);
     } else if (job.hookCard) {   // on the start: everything already on the timeline makes room (utils/hookCard.js)
       const thumb = job.thumbnailUrl || job.url;
       const media = { mediaUrl: job.url, url: job.url, mediaType: "video", thumbnail: thumb, stockThumb: thumb };
@@ -4603,9 +4600,16 @@ export default function EditorV2() {
       setTimeout(() => { setActiveScene(newId); dispatch({ type: "SEEK", time: startTime }); }, 50);
     }
     setTitle(current => reelNameFrom(current, job.headline));
-    setShowTemplates(false);
+    if (!boxClosed) setShowTemplates(false);
     toast.show("Template added to your reel.", "success");
   }, [timelineState.tracks, activeScene, dispatch, pushHistorySnapshot, toast]);
+
+  // For renders that outlive their box (utils/reelDelivery.js): the latest addTemplateClip, so that newer edits and Undo hold.
+  const addTemplateClipRef = useRef(addTemplateClip);
+  addTemplateClipRef.current = addTemplateClip;
+  const reelLoadedRef = useRef(reelLoaded);
+  reelLoadedRef.current = reelLoaded;
+  useEffect(() => registerEditor({ reelId: () => reelIdRef.current, ready: () => reelLoadedRef.current, add: (job, how) => addTemplateClipRef.current(job, how) }), []);
 
   useEffect(() => {
     const handler = () => addScene();
@@ -5179,7 +5183,7 @@ export default function EditorV2() {
           <ToonRedoModal scene={scenes.find(s => s.id === toonRedoId)} tracks={timelineState.tracks} save={saveForRedo} redo={redoToonScene} onClose={() => setToonRedoId(null)} />
         )}
         {showTemplates && templatesConfig && (
-          <MotionTemplatesModal config={templatesConfig} brand={brand} brandId={selectedBrandId} ratio={ratio} onAdd={addTemplateClip} onClose={() => setShowTemplates(false)} />
+          <MotionTemplatesModal config={templatesConfig} brand={brand} brandId={selectedBrandId} ratio={ratio} onAdd={addTemplateClip} claim={claimReel} onClose={() => setShowTemplates(false)} />
         )}
         <Toolbar
           activeTab={activeMenu}
