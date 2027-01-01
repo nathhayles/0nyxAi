@@ -48,7 +48,7 @@ test("no stale price or claim elsewhere", () => {
   const stale = {
     "src/pages/PricingPage.jsx": /75-149|3 credits\/scene|cost:"10 credits"/,
     "src/components/AvatarPanel.jsx": /40 credits per minute/,
-    "src/components/HelpTooltip.jsx": /18–150|3 credits per scene|10 credits|OpenAI|2 track options|Score My Reel|Instagram, YouTube/,
+    "src/components/HelpTooltip.jsx": /18–150|3 credits per scene|10 credits(?! per reel)|OpenAI|2 track options|Score My Reel|Instagram, YouTube/,
     "src/pages/Music.jsx": /Generate Track — 10 credits/,
     "src/pages/Account.jsx": /10 credits\/min/,
     "src/components/BrandingPanel.jsx": /uses? credits per scene/,

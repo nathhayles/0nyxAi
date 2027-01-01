@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { VOICE_SILENCE, sceneLengthForVoice, voiceFitDuration, planTightenGaps, isImageScene, sceneFootageLength } from "../src/utils/voiceGap.js";
+import { VOICE_SILENCE, sceneLengthForVoice, voiceFitDuration, planTightenGaps, isImageScene, sceneFootageLength, planLengthFromProbe } from "../src/utils/voiceGap.js";
 import { importFromScenes } from "../src/reducers/timelineReducer.js";
 import { VOICEOVER_OFFSET } from "../src/utils/sceneAutoFit.js";
 
@@ -127,4 +127,15 @@ test("sceneFootageLength: a trimmed video counts only the part it plays, so re-v
 test("re-voicing saves trimEnd as start trim + length, so a start-trimmed scene is not cut short", () => {
   const src = fs.readFileSync(new URL("../src/hooks/useVoiceoverEngine.js", import.meta.url), "utf8");
   assert.ok(src.includes("trimEnd: (Number(scene.trimStart) || 0) + clipDuration"));
+});
+
+test("a long stock clip picked for the user does not stretch its scene", () => {
+  const stock = { mode: "stock", mediaType: "video", duration: 3, mediaUrl: "https://videos.pexels.com/video-files/1/a.mp4" };
+  assert.equal(planLengthFromProbe(stock, 40, 3), null);
+  assert.equal(planLengthFromProbe({ ...stock, voiceoverDuration: 4 }, 40, 4.3), null);
+});
+
+test("the user's own video still grows to its full length", () => {
+  const own = { mediaType: "video", duration: 3, mediaUrl: "https://onyx-reelz.com/media/mine.mp4", voiceoverDuration: 4 };
+  assert.deepEqual(planLengthFromProbe(own, 40, 4.3), { duration: 40, sourceDuration: 40 });
 });

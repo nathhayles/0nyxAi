@@ -145,7 +145,7 @@ export default function WebcamRecorder() {
           <h1 className="page-title">📷 Webcam Recording</h1>
           <HelpTooltip topic="webcamRecorder" />
         </div>
-        <p style={{ color: "#64748b", fontSize: 15, marginBottom: 28 }}>Record yourself to camera and turn it into a polished reel with AI captions and music.</p>
+        <p style={{ color: "#64748b", fontSize: 15, marginBottom: 28 }}>Record yourself to camera, then add captions and music in the editor.</p>
 
         {error && <div style={{ padding: "12px 16px", borderRadius: 8, marginBottom: 16, background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.3)", color: "#f87171", fontSize: 14 }}>{error}</div>}
 

@@ -70,6 +70,8 @@ export const REASON_LABELS = {
   url_to_video_analyse_refund: { label: "URL to Video", refund: true },
   ppt_to_video_extract: { label: "PPT to Video" },
   ppt_to_video_extract_refund: { label: "PPT to Video", refund: true },
+  campaign_reel: { label: "Campaign reel" },
+  campaign_reel_refund: { label: "Campaign reel", refund: true },
 
   // Reel scoring
   score_reel_analyse: { label: "Reel Score — Analysis" },
