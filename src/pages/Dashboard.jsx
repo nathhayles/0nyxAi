@@ -80,7 +80,7 @@ export default function Dashboard() {
   useEffect(() => { load(); }, []);
 
   async function deleteReel(id) {
-    if (!confirm("Delete this reel?")) return;
+    if (!confirm("Delete this reel? Its share links will stop working.")) return;
     const headers = await getHeaders();
     await fetch(`/api/reels/${id}`, { method: "DELETE", headers });
     setReels(r => r.filter(x => x.id !== id));
