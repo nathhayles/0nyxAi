@@ -25,6 +25,7 @@ import { voiceIsInVideo } from "../utils/lipSyncState.js";
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures, AMBASSADOR_RATIOS } from "../utils/ambassador.js";
 import { trimStartActions, trimEndBy } from "../utils/clipTiming.js";
+import { clipBackground } from "../utils/clipBackground.js";
 import { newGestureId, createGestureTracker } from "../utils/historyStack.js";
 import { rulerDrag, secondsAtX } from "../utils/rulerGesture.js";
 import { duckPoints, voiceSpans, DUCK_LEVELS } from "../utils/musicDuck.js";
@@ -689,10 +690,7 @@ function ClipBlock({ clip, zoom, selected, onSelect, onTrimStart, onTrimEnd, onD
         // Lip-synced scene's voiceover: kept on the track (the scene still
         // owns it, and changing it re-syncs), but silent -- shown dimmed.
         opacity: voiceInVideo ? 0.45 : 1,
-        background: selected
-          ? `linear-gradient(180deg, ${trackColor}cc, ${trackColor}88)`
-          : `var(--clip-${trackKey}, linear-gradient(180deg, ${trackDimColor}, rgba(0,0,0,0.25)))`,
-        ...(clip.thumbnail && !isAudio ? { backgroundImage: `url("${clip.thumbnail}")`, backgroundSize: "auto 100%", backgroundRepeat: "repeat-x" } : null),
+        background: clipBackground({ thumbnail: clip.thumbnail, isAudio, selected, trackColor, trackDimColor, trackKey }),
         border: selected
           ? `2px solid var(--st-acc, ${trackColor})`
           : `0.5px solid ${trackColor}55`,
