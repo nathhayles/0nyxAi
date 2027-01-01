@@ -183,8 +183,8 @@ const CONTENT = {
   campaign: {
     title: "Campaign Generator",
     sections: [
-      { heading: "How it works", body: "Write one brief and generate 5–10 reels for a social media campaign in one go." },
-      { heading: "Tips", items: ["Fill in product, audience and tone so each reel stays on-message", "Pick the target platform so formats and pacing fit", "The estimated credit cost is shown before you generate"] },
+      { heading: "How it works", body: "Write one brief and generate 3, 5, 7 or 10 reels for a social media campaign in one go." },
+      { heading: "Tips", items: ["Fill in product, audience and tone so each reel stays on-message", "Pick the target platform so formats and pacing fit"] },
     ],
   },
   urlToVideo: {
@@ -204,21 +204,21 @@ const CONTENT = {
   pptToVideo: {
     title: "PPT to Video",
     sections: [
-      { heading: "How it works", body: "Upload a presentation and each slide becomes an animated scene in a video reel." },
-      { heading: "Uploads", items: [".pptx or .ppt files"] },
+      { heading: "How it works", body: "Upload a PowerPoint and Onyx turns your slides into scenes in a reel. Only the first 5,000 characters of slide text are used, so shorter presentations work best." },
+      { heading: "Uploads", items: [".pptx files", "Costs 4 credits"] },
     ],
   },
   screenRecorder: {
     title: "Screen Recording",
     sections: [
-      { heading: "How it works", body: "Record your screen and turn it into a video reel with AI voiceover and captions." },
-      { heading: "Steps", items: ["Choose your recording options", "Click Start — you'll get a 3-second countdown", "Pick which screen, window or tab to share", "Stop when you're done and the recording opens as a reel"] },
+      { heading: "How it works", body: "Record your screen, then add voiceover and captions in the editor." },
+      { heading: "Steps", items: ["Choose your recording options", "Click Start — you'll get a 3-second countdown", "Pick which screen, window or tab to share", "When you stop, press \"Upload & Edit in Studio\" to open it in the editor"] },
     ],
   },
   webcamRecorder: {
     title: "Webcam Recording",
     sections: [
-      { heading: "How it works", body: "Record yourself to camera and get a polished reel with AI captions and music." },
+      { heading: "How it works", body: "Record yourself to camera, then add captions and music in the editor." },
       { heading: "Tips", items: ["Allow camera and microphone access when your browser asks", "Face a window or light source, not away from it", "Keep takes short — you can combine scenes in the editor"] },
     ],
   },
@@ -254,7 +254,7 @@ const CONTENT = {
     title: "Auto Model Routing",
     sections: [
       { heading: "How it works", body: "Pick ✨ Auto and Onyx chooses the best AI video model for each scene — for example, scenes with a tagged character route differently from scenes without one." },
-      { heading: "No surprises", body: "Before anything is charged, a preview shows the model and cost picked for each scene, and you can override any of them." },
+      { heading: "No surprises", body: "A 4-credit script analysis runs first. Then, before any scene is generated, a preview shows the model and cost picked for each one, and you can override any of them." },
       { heading: "Limits", items: ["Only on the Create page's multi-scene flow — not the editor's single-scene Regenerate"] },
     ],
   },
