@@ -31,15 +31,14 @@ test("a video address is recognised, so it is not shown as a picture", () => {
   for (const u of ["https://x/a.jpg", "https://x/mp4/a.png", "", null]) assert.equal(isVideoUrl(u), false, String(u));
 });
 
-test("the two draft Learn pages have their own metadata, are routed, and are listed nowhere public", () => {
-  assert.deepEqual(draftLearnPages.map((p) => p.path), ["/learn/stick-man-reels", "/learn/templates"]);
-  for (const p of draftLearnPages) {
-    assert.ok(p.title && p.description && p.noindex === true, p.path);
-    assert.ok(!learnPages.some((x) => x.path === p.path), p.path);
-    assert.ok(read("../src/App.jsx").includes(`path="${p.path}"`), p.path);
-    for (const f of ["../src/pages/Learn.jsx", "../scripts/prerender-seo.js", "../scripts/generate-sitemap.js"]) assert.ok(!read(f).includes(p.path) && !read(f).includes("draftLearnPages"), `${f} ${p.path}`);
+test("the stick man and Templates guides are published: listed, indexable and routed", () => {
+  assert.deepEqual(draftLearnPages, []);
+  for (const path of ["/learn/stick-man-reels", "/learn/templates"]) {
+    const p = learnPages.find((x) => x.path === path);
+    assert.ok(p?.title && p.description && !p.noindex, path);
+    assert.ok(read("../src/App.jsx").includes(`path="${path}"`), path);
+    assert.ok(read("../src/pages/Learn.jsx").includes(`to: "${path}"`), path);
   }
-  assert.match(read("../src/components/SEO.jsx"), /noindex/);
   assert.match(read("../src/pages/LearnTemplates.jsx"), /HELP_VIDEOS\.templates/);
   assert.match(read("../src/pages/LearnStickManReels.jsx"), /HELP_VIDEOS\.stickman/);
 });
