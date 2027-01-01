@@ -7,6 +7,9 @@ const video = (title, name) => {
 
 const voicesCaptionsMusic = video("Voices, captions and music", "voices-captions-music-v1");
 
+// Shown once to new sign-ups (components/WelcomeVideo.jsx).
+export const WELCOME_VIDEO = video("Welcome to Onyx Reelz", "welcome-v1");
+
 export const HELP_VIDEOS = {
   stickman: [video("How to make stick man reels", "stick-man-reels-lyria-v2")],
   templates: [video("How to use Templates", "templates-lyria-v2"), video("How to use the Hook card", "hook-card")],
