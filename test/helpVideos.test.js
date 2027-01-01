@@ -7,8 +7,9 @@ import { setHelpHighlight } from "../src/utils/helpHighlight.js";
 const src = (p) => readFileSync(new URL(`../src/${p}`, import.meta.url), "utf8");
 const root = () => { const at = new Set(); return { setAttribute: (n) => at.add(n), removeAttribute: (n) => at.delete(n), has: (n) => at.has(n) }; };
 
-test("only Stick man and Templates have videos, each with a title, a file and a still under help/tutorials/", () => {
-  assert.deepEqual(Object.keys(HELP_VIDEOS).sort(), ["stickman", "templates"]);
+test("every help video has a title, a file and a still under help/tutorials/", () => {
+  assert.deepEqual(Object.keys(HELP_VIDEOS).sort(), ["captions", "create", "export", "music", "sequencer", "stickman", "templates", "urlToVideo", "videoToReel", "voiceover"]);
+  for (const topic of Object.keys(HELP_VIDEOS)) assert.match(src("components/HelpTooltip.jsx"), new RegExp(`^  ${topic}: \\{`, "m"), topic);
   for (const list of Object.values(HELP_VIDEOS)) for (const v of list) {
     assert.ok(v.title);
     assert.match(v.src, /^https:\/\/pub-[0-9a-f]+\.r2\.dev\/help\/tutorials\/[a-z0-9-]+\.mp4$/);
