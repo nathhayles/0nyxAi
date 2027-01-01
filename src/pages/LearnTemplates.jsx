@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import LearnPageLayout from "../components/LearnPageLayout";
 import TutorialVideo from "../components/TutorialVideo";
-import { draftLearnPages } from "../data/learnPagesSeo";
+import { learnPages } from "../data/learnPagesSeo";
 import { HELP_VIDEOS } from "../utils/helpVideos";
 
 const h2 = { fontSize: 20, fontWeight: 700, color: "var(--onyx-text)", marginTop: 36, marginBottom: 12 };
@@ -12,7 +12,7 @@ const [generalVideo, hookVideo] = HELP_VIDEOS.templates;
 
 export default function LearnTemplates() {
   return (
-    <LearnPageLayout seo={draftLearnPages.find((x) => x.path === "/learn/templates")}>
+    <LearnPageLayout seo={learnPages.find((x) => x.path === "/learn/templates")}>
       <p style={{ ...p, marginBottom: 32 }}>Templates make finished clips from your own words and pictures. They are drawn by our code, so no AI video is generated and you can check a free preview before you pay.</p>
       <TutorialVideo video={generalVideo} />
 
@@ -31,6 +31,9 @@ export default function LearnTemplates() {
 
       <h2 style={h2}>Stick man reel</h2>
       <p style={p}>A narrated, drawn explainer from a topic or your own script. See the <Link to="/learn/stick-man-reels" style={link}>stick man reels guide</Link>.</p>
+
+      <h2 style={h2}>Cartoon reel</h2>
+      <p style={p}>Our own cartoon characters act out your topic in about 30 seconds, in English, 9:16. You see a free preview first. It costs 10 credits with free voices or 15 with premium voices, and redoing one scene costs 1 or 3 credits. You can draft up to ten scripts a day.</p>
 
       <p style={{ ...p, marginBottom: 0 }}>A failed render is refunded. Every finished clip is also saved in your Library.</p>
     </LearnPageLayout>

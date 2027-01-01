@@ -126,6 +126,16 @@ const GUIDES = [
     description: "What to check before you choose, and where Onyx Reelz fits.",
     to: "/learn/best-ai-video-generator-with-voiceover",
   },
+  {
+    title: "Stick Man Reels: From a Topic to a Narrated Explainer",
+    description: "Write or paste a script, check the facts, choose a voice and render a narrated stick man explainer.",
+    to: "/learn/stick-man-reels",
+  },
+  {
+    title: "Templates: Promos, Hook Cards and End Cards",
+    description: "Make product promos, hook cards, end cards and cartoon reels from your own words and pictures.",
+    to: "/learn/templates",
+  },
 ];
 
 export default function Learn() {

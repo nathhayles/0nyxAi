@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import LearnPageLayout from "../components/LearnPageLayout";
 import TutorialVideo from "../components/TutorialVideo";
-import { draftLearnPages } from "../data/learnPagesSeo";
+import { learnPages } from "../data/learnPagesSeo";
 import { HELP_VIDEOS } from "../utils/helpVideos";
 
 const h2 = { fontSize: 20, fontWeight: 700, color: "var(--onyx-text)", marginTop: 36, marginBottom: 12 };
@@ -11,7 +11,7 @@ const link = { color: "var(--onyx-cyan)" };
 
 export default function LearnStickManReels() {
   return (
-    <LearnPageLayout seo={draftLearnPages.find((x) => x.path === "/learn/stick-man-reels")}>
+    <LearnPageLayout seo={learnPages.find((x) => x.path === "/learn/stick-man-reels")}>
       <p style={{ ...p, marginBottom: 32 }}>A stick man reel is a short narrated explainer drawn by our code: a topic or a script becomes spoken lines, each with its own drawing and captions.</p>
       {HELP_VIDEOS.stickman.map((v) => <TutorialVideo key={v.src} video={v} />)}
 
