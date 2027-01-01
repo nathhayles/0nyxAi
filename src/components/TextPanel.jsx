@@ -22,7 +22,10 @@ function activeBtn(active) {
 export default function TextPanel({ dispatch, playhead, selectedClip, brand, ratio }) {
   function addNameStrip() {
     if (!dispatch) return;
-    dispatch({ type: "ADD_CLIP", clip: makeClip(lowerThirdClip({ ratio, playhead, color: brand?.primary_color })) });
+    const clip = makeClip(lowerThirdClip({ ratio, playhead, color: brand?.primary_color }));
+    dispatch({ type: "ADD_CLIP", clip });
+    // Selected straight away, so the Name and Title boxes show at once.
+    dispatch({ type: "SELECT", clipId: clip.id });
   }
 
   function addText() {
@@ -278,7 +281,7 @@ export default function TextPanel({ dispatch, playhead, selectedClip, brand, rat
       ) : (
         <div style={{ padding: "24px 16px", textAlign: "center", color: "var(--onyx-text-dim)", fontSize: 12 }}>
           Click <strong style={{ color: "#a78bfa" }}>+ Add Text</strong> to place a text overlay on the FX track at the current playhead.<br /><br />
-          Click a text clip on the preview to edit it here.
+          Click a text or name strip on the preview to edit it here.
         </div>
       )}
     </div>
