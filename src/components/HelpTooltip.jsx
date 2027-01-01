@@ -175,9 +175,9 @@ const CONTENT = {
   videoToReel: {
     title: "Video to Reel",
     sections: [
-      { heading: "How it works", body: "Upload your own footage and AI edits it into a polished short-form reel with captions and music." },
-      { heading: "Uploads", items: ["MP4, MOV or WEBM", "Up to 200 MB per file"] },
-      { heading: "After it's done", body: "The reel opens in the editor, so you can trim clips, change captions or swap the music before exporting." },
+      { heading: "How it works", body: "Upload your own footage and press Create Reel. Each clip becomes a scene in the editor, in the order you added them." },
+      { heading: "Uploads", items: ["MP4, MOV or WEBM", "Up to 8 clips, 200 MB each", "Each scene uses up to the first 30 seconds of its clip", "Costs 1 credit"] },
+      { heading: "After it's done", body: "Trim the scenes, then add captions, voiceover or music before exporting." },
     ],
   },
   campaign: {

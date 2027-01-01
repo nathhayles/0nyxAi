@@ -5,7 +5,17 @@ const video = (title, name) => {
   return { title, src: `${base}.mp4`, poster: `${base}.jpg` };
 };
 
+const voicesCaptionsMusic = video("Voices, captions and music", "voices-captions-music-v1");
+
 export const HELP_VIDEOS = {
   stickman: [video("How to make stick man reels", "stick-man-reels-lyria-v2")],
   templates: [video("How to use Templates", "templates-lyria-v2"), video("How to use the Hook card", "hook-card")],
+  create: [video("How to make your first reel", "first-reel-v1")],
+  sequencer: [video("How to edit your reel", "edit-your-reel-v1")],
+  voiceover: [voicesCaptionsMusic],
+  captions: [voicesCaptionsMusic],
+  music: [voicesCaptionsMusic],
+  export: [video("How to export your reel", "export-v1")],
+  urlToVideo: [video("How to turn a web page into a video", "url-to-video-v1")],
+  videoToReel: [video("How to use Video to Reel", "video-to-reel-v1")],
 };
