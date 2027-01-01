@@ -13,6 +13,7 @@ import { getAuthHeaders } from "./utils/auth";
 import { listenForDeepLinks, isNative } from "./capacitor.js";
 import { purchasesAllowed } from "./utils/nativeApp.js";
 import { initAttribution } from "./utils/attribution.js";
+import WelcomeVideo from "./components/WelcomeVideo.jsx";
 
 const Signup = lazy(() => import("./pages/Signup"));
 const Admin = lazy(() => import("./pages/Admin"));
@@ -454,6 +455,7 @@ export default function App() {
           element={
             <ProtectedRoute session={session} sessionLoading={sessionLoading}>
               <Studio />
+              <WelcomeVideo />
             </ProtectedRoute>
           }
         />
