@@ -184,6 +184,7 @@ const CONTENT = {
     title: "Campaign Generator",
     sections: [
       { heading: "How it works", body: "Write one brief and generate 3, 5, 7 or 10 reels for a social media campaign in one go." },
+      { heading: "Cost", body: "10 credits per reel. A reel that fails is not charged." },
       { heading: "Tips", items: ["Fill in product, audience and tone so each reel stays on-message", "Pick the target platform so formats and pacing fit"] },
     ],
   },

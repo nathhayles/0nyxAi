@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { creditErrorMessage } from "../utils/creditErrors.js";
 import {
   DndContext,
   DragOverlay,
@@ -55,7 +56,7 @@ async function apiFetch(path, opts = {}) {
     headers: { "Content-Type": "application/json", ...headers, ...opts.headers },
   });
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  if (!res.ok) throw new Error(creditErrorMessage(res.status, data) || data.error || `HTTP ${res.status}`);
   return data;
 }
 
@@ -539,10 +540,12 @@ function GenerateReelModal({ item, onClose, onReelCreated }) {
           background: "rgba(76,211,160,0.08)", border: "1px solid rgba(76,211,160,0.25)",
           fontSize: 12, color: "var(--onyx-success)", lineHeight: 1.5,
         }}>
-          ✓ <strong>No credits charged</strong> — this creates a draft reel with stock footage. AI video generation (Kling/Luma) is a separate step inside the editor.
+          <strong>Creating the reel costs 10 credits</strong> — a draft reel with stock footage. AI video generation (Kling/Luma) is a separate step inside the editor.
         </div>
 
-        {phase === "generating" && (
+        {phase === "generating" && error && <p style={{ margin: 0, color: "var(--onyx-rose)", fontSize: 13 }}>{error}</p>}
+
+        {phase === "generating" && !error && (
           <div style={{ textAlign: "center", padding: "30px 0", color: "var(--onyx-text-faint)" }}>
             <div style={{ fontSize: 28, marginBottom: 12 }}>✍️</div>
             <p style={{ margin: 0, fontSize: 14 }}>Writing 3 script options…</p>

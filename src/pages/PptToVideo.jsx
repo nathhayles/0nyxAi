@@ -95,7 +95,7 @@ export default function PptToVideo() {
           <HelpTooltip topic="pptToVideo" />
         </div>
         <p style={{ color: "#94a3b8", fontSize: 15, marginBottom: 32 }}>
-          Upload a PowerPoint presentation and we'll convert each slide into a video scene with AI voiceover.
+          Upload a PowerPoint and we'll turn your slides into scenes with a script and stock footage. Add the voiceover in the editor.
         </p>
 
         <div

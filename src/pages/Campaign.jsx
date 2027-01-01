@@ -4,6 +4,7 @@ import { supabase } from "../supabaseClient.js";
 import { useSpeechInput } from "../hooks/useSpeechInput.js";
 import { useCredits } from "../state/CreditsContext.jsx";
 import HelpTooltip from "../components/HelpTooltip.jsx";
+import { creditErrorMessage } from "../utils/creditErrors.js";
 
 const TONES = ["Professional", "Energetic", "Inspirational", "Humorous", "Urgent", "Conversational", "Luxury", "Educational"];
 const PLATFORMS = ["Instagram Reels", "TikTok", "YouTube Shorts", "Facebook", "LinkedIn"];
@@ -75,13 +76,17 @@ export default function Campaign() {
         body: JSON.stringify({ brief, product, audience, tone, platform, reelCount, theme, brand_id: brandId }),
       });
 
-      if (!scriptsRes.ok) throw new Error("Failed to generate scripts");
+      if (!scriptsRes.ok) {
+        const data = await scriptsRes.json().catch(() => ({}));
+        throw new Error(creditErrorMessage(scriptsRes.status, data) || data.error || "Failed to generate scripts");
+      }
       const { scripts } = await scriptsRes.json();
 
       setProgress({ step: `Generated ${scripts.length} scripts — creating reels...`, percent: 25 });
 
       // Step 2: For each script, create a storyboard and save as a reel
       const reels = [];
+      let reelError = "";
       for (let i = 0; i < scripts.length; i++) {
         const script = scripts[i];
         setProgress({
@@ -100,12 +105,21 @@ export default function Campaign() {
             const reel = await storyboardRes.json();
             reels.push(reel);
             setGeneratedReels([...reels]);
+          } else {
+            const data = await storyboardRes.json().catch(() => ({}));
+            const noCredits = creditErrorMessage(storyboardRes.status, data);
+            reelError = noCredits || data.error || "Some reels could not be created";
+            if (noCredits) break;
           }
         } catch (err) {
           console.error(`Reel ${i + 1} failed:`, err);
         }
       }
 
+      if (reelError) {
+        setError(`${reels.length} of ${scripts.length} reels created. ${reelError}`);
+        if (!reels.length) { refreshCredits(); return; }
+      }
       setProgress({ step: "Campaign complete!", percent: 100 });
       setGeneratedReels(reels);
       setDone(true);
@@ -168,7 +182,7 @@ export default function Campaign() {
           <p style={{ color: "var(--onyx-text-dim)", margin: 0 }}>Generate {reelCount} unique reels from one campaign brief</p>
           {credits !== null && (
             <div style={{ marginTop: 10, fontSize: 13, color: credits >= estimatedCredits ? "#22c55e" : "#ef4444" }}>
-              {credits} AI credits available · Reel slots used from your monthly plan allowance
+              This campaign costs {estimatedCredits} credits (10 per reel) · {credits} available
             </div>
           )}
         </div>

@@ -99,9 +99,12 @@ export function importedSceneLength(sc) {
 // block that was built. -> { duration, sourceDuration } to grow the block to
 // the full video, or null (not longer, unreadable, still, or trimmed by the
 // user: a trimmed scene is never grown).
+// Stock footage picked for the user (PPT, audio, campaign reels) is background:
+// those clips often run 20-60 s, so the scene is never stretched to fit one.
 export function planLengthFromProbe(sc, probedSeconds, currentSpan) {
   const probed = Number(probedSeconds);
   if (isImageScene(sc) || !Number.isFinite(probed) || probed <= 0) return null;
+  if (/\/\/[^/]*\bpexels\.com\//.test(sc?.mediaUrl || sc?.url || "")) return null;
   if (Number(sc?.trimEnd) > 0) return null;
   if (Number(sc?.sourceDuration) > 0) return null; // known at import already
   const next = importedSceneLength({ ...sc, sourceDuration: probed });
