@@ -2263,7 +2263,7 @@ export default function EditorV2() {
   // the same SELECT action instead of a separate local state.
   const selectedFxClip = useMemo(() => {
     const fxTrack = timelineState.tracks.find(t => t.key === "fx");
-    return fxTrack?.clips?.find(c => c.id === timelineState.selected && c.elementType === "text") ?? null;
+    return fxTrack?.clips?.find(c => c.id === timelineState.selected && (c.elementType === "text" || c.lowerThird)) ?? null;
   }, [timelineState]);
   const selectedBrollClip = useMemo(() => {
     const brollTrack = timelineState.tracks.find(t => t.key === "broll");
@@ -5533,7 +5533,7 @@ export default function EditorV2() {
                 applyMediaToScene(targetId, item);
               }}
             /></Safe>}
-            {activeMenu==="text"       && <Safe name="TextPanel"><TextPanel dispatch={dispatchWithHistory} playhead={playhead} selectedClip={selectedFxClip} brand={brand}/></Safe>}
+            {activeMenu==="text"       && <Safe name="TextPanel"><TextPanel dispatch={dispatchWithHistory} playhead={playhead} selectedClip={selectedFxClip} brand={brand} ratio={ratio}/></Safe>}
             {activeMenu==="broll"      && <Safe name="BrollPanel"><BrollPanel dispatch={dispatchWithHistory} selectedClip={selectedBrollClip}/></Safe>}
             {activeMenu==="elements"   && <Safe name="ElementsPanel"><ElementsPanel scenes={scenes} setScenes={setScenes} activeScene={activeScene} onUpdateScene={updateScene} dispatch={dispatch} playhead={playhead} brand={brand}/></Safe>}
             {activeMenu==="transitions" && <Safe name="TransitionsPanel"><TransitionsPanel

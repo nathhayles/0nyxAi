@@ -2,6 +2,7 @@ import React from "react";
 import { makeClip } from "../reducers/timelineReducer.js";
 import { FONTS } from "../data/fonts.js";
 import { createGestureTracker } from "../utils/historyStack.js";
+import { lowerThirdClip, lowerThirdChanges } from "../utils/lowerThird.js";
 
 // A slider drag is ONE undo step (every move of it carries the same gesture id).
 const sliderGesture = createGestureTracker();
@@ -18,7 +19,12 @@ function activeBtn(active) {
   };
 }
 
-export default function TextPanel({ dispatch, playhead, selectedClip, brand }) {
+export default function TextPanel({ dispatch, playhead, selectedClip, brand, ratio }) {
+  function addNameStrip() {
+    if (!dispatch) return;
+    dispatch({ type: "ADD_CLIP", clip: makeClip(lowerThirdClip({ ratio, playhead, color: brand?.primary_color })) });
+  }
+
   function addText() {
     if (!dispatch) return;
     const clip = makeClip({
@@ -55,10 +61,39 @@ export default function TextPanel({ dispatch, playhead, selectedClip, brand }) {
     <div style={{ display: "flex", flexDirection: "column", height: "100%", overflowY: "auto" }}>
       <div style={{ padding: "12px 12px 8px", borderBottom: "0.5px solid var(--onyx-hairline)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ fontSize: 10, fontWeight: 700, color: "#94a3b8", textTransform: "uppercase", letterSpacing: "1.5px" }}>Text Overlays</div>
-        <button onClick={addText} style={{ ...btn, background: "var(--btn-primary-grad)", border: "none", color: "var(--btn-primary-text)" }}>+ Add Text</button>
+        <div style={{ display: "flex", gap: 6 }}>
+          <button onClick={addNameStrip} title="A name and title strip near the bottom of the video" style={btn}>+ Name strip</button>
+          <button onClick={addText} style={{ ...btn, background: "var(--btn-primary-grad)", border: "none", color: "var(--btn-primary-text)" }}>+ Add Text</button>
+        </div>
       </div>
 
-      {selectedClip ? (
+      {selectedClip?.lowerThird ? (
+        <div style={{ padding: 14, display: "flex", flexDirection: "column", gap: 14 }}>
+          {[["name", "Name"], ["title", "Title"]].map(([key, text]) => (
+            <div key={key}>
+              <div style={label}>{text}</div>
+              <input
+                value={selectedClip.lowerThird[key] || ""}
+                maxLength={60}
+                onChange={e => update(lowerThirdChanges(selectedClip, { [key]: e.target.value }))}
+                style={{ width: "100%", boxSizing: "border-box", background: "var(--input-bg)", border: "0.5px solid var(--onyx-hairline-strong)", borderRadius: 7, padding: "8px 10px", color: "var(--onyx-text)", fontSize: 12, outline: "none" }}
+              />
+            </div>
+          ))}
+          <div>
+            <div style={label}>Accent colour</div>
+            <input type="color" value={selectedClip.lowerThird.color} onChange={e => update(lowerThirdChanges(selectedClip, { color: e.target.value }))}
+              style={{ width: 32, height: 26, border: "none", background: "none", cursor: "pointer", padding: 0 }} />
+          </div>
+          {[["xPct", "Position X", 0, 100, 50], ["yPct", "Position Y", 0, 100, 68], ["sizePct", "Size", 20, 100, 80]].map(([key, text, min, max, fallback]) => (
+            <div key={key}>
+              <div style={label}>{text} ({Math.round(selectedClip[key] ?? fallback)}%)</div>
+              <input type="range" {...sliderGesture.bind} min={min} max={max} step={1} value={selectedClip[key] ?? fallback}
+                onChange={e => update({ [key]: parseFloat(e.target.value) })} style={{ width: "100%", accentColor: "var(--onyx-cyan)" }} />
+            </div>
+          ))}
+        </div>
+      ) : selectedClip ? (
         <div style={{ padding: "14px 14px", display: "flex", flexDirection: "column", gap: 14 }}>
 
           {/* Content */}
