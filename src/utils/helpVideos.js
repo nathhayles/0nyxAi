@@ -11,7 +11,7 @@ export const HELP_VIDEOS = {
   stickman: [video("How to make stick man reels", "stick-man-reels-lyria-v2")],
   templates: [video("How to use Templates", "templates-lyria-v2"), video("How to use the Hook card", "hook-card")],
   create: [video("How to make your first reel", "first-reel-v1")],
-  sequencer: [video("How to edit your reel", "edit-your-reel-v1")],
+  sequencer: [video("How to edit on the timeline", "timeline-v1"), video("How to edit your reel", "edit-your-reel-v1")],
   voiceover: [voicesCaptionsMusic],
   captions: [voicesCaptionsMusic],
   music: [voicesCaptionsMusic],
