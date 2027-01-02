@@ -1,3 +1,4 @@
+import { bucketFilesByAssetType } from "../utils/mediaType.js";
 // Pop-out file manager, Phase 1 -- full-screen asset management overlay,
 // separate from AssetsLibraryPanel.jsx's cramped in-editor sidebar (which
 // stays as-is for drag/apply-to-scene use). Reuses the same media_assets/
@@ -92,6 +93,9 @@ export default function FileManagerModal({ onClose, pick = null }) {
   const [selected, setSelected] = useState(new Set());
   const [confirmingBulkDelete, setConfirmingBulkDelete] = useState(false);
   const [busy, setBusy] = useState(false);
+  const uploadRef = useRef(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadCount, setUploadCount] = useState(0); // bumps to reload the list after an upload
 
   useEffect(() => {
     (async () => {
@@ -111,7 +115,37 @@ export default function FileManagerModal({ onClose, pick = null }) {
     })();
   }, []);
 
-  const filterKey = `${brandId || "all"}|${folderId || "all"}|${type || "all"}|${query || ""}`;
+  const handleUpload = async (files) => {
+    if (!files?.length) return;
+    setUploading(true);
+    setError("");
+    let failed = "";
+    try {
+      const headers = await getAuthHeaders();
+      for (const [group, assetType] of bucketFilesByAssetType(Array.from(files))) {
+        if (!group.length) continue;
+        const form = new FormData();
+        for (const file of group) form.append("files", file);
+        form.append("assetType", assetType);
+        if (brandId && brandId !== "none") form.append("brandId", brandId);
+        const res = await fetch("/api/media/upload", { method: "POST", headers, body: form });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(json?.error || `Upload failed (${res.status})`);
+      }
+    } catch (err) {
+      failed = err?.message || "Upload failed.";
+    }
+    // New files are not in any folder and may not match the type or search, so clear those to show them.
+    setFolderId("");
+    setType("");
+    setQuery("");
+    setUploadCount((n) => n + 1);
+    setUploading(false);
+    if (uploadRef.current) uploadRef.current.value = "";
+    if (failed) alert(failed);
+  };
+
+  const filterKey = `${brandId || "all"}|${folderId || "all"}|${type || "all"}|${query || ""}|${uploadCount}`;
 
   useEffect(() => {
     let cancelled = false;
@@ -257,6 +291,17 @@ export default function FileManagerModal({ onClose, pick = null }) {
             placeholder="Search assets by name..."
             style={{ ...selectStyle, flex: 1, minWidth: 160 }}
           />
+
+          {!pick && (<>
+            <button
+              onClick={() => uploadRef.current?.click()}
+              disabled={uploading}
+              style={{ padding: "6px 14px", fontSize: 12, fontWeight: 600, borderRadius: 6, border: "none", cursor: uploading ? "wait" : "pointer", background: "var(--onyx-cyan-deep)", color: "var(--btn-primary-text)" }}
+            >
+              {uploading ? "Uploading…" : "⬆ Upload"}
+            </button>
+            <input ref={uploadRef} type="file" multiple accept="image/*,video/*,audio/*" style={{ display: "none" }} onChange={(e) => handleUpload(e.target.files)} />
+          </>)}
 
           <div style={{ display: "flex", border: "1px solid var(--onyx-hairline-strong)", borderRadius: 6, overflow: "hidden" }}>
             <button

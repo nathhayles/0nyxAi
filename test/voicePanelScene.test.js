@@ -31,6 +31,6 @@ test("the editor tells the panel which scene is selected, and a new selection dr
   const panel = src("components/VoiceOverPanel.jsx");
   assert.match(panel, /panelSceneIndex\(safeScenes, pickedSceneId, activeScene\)/);
   assert.match(panel, /useEffect\(\(\) => \{ setPickedSceneId\(null\); \}, \[activeScene\]\)/);
-  assert.match(panel, /onClick=\{\(\) => setPickedSceneId\(scene\?\.id \?\? null\)\}/);
+  assert.match(panel, /onClick=\{\(\) => pickScene\(scene\?\.id \?\? null\)\}/);
   assert.doesNotMatch(panel, /setSelectedSceneIndex/);
 });

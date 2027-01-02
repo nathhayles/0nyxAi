@@ -68,6 +68,7 @@ export default function VoiceOverPanel({
   scenes = [],
   setScenes,
   activeScene = null,
+  onPickScene,
   voiceoverVolume,
   setVoiceoverVolume,
   generatingVoiceoverScenes,
@@ -80,6 +81,8 @@ export default function VoiceOverPanel({
   const [pickedSceneId, setPickedSceneId] = useState(null);
   useEffect(() => { setPickedSceneId(null); }, [activeScene]);
   const selectedSceneIndex = panelSceneIndex(safeScenes, pickedSceneId, activeScene);
+  // Picking a scene here also moves the editor to it, so the panel and the preview never disagree about which scene is chosen.
+  const pickScene = (id) => { setPickedSceneId(id); onPickScene?.(id); };
 
   // "Use my own recording": a voice recorded elsewhere, as the selected scene's voice-over. Uploaded as assetType
   // "voice", then applied the way a generated voice is (utils/ownRecording.js); captions get word timings when the
@@ -449,6 +452,22 @@ export default function VoiceOverPanel({
           </button>
         </div>
 
+        {/* Which scene "Apply" changes -- pinned, so it is reachable without scrolling past the voice list. */}
+        {safeScenes.length > 0 && (
+          <select
+            aria-label="Scene to voice"
+            value={selectedSceneIndex}
+            onChange={e => pickScene(safeScenes[Number(e.target.value)]?.id ?? null)}
+            style={{ ...SELECT_STYLE, marginBottom: 8 }}
+          >
+            {safeScenes.map((scene, index) => (
+              <option key={scene?.id ?? index} value={index}>
+                Scene {index + 1}: {scene?.voiceoverVoiceName || (scene?.voiceoverUrl ? "default voice" : "no voice yet")}
+              </option>
+            ))}
+          </select>
+        )}
+
         {/* Narration volume + mute — pinned here (not in the scrolling
             filter block) since it's a control you want to reach for at any
             scroll position, not a one-time filter setting. */}
@@ -730,7 +749,7 @@ export default function VoiceOverPanel({
               <button
                 key={scene?.id ?? index}
                 type="button"
-                onClick={() => setPickedSceneId(scene?.id ?? null)}
+                onClick={() => pickScene(scene?.id ?? null)}
                 style={{
                   textAlign: "left",
                   width: "100%",
@@ -860,7 +879,7 @@ export default function VoiceOverPanel({
             disabled={paidOnToon || !selectedScene || !normalizeNarrationText(selectedScene?.narration || "") || loading || isGeneratingSelected || !selectedVoice}
             style={{ flex: 1, padding: "9px 10px", borderRadius: 8, fontSize: 12, fontWeight: 600, background: "var(--btn-primary-grad)", border: "none", color: "var(--btn-primary-text)", cursor: (loading || isGeneratingSelected) ? "not-allowed" : "pointer" }}
           >
-            {isGeneratingSelected ? "Applying…" : "Apply to scene"}
+            {isGeneratingSelected ? "Applying…" : `Apply to scene ${selectedSceneIndex + 1}`}
           </button>
           <button
             type="button"

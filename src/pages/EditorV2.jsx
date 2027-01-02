@@ -5513,6 +5513,11 @@ export default function EditorV2() {
             /></Safe>}
             {activeMenu==="voiceover"  && <Safe name="VoiceOverPanel"><VoiceOverPanel
               scenes={scenes} setScenes={handleSetScenes} activeScene={activeScene}
+              onPickScene={(id) => {
+                setActiveScene(id);
+                const clip = tracksRef.current.find(t => t.key === "video")?.clips.find(c => c.sceneId === id);
+                if (clip) dispatch({ type: "SEEK", time: clip.startTime });
+              }}
               voiceoverVolume={voiceoverVolume} setVoiceoverVolume={setVoiceoverVolume}
               generatingVoiceoverScenes={generatingVoiceoverScenes}
               setGeneratingVoiceoverScenes={setGeneratingVoiceoverScenes}
