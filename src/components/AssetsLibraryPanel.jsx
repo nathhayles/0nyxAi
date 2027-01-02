@@ -488,6 +488,10 @@ export default function AssetsLibraryPanel({ onApplyMusic, onApplySfx, onApplyMe
   const [brandId, setBrandId] = useState("");
   const [folders, setFolders] = useState([]);
   const [folderId, setFolderId] = useState("");
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const brandName = brandId === "none" ? "Unassigned" : brands.find((b) => b.id === brandId)?.brand_label || "All brands";
+  const folderName = folders.find((f) => f.id === folderId)?.name;
+  const filterSummary = folderName ? `${brandName} / ${folderName}` : brandName;
   const [query, setQuery] = useState("");
   // Lets a caller (e.g. AudioPanel's "Change in Library" button) land here
   // with a section already open instead of the default fully-collapsed list.
@@ -574,15 +578,26 @@ export default function AssetsLibraryPanel({ onApplyMusic, onApplySfx, onApplyMe
   return (
     <div className="panelStickyShell">
       <div className="panelStickyTop">
-        <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 8 }}>
+        {/* Brand and folder are collapsed by default so the file list gets the height. */}
+        <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+          <button
+            onClick={() => setFiltersOpen((v) => !v)}
+            aria-expanded={filtersOpen}
+            title="Choose brand and folder"
+            style={{ flex: 1, minWidth: 0, textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", background: "var(--onyx-surface)", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text-faint)", borderRadius: 6, padding: "5px 10px", fontSize: 11, fontWeight: 600, cursor: "pointer" }}
+          >
+            {filtersOpen ? "▾" : "▸"} {filterSummary}
+          </button>
           <button
             onClick={() => setFileManagerOpen(true)}
             title="Open file manager"
-            style={{ display: "flex", alignItems: "center", gap: 5, background: "var(--onyx-surface)", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text-faint)", borderRadius: 6, padding: "5px 10px", fontSize: 11, fontWeight: 600, cursor: "pointer" }}
+            style={{ flexShrink: 0, background: "var(--onyx-surface)", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text-faint)", borderRadius: 6, padding: "5px 10px", fontSize: 11, fontWeight: 600, cursor: "pointer" }}
           >
-            <span style={{ fontSize: 12 }}>⤢</span> File Manager
+            ⤢ File Manager
           </button>
         </div>
+        {filtersOpen && (
+          <>
         <div style={{ marginBottom: 10 }}>
           <div style={{ fontSize: 12, color: "var(--onyx-text-dim)", marginBottom: 6 }}>Brand</div>
           <select
@@ -607,6 +622,8 @@ export default function AssetsLibraryPanel({ onApplyMusic, onApplySfx, onApplyMe
           onRename={renameFolder}
           onDelete={deleteFolder}
         />
+          </>
+        )}
 
         <AssetSearchBar value={query} onChange={setQuery} />
       </div>
