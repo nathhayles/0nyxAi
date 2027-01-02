@@ -3,6 +3,7 @@ import { makeClip } from "../reducers/timelineReducer.js";
 import { FONTS } from "../data/fonts.js";
 import { createGestureTracker } from "../utils/historyStack.js";
 import { lowerThirdClip, lowerThirdChanges } from "../utils/lowerThird.js";
+import HelpTooltip from "./HelpTooltip.jsx";
 
 // A slider drag is ONE undo step (every move of it carries the same gesture id).
 const sliderGesture = createGestureTracker();
@@ -64,7 +65,8 @@ export default function TextPanel({ dispatch, playhead, selectedClip, brand, rat
     <div style={{ display: "flex", flexDirection: "column", height: "100%", overflowY: "auto" }}>
       <div style={{ padding: "12px 12px 8px", borderBottom: "0.5px solid var(--onyx-hairline)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ fontSize: 10, fontWeight: 700, color: "#94a3b8", textTransform: "uppercase", letterSpacing: "1.5px" }}>Text Overlays</div>
-        <div style={{ display: "flex", gap: 6 }}>
+        <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <HelpTooltip topic="nameStrip" />
           <button onClick={addNameStrip} title="A name and title strip near the bottom of the video" style={btn}>+ Name strip</button>
           <button onClick={addText} style={{ ...btn, background: "var(--btn-primary-grad)", border: "none", color: "var(--btn-primary-text)" }}>+ Add Text</button>
         </div>
