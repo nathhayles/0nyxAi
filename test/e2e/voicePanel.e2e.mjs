@@ -36,6 +36,7 @@ async function fresh(mock = {}) {
   await page.addInitScript((m) => { window.__initialMock = m; }, mock);
   await page.goto(base);
   await page.waitForFunction(() => window.__ready === true);
+  await page.locator('button[title="Filters and volume"]').click(); // filters are closed until asked for
   await page.evaluate(() => { Object.assign(window.__mock, window.__initialMock || {}); });
   return page;
 }

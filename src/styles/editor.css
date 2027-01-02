@@ -1225,3 +1225,7 @@ textarea {
   box-shadow: none;
   cursor: not-allowed;
 }
+
+/* Voice panel: no scroll shading (on a short screen it drew a faded band across the one visible voice). */
+.voicePanel .panelStickyContent::after { display: none; }
+.voicePanel .panelStickyTop, .voicePanel .panelStickyFooter { padding-top: 6px; padding-bottom: 6px; }
