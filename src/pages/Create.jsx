@@ -25,6 +25,7 @@ import { createCost, withAnalysisFee, fetchAutoPreview, autoSubmitBody, reviewCo
 import { ANALYSE_SCRIPT } from "../data/creditPrices.js";
 import { purchasesAllowed, NO_CREDITS_TEXT } from "../utils/nativeApp.js";
 import { creditErrorMessage } from "../utils/creditErrors.js";
+import { requestAnalysis } from "../utils/requestAnalysis.js";
 import useAmbassador from "../hooks/useAmbassador.js";
 import { ambassadorFeatures, isFreeVideoModel, FREE_FOR_YOU, defaultRatio, filterRatios } from "../utils/ambassador.js";
 import { CREATE_RATIO_OPTIONS } from "../data/createRatios.js";
@@ -445,14 +446,7 @@ export default function CreatePage() {
         const analysis = await analyseWithCache({
           userId: session?.user?.id,
           body: analyseBody,
-          fetchAnalysis: async () => {
-            const analyseRes = await fetch("/api/analyse", {
-              method: "POST",
-              headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-              body: JSON.stringify(analyseBody),
-            });
-            return analyseRes.ok ? analyseRes.json() : null;
-          },
+          fetchAnalysis: () => requestAnalysis(analyseBody, token),
         });
 
         const effectiveTheme = selectedTemplate
