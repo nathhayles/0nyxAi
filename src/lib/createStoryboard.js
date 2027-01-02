@@ -1,4 +1,5 @@
-import { buildScenesFromAnalysis, buildScenesFromScript } from "./sceneEngine";
+import { buildScenesFromAnalysis } from "./sceneEngine";
+import { requestAnalysis } from "../utils/requestAnalysis.js";
 import { analyseWithCache } from "../utils/analysisCache.js";
 import { DEFAULT_VOICE } from "../utils/defaultVoice.js";
 
@@ -118,35 +119,13 @@ function buildFallbackImage(query) {
 export async function generateStoryboardFromScript({ script, theme, onProgress, token, userId, writingMode, sceneCount, onCapped, orientation = "landscape" }) {
   onProgress?.({ step: "Analysing script", percent: 10 });
 
-  let analysisResult = null;
-  try {
-    const body = { script, voices: [], theme, ratio: orientation === 'portrait' ? '9:16' : '16:9', writing_mode: writingMode, scene_count: sceneCount };
-    analysisResult = await analyseWithCache({
-      userId,
-      body,
-      fetchAnalysis: async () => {
-        const analyseRes = await fetch('/api/analyse', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-          body: JSON.stringify(body),
-        });
-        return analyseRes.ok ? analyseRes.json() : null;
-      },
-    });
-  } catch (err) {
-    console.warn('[createStoryboard] analyse failed, using fallback splitter:', err);
-  }
+  const body = { script, voices: [], theme, ratio: orientation === 'portrait' ? '9:16' : '16:9', writing_mode: writingMode, scene_count: sceneCount };
+  const analysisResult = await analyseWithCache({ userId, body, fetchAnalysis: () => requestAnalysis(body, token) });
 
   // null = the user declined the capped reel.
-  if (analysisResult?.capped_at && onCapped && !onCapped(analysisResult.capped_at)) return null;
+  if (analysisResult.capped_at && onCapped && !onCapped(analysisResult.capped_at)) return null;
 
-  // Use GPT analysis if available, fall back to word-count splitter
-  let scenes;
-  if (analysisResult?.scenes?.length) {
-    scenes = buildScenesFromAnalysis(analysisResult.scenes, theme);
-  } else {
-    scenes = buildScenesFromScript(script, theme);
-  }
+  const scenes = buildScenesFromAnalysis(analysisResult.scenes, theme);
 
   if (!scenes.length) {
     throw new Error("No scenes could be generated from the provided script.");
