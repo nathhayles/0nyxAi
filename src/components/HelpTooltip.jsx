@@ -108,6 +108,13 @@ const CONTENT = {
       { heading: "Character voices", items: ["A scene that tags one character uses that character's linked voice — the scene row shows \"Using Opal's voice\"", "For several speakers, start each line with @Name: (with the colon)", "Tags are never spoken or shown in captions", "Changed the narration or a character's voice? Click Apply again"] },
     ],
   },
+  nameStrip: {
+    title: "Name strip",
+    sections: [
+      { heading: "What it is", body: "A name and title strip near the bottom of your video. It starts at the playhead and lasts 4 seconds." },
+      { heading: "How to use it", items: ["Press + Name strip", "Type the name and title", "Pick the accent colour", "Set Position X, Position Y and Size with the sliders", "To edit it later, click the strip on the preview"] },
+    ],
+  },
   broll: {
     title: "B-Roll & Media",
     sections: [

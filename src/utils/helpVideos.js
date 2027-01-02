@@ -23,6 +23,7 @@ export const HELP_VIDEOS = {
   videoToReel: [video("How to use Video to Reel", "video-to-reel-v1")],
   dashboard: [video("How to use your dashboard", "dashboard-v1")],
   broll: [video("How to add B-Roll", "broll-v1")],
+  nameStrip: [video("How to add a name strip", "name-strip-v1")],
   colorGrade: [video("How to colour grade a scene", "colour-grade-v1")],
   narration: [video("Character voices in narration", "character-voices-v1")],
   characters: [video("How to use the Character Library", "character-library-v1")],
