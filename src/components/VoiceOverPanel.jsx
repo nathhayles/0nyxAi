@@ -151,13 +151,9 @@ export default function VoiceOverPanel({
   const [filterLanguage, setFilterLanguage] = useState("all");
   const [filterSearch, setFilterSearch] = useState("");
 
-  // The filter block scrolls away with the list (see the layout comment in
-  // the JSX). filtersScrolledAway only toggles the visibility of the ⚙
-  // "back to filters" button, which is always laid out, so scrolling never
-  // changes any element's height.
-  const [filtersScrolledAway, setFiltersScrolledAway] = useState(false);
+  // Filters, speed and volume stay closed until asked for, so the voice list gets the room on a short screen.
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const scrollContentRef = useRef(null);
-  const filtersRef = useRef(null);
 
   // Remembers the volume level to restore on unmute -- voiceoverVolume itself
   // becomes 0 while muted, so this is the only place the pre-mute level lives.
@@ -296,18 +292,6 @@ export default function VoiceOverPanel({
   // a little taller than the panel (e.g. the Favourites filter), re-expanding
   // the header: the panel snapped back to the top on every scroll and the
   // Apply buttons were unreachable.
-  useEffect(() => {
-    const el = scrollContentRef.current;
-    if (!el) return;
-    const onScroll = () => {
-      const filtersHeight = filtersRef.current?.offsetHeight || 0;
-      setFiltersScrolledAway(el.scrollTop > Math.max(filtersHeight - 10, 40));
-    };
-    onScroll();
-    el.addEventListener("scroll", onScroll, { passive: true });
-    return () => el.removeEventListener("scroll", onScroll);
-  }, []);
-
   // Standard catalog = OpenAI voices + Google Standard/WaveNet for selected language
   // Premium catalog = ElevenLabs voices + Google Chirp3-HD for selected language
   const fullCatalog = useMemo(() => {
@@ -412,7 +396,7 @@ export default function VoiceOverPanel({
   }, [selectedVoice, filteredVoices, isLoadingVoices]);
 
   return (
-    <div className="panelStickyShell" style={{ maxWidth: "100%", boxSizing: "border-box", overflowX: "hidden" }}>
+    <div className="panelStickyShell voicePanel" style={{ maxWidth: "100%", boxSizing: "border-box", overflowX: "hidden" }}>
       <div className="panelStickyTop" style={{ transition: "padding 0.15s" }}>
 
         {/* Tier toggle — always visible */}
@@ -440,14 +424,10 @@ export default function VoiceOverPanel({
             ★ Favourites
           </button>
           <HelpTooltip topic="voiceover" />
-          {/* Back to the filters once they've scrolled away. Always laid out
-              (hidden with visibility, not unmounted) so it never changes the
-              header's size mid-scroll. */}
-          <button type="button" onClick={() => scrollContentRef.current?.scrollTo({ top: 0, behavior: "smooth" })}
-            title="Show filters"
-            aria-hidden={!filtersScrolledAway}
-            tabIndex={filtersScrolledAway ? 0 : -1}
-            style={{ visibility: filtersScrolledAway ? "visible" : "hidden", width: 26, height: 26, flexShrink: 0, borderRadius: 6, border: "1px solid var(--onyx-hairline-strong)", background: "var(--onyx-surface)", color: activeFilters > 0 ? "var(--onyx-cyan)" : "var(--onyx-text-dim)", cursor: "pointer", fontSize: 12, display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
+          <button type="button" onClick={() => { setFiltersOpen(o => !o); scrollContentRef.current?.scrollTo({ top: 0 }); }}
+            title={filtersOpen ? "Hide filters and volume" : "Filters and volume"}
+            aria-expanded={filtersOpen}
+            style={{ height: 26, minWidth: 26, flexShrink: 0, borderRadius: 6, border: `1px solid ${filtersOpen ? "var(--onyx-cyan)" : "var(--onyx-hairline-strong)"}`, background: "var(--onyx-surface)", color: filtersOpen || activeFilters > 0 ? "var(--onyx-cyan)" : "var(--onyx-text-dim)", cursor: "pointer", fontSize: 12, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 5px" }}>
             {activeFilters > 0 ? `⚙${activeFilters}` : "⚙"}
           </button>
         </div>
@@ -458,7 +438,7 @@ export default function VoiceOverPanel({
             aria-label="Scene to voice"
             value={selectedSceneIndex}
             onChange={e => pickScene(safeScenes[Number(e.target.value)]?.id ?? null)}
-            style={{ ...SELECT_STYLE, marginBottom: 8 }}
+            style={{ ...SELECT_STYLE, marginBottom: 0 }}
           >
             {safeScenes.map((scene, index) => (
               <option key={scene?.id ?? index} value={index}>
@@ -468,10 +448,13 @@ export default function VoiceOverPanel({
           </select>
         )}
 
-        {/* Narration volume + mute — pinned here (not in the scrolling
-            filter block) since it's a control you want to reach for at any
-            scroll position, not a one-time filter setting. */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      </div>
+
+      {/* The tier row and scene picker stay at the top, Apply stays at the bottom, the voices scroll between. */}
+      <div className="panelStickyContent" ref={scrollContentRef}>
+        <div style={{ paddingTop: 8, display: filtersOpen ? "block" : "none" }}>
+            {/* Narration volume + mute */}
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
           <button
             type="button"
             onClick={() => setVoiceoverVolume(voiceMuted ? lastVoiceoverVolumeRef.current : 0)}
@@ -496,15 +479,6 @@ export default function VoiceOverPanel({
             {voiceVol}%
           </span>
         </div>
-
-      </div>
-
-      {/* Layout: only the tier row and narration volume are pinned at the
-          top, and the Apply buttons are pinned in the footer. The filters
-          scroll away with the voice list instead of collapsing, so nothing
-          changes height while scrolling (see the filtersScrolledAway effect). */}
-      <div className="panelStickyContent" ref={scrollContentRef}>
-        <div ref={filtersRef} style={{ paddingTop: 8 }}>
             {/* Language selector — applies to Google voices in both tiers */}
             <div style={{ marginBottom: 10 }}>
               <label style={LABEL_STYLE}>
@@ -565,21 +539,6 @@ export default function VoiceOverPanel({
                 </label>
               )}
             </div>
-            <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 8 }}>
-              <input
-                value={filterSearch}
-                onChange={e => setFilterSearch(e.target.value)}
-                placeholder="Search voices…"
-                style={{ flex: 1, background: "var(--onyx-bg-2)", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text)", borderRadius: 4, padding: "6px 8px", fontSize: 11, outline: "none" }}
-              />
-              {activeFilters > 0 && (
-                <button type="button" onClick={clearFilters}
-                  style={{ fontSize: 10, padding: "5px 8px", borderRadius: 4, background: "rgba(255,255,255,0.06)", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text-dim)", cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" }}>
-                  Clear ({activeFilters})
-                </button>
-              )}
-            </div>
-
             {ambUsage && (
               <div style={{ fontSize: 10, color: "var(--onyx-text-faint)", marginBottom: 6 }}>
                 Free voiceover minutes: {ambUsage.voUsed} / {ambUsage.voQuota} this month ({ambUsage.tierLabel === "Pro" ? "Standard and Chirp HD voices" : "Standard voices"})
@@ -594,6 +553,22 @@ export default function VoiceOverPanel({
               </div>
             )}
 
+        </div>
+        <div style={{ paddingTop: 6 }}>
+            <div style={{ display: "flex", gap: 6, alignItems: "center", marginBottom: 8 }}>
+              <input
+                value={filterSearch}
+                onChange={e => setFilterSearch(e.target.value)}
+                placeholder="Search voices…"
+                style={{ flex: 1, background: "var(--onyx-bg-2)", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text)", borderRadius: 4, padding: "6px 8px", fontSize: 11, outline: "none" }}
+              />
+              {activeFilters > 0 && (
+                <button type="button" onClick={clearFilters}
+                  style={{ fontSize: 10, padding: "5px 8px", borderRadius: 4, background: "rgba(255,255,255,0.06)", border: "1px solid var(--onyx-hairline-strong)", color: "var(--onyx-text-dim)", cursor: "pointer", flexShrink: 0, whiteSpace: "nowrap" }}>
+                  Clear ({activeFilters})
+                </button>
+              )}
+            </div>
             {isLoadingVoices && <div style={{ fontSize: 11, color: "var(--onyx-text-dim)", marginBottom: 6 }}>Loading voices…</div>}
             {premiumVoicesError && <div style={{ fontSize: 11, color: "#f87171", marginBottom: 6 }}>{premiumVoicesError}</div>}
             {showFavOnly && voiceTier === "premium" && premiumMissing > 0 && (
@@ -863,9 +838,9 @@ export default function VoiceOverPanel({
         {/* Price before Apply, for a voice that costs credits */}
         {selectedVoicePaid && (
           <div style={{ fontSize: 11, color: "var(--onyx-text-dim)", marginBottom: 6 }}>
-            {selectedVoice.name} costs 1.5 credits per 100 characters
-            {!paidOnToon && selectedScene && narrationChars(selectedScene) > 0 && ` · this scene ≈ ${premiumVoiceCredits(narrationChars(selectedScene))} credits`}
-            {narratedSceneIndexes.length > 1 && ` · all scenes ≈ ${premiumVoiceCredits(narratedSceneIndexes.reduce((n, i) => n + narrationChars(safeScenes[i]), 0))} credits`}
+            1.5 credits per 100 characters
+            {!paidOnToon && selectedScene && narrationChars(selectedScene) > 0 && ` · this scene ≈ ${premiumVoiceCredits(narrationChars(selectedScene))}`}
+            {narratedSceneIndexes.length > 1 && ` · all ≈ ${premiumVoiceCredits(narratedSceneIndexes.reduce((n, i) => n + narrationChars(safeScenes[i]), 0))}`}
           </div>
         )}
 

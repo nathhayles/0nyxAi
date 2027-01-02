@@ -783,7 +783,7 @@ export default function StylesPanel({ scenes = [], setScenes, activeScene, activ
               </div>
               <input
                 type="range"
-                min={12} max={36} step={1}
+                min={12} max={96} step={1}
                 value={customCaption.fontSize}
                 onChange={e => setCustomCaption(c => ({ ...c, fontSize: Number(e.target.value) }))}
                 style={{ width: "100%", accentColor: "var(--onyx-cyan)" }}

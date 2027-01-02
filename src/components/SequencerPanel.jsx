@@ -1127,6 +1127,13 @@ function ClipContextMenu({ ctxMenu, onClose, dispatch, updateScene, onDeleteScen
       )}
 
       {(isBRoll || isFX) && (
+        <button style={itemStyle(false)} onClick={() => {
+          dispatch({ type: "DUPLICATE_CLIP", clipId: clip.id });
+          onClose();
+        }}>Duplicate clip</button>
+      )}
+
+      {(isBRoll || isFX) && (
         <button style={itemStyle(true)} onClick={() => {
           dispatch({ type: "DELETE_CLIP", clipId: clip.id });
           onClose();
