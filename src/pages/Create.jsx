@@ -728,6 +728,7 @@ export default function CreatePage() {
         })(),
         ratio,
         pipelineId: pipelineId || null,
+        brandId: brand || null,
         scenes: normalizedScenes,
         activeScene: normalizedScenes[0]?.id ?? 1,
         activeMenu: "storyboard",
