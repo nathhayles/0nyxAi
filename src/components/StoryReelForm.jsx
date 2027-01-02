@@ -37,12 +37,13 @@ export default function StoryReelForm({ config, options, brandId, ratio, newReel
   useEffect(() => {
     if (!offersPremium) { setPremium([]); return undefined; }
     let current = true;
+    setVoicesNote("Searching ElevenLabs voices…");
     const timer = setTimeout(async () => {
       try {
         const found = await storyVoices(code, search);
         if (!current) return;
         setPremium(found.premium);
-        setVoicesNote(found.indexing && !found.premium.length ? "The ElevenLabs list is still loading. Type again in a minute." : found.premium.length ? "" : "No ElevenLabs voice matches that.");
+        setVoicesNote(found.indexing && !found.premium.length ? "The ElevenLabs list is still loading. Type again in a minute." : found.premium.length ? (search.trim() ? "" : "Type a name or accent to narrow the list.") : "No ElevenLabs voice matches that.");
       } catch (err) { if (current) setVoicesNote(err.message); }
     }, 300);
     return () => { current = false; clearTimeout(timer); };
@@ -157,6 +158,14 @@ export default function StoryReelForm({ config, options, brandId, ratio, newReel
                 <input id="story-voice-search" style={field} maxLength={60} placeholder="Name or accent, e.g. filipino" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
             )}
           </div>
+          {offersPremium && search.trim() && premium.length > 0 && (
+            <div role="group" aria-label="Matching ElevenLabs voices" style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 8, maxHeight: 140, overflowY: "auto" }}>
+              {premium.map((v) => (
+                <button key={v.id} type="button" className={voice === v.id ? "btn-primary" : "btn-secondary"} aria-pressed={voice === v.id} style={{ fontSize: 12 }}
+                  onClick={() => { setVoice(v.id); setChosen(v); }}>{v.label}</button>
+              ))}
+            </div>
+          )}
           {offersPremium && voicesNote && <p style={{ fontSize: 11.5, opacity: 0.7, margin: "4px 0 0" }}>{voicesNote}</p>}
           {offersPremium && isPremiumStoryVoice(voice) && <p style={{ fontSize: 11.5, opacity: 0.7, margin: "4px 0 0" }}>ElevenLabs voices ignore readings written between slashes; write how it sounds instead.</p>}
           <p style={{ fontSize: 12.5, fontWeight: 600, margin: "14px 0 8px" }}>{priceText(priced)}</p>
