@@ -35,6 +35,15 @@ export async function storyOptions({ fetchFn, getHeaders } = defaults) {
     return res.ok ? await res.json() : null;
   } catch { return null; }
 }
+// ElevenLabs voices for an English reel. { premium: [{ id, label }], indexing? }
+export const isPremiumStoryVoice = (voice) => String(voice || "").startsWith("eleven:");
+export async function storyVoices(language, q, { fetchFn, getHeaders } = defaults) {
+  const res = await fetchFn(`${BASE}/voices?${new URLSearchParams({ language, q })}`, { headers: await getHeaders() });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "The voices could not be listed.");
+  return res.json();
+}
+// an ElevenLabs voice costs more
+export const storyConfig = (config, voice, premiumCredits) => (isPremiumStoryVoice(voice) ? { ...config, credits: config.free ? 0 : premiumCredits, standardCredits: premiumCredits } : config);
 export const draftReel = async ({ topic, script, instructions, language }, io = defaults) => (await post("/draft", { topic, script, instructions, language }, io)).json();
 export const listFacts = async (lines, language, io = defaults) => (await post("/facts", { lines: lines.map((l) => l.say), language }, io)).json();
 export const sayWord = async ({ word, saidAs, voice }, io = defaults) => (await post("/say", { word, saidAs, voice }, io)).blob();

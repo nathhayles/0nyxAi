@@ -74,3 +74,11 @@ test("drafting and listing facts say which language they are in", async () => {
   await listFacts(lines(), "ko-KR", io);
   assert.deepEqual([sent[0].language, sent[1].language], ["ko-KR", "ko-KR"]);
 });
+
+test("an ElevenLabs voice costs the premium price; a free account stays free", async () => {
+  const { storyConfig } = await import("../src/utils/storyReel.js");
+  const config = { credits: 15, standardCredits: 15, free: false };
+  assert.equal(storyConfig(config, "en-US-Wavenet-D", 20).credits, 15);
+  assert.equal(storyConfig(config, "eleven:abcdefghij0123456789:en-US", 20).credits, 20);
+  assert.equal(storyConfig({ ...config, free: true }, "eleven:abcdefghij0123456789:en-US", 20).credits, 0);
+});

@@ -1,6 +1,7 @@
 // "Redo this scene": choose the drawing, correct the words drawn on screen, see the price, confirm.
 import React, { useEffect, useState } from "react";
 import { redoInfo, redoPriceText, redoWarnings } from "../utils/redoScene.js";
+import { isPremiumStoryVoice } from "../utils/storyReel.js";
 
 const LOOK_NAMES = { whiteboard: "Whiteboard", chalkboard: "Chalkboard" };
 const field = { width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 8, border: "1px solid var(--st-edge,#2b3442)", background: "var(--st-well,rgba(0,0,0,.25))", color: "inherit", fontFamily: "inherit", fontSize: 13 };
@@ -32,7 +33,7 @@ export default function RedoSceneModal({ scene, tracks, choices, save, redo, onC
         const lang = choices.languages.find((l) => l.code === got.language) || choices.languages.find((l) => l.code === "en-US") || choices.languages[0];
         setReelId(id); setInfo(got); setDrawing(got.keep ? "keep" : "new"); setTitle(got.title); setLabels(got.labels);
         setLook(got.look || choices.looks[0]); setCode(lang.code);
-        setVoice(lang.voices.some((v) => v.id === got.voice) ? got.voice : lang.voices[0].id);
+        setVoice(isPremiumStoryVoice(got.voice) || lang.voices.some((v) => v.id === got.voice) ? got.voice : lang.voices[0].id);
         setBusy("");
       } catch (err) { if (!gone) { setError(err.message); setBusy(""); } }
     })();
@@ -91,7 +92,7 @@ export default function RedoSceneModal({ scene, tracks, choices, save, redo, onC
                 <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                   <div><label style={label} htmlFor="redo-look">Look</label><select id="redo-look" style={field} value={look} onChange={(e) => setLook(e.target.value)}>{choices.looks.map((l) => <option key={l} value={l}>{LOOK_NAMES[l] || l}</option>)}</select></div>
                   <div><label style={label} htmlFor="redo-language">Language</label><select id="redo-language" style={field} value={code} onChange={(e) => chooseLanguage(e.target.value)}>{choices.languages.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}</select></div>
-                  <div><label style={label} htmlFor="redo-voice">Voice</label><select id="redo-voice" style={field} value={voice} onChange={(e) => setVoice(e.target.value)}>{language.voices.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select></div>
+                  <div><label style={label} htmlFor="redo-voice">Voice</label><select id="redo-voice" style={field} value={voice} onChange={(e) => setVoice(e.target.value)}>{isPremiumStoryVoice(info.voice) && code === info.language && <option value={info.voice}>The reel's ElevenLabs voice</option>}{language.voices.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select></div>
                 </div>
                 {warnings.map((w) => <p key={w} style={{ color: "var(--st-amb,#ffb547)", fontSize: 12.5, margin: "10px 0 0" }}>{w}</p>)}
                 <p style={{ fontSize: 12.5, fontWeight: 600, margin: "12px 0 0" }}>{info.free ? `Free for your account (others pay ${info.prices[drawing]} credit${info.prices[drawing] === 1 ? "" : "s"}).` : `This costs ${price.credits} credit${price.credits === 1 ? "" : "s"}, taken when you confirm and refunded if it fails.`}</p>

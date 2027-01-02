@@ -2,7 +2,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { priceText, confirmText, waitForRender } from "../utils/motionTemplates.js";
 import HelpTooltip from "./HelpTooltip.jsx";
-import { fromDraft, editLine, staleLines, withFacts, spokenSeconds, renderMinutes, loadSayings, saveSayings, draftReel, listFacts, sayWord, startStory } from "../utils/storyReel.js";
+import { fromDraft, editLine, staleLines, withFacts, spokenSeconds, renderMinutes, loadSayings, saveSayings, draftReel, listFacts, sayWord, startStory, storyVoices, storyConfig, isPremiumStoryVoice } from "../utils/storyReel.js";
 
 // --st-* exist in the editor; the other names are the app's own, for the Create page
 const field = { width: "100%", boxSizing: "border-box", padding: "8px 10px", borderRadius: 8, border: "1px solid var(--st-edge,var(--onyx-hairline-strong,#2b3442))", background: "var(--st-well,var(--input-bg,rgba(0,0,0,.25)))", color: "inherit", fontFamily: "inherit", fontSize: 13 };
@@ -28,11 +28,31 @@ export default function StoryReelForm({ config, options, brandId, ratio, newReel
   const [voice, setVoice] = useState(language.voices[0]?.id || "");
   const [sayings, setSayings] = useState(() => loadSayings());
   const [busy, setBusy] = useState("");
+  // ElevenLabs voices: English only, and only when the server offers them
+  const offersPremium = !!options.premiumCredits && english;
+  const [search, setSearch] = useState("");
+  const [premium, setPremium] = useState([]);
+  const [chosen, setChosen] = useState(null);   // stays listed while the search changes
+  const [voicesNote, setVoicesNote] = useState("");
+  useEffect(() => {
+    if (!offersPremium) { setPremium([]); return undefined; }
+    let current = true;
+    const timer = setTimeout(async () => {
+      try {
+        const found = await storyVoices(code, search);
+        if (!current) return;
+        setPremium(found.premium);
+        setVoicesNote(found.indexing && !found.premium.length ? "The ElevenLabs list is still loading. Type again in a minute." : found.premium.length ? "" : "No ElevenLabs voice matches that.");
+      } catch (err) { if (current) setVoicesNote(err.message); }
+    }, 300);
+    return () => { current = false; clearTimeout(timer); };
+  }, [offersPremium, code, search]);
+  const priced = storyConfig(config, voice, options.premiumCredits);
   const [error, setError] = useState("");
 
   useEffect(() => { saveSayings(sayings); }, [sayings]);
   useEffect(() => { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ text, lines, instructions, code, draftCode })); } catch { /* private window */ } }, [text, lines, instructions, code, draftCode]);
-  const chooseLanguage = (next) => { setCode(next); setVoice(languages.find((l) => l.code === next)?.voices[0]?.id || ""); };
+  const chooseLanguage = (next) => { setCode(next); setChosen(null); setVoice(languages.find((l) => l.code === next)?.voices[0]?.id || ""); };
   const otherLanguage = lines.length > 0 && draftCode.slice(0, 2) !== code.slice(0, 2);
 
   const run = async (what, work) => {
@@ -54,7 +74,7 @@ export default function StoryReelForm({ config, options, brandId, ratio, newReel
   });
   const render = () => run("Sending…", async () => {
     const deliver = claim?.();   // the reel these clips are for, noted before anything can change
-    const { jobId } = await startStory({ lines, look, voice, sayings, brandId, newReel }, config.credits);
+    const { jobId } = await startStory({ lines, look, voice, sayings, brandId, newReel }, priced.credits);
     const wait = `about ${renderMinutes(spokenSeconds(lines, language.rate))} minutes`;
     setBusy("Waiting to render…");
     const job = await waitForRender(jobId, { onStatus: (s) => setBusy(s === "queued" ? "Waiting for another reel to finish…" : `Recording and drawing (${wait})…`) });
@@ -123,15 +143,29 @@ export default function StoryReelForm({ config, options, brandId, ratio, newReel
             <div><label style={label}>Look</label>
               <select aria-label="Look" style={field} value={look} onChange={(e) => setLook(e.target.value)}>{options.looks.map((l) => <option key={l} value={l}>{LOOK_NAMES[l] || l}</option>)}</select></div>
             <div><label style={label}>Voice</label>
-              <select aria-label="Voice" style={field} value={voice} onChange={(e) => setVoice(e.target.value)}>{language.voices.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</select></div>
+              <select aria-label="Voice" style={field} value={voice} onChange={(e) => { setVoice(e.target.value); setChosen(premium.find((v) => v.id === e.target.value) || null); }}>
+                <optgroup label="Standard">{language.voices.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}</optgroup>
+                {offersPremium && (
+                  <optgroup label="ElevenLabs">
+                    {chosen && !premium.some((v) => v.id === chosen.id) && <option value={chosen.id}>{chosen.label}</option>}
+                    {premium.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
+                  </optgroup>
+                )}
+              </select></div>
+            {offersPremium && (
+              <div style={{ flex: "1 1 180px" }}><label style={label} htmlFor="story-voice-search">Find an ElevenLabs voice</label>
+                <input id="story-voice-search" style={field} maxLength={60} placeholder="Name or accent, e.g. filipino" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
+            )}
           </div>
-          <p style={{ fontSize: 12.5, fontWeight: 600, margin: "14px 0 8px" }}>{priceText(config)}</p>
+          {offersPremium && voicesNote && <p style={{ fontSize: 11.5, opacity: 0.7, margin: "4px 0 0" }}>{voicesNote}</p>}
+          {offersPremium && isPremiumStoryVoice(voice) && <p style={{ fontSize: 11.5, opacity: 0.7, margin: "4px 0 0" }}>ElevenLabs voices ignore readings written between slashes; write how it sounds instead.</p>}
+          <p style={{ fontSize: 12.5, fontWeight: 600, margin: "14px 0 8px" }}>{priceText(priced)}</p>
         </>
       )}
       {error && <p role="alert" style={{ color: "var(--st-danger,#ff8a8a)", fontSize: 12.5 }}>{error}</p>}
       {busy && <p style={{ fontSize: 12.5 }}>{busy}</p>}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
-        {lines.length > 0 && <button className="btn-primary" disabled={!!busy || seconds > 60 || otherLanguage || lines.some((l) => !l.say.trim())} onClick={render}>{confirmText(config)}</button>}
+        {lines.length > 0 && <button className="btn-primary" disabled={!!busy || seconds > 60 || otherLanguage || lines.some((l) => !l.say.trim())} onClick={render}>{confirmText(priced)}</button>}
         {onClose && <button className="btn-secondary" onClick={onClose}>Close</button>}
       </div>
       {busy && <p style={{ fontSize: 11.5, opacity: 0.6 }}>{newReel ? "If you leave this page, a started render still finishes and the new reel appears in your reels." : "If you close this, a started render still finishes and appears in your Library."}</p>}
