@@ -20,7 +20,8 @@ test("editing the words redraws the picture and keeps the rest", () => {
 });
 
 test("a long line is squeezed to fit; no title gives a shorter strip", () => {
-  assert.match(lowerThirdSvg({ name: "W".repeat(60) }), /textLength=/);
+  assert.doesNotMatch(lowerThirdSvg({ name: "W".repeat(60) }), /textLength=/); // the export ignores it
+  assert.ok(Number(/font-size="(\d+)"/.exec(lowerThirdSvg({ name: "W".repeat(60) }))[1]) < 104);
   assert.match(lowerThirdSvg({ name: "Ana" }), /height="180"/);
   assert.match(lowerThirdSvg({ name: "Ana", title: "Pilot" }), /height="280"/);
 });

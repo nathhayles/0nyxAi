@@ -323,8 +323,6 @@ export default function Music() {
   const [genError, setGenError] = useState("");
   const [generatedTracks, setGeneratedTracks] = useState([]);
   const pollRef = useRef(null);
-  const [extendingId, setExtendingId] = useState(null);
-  const [extendStatus, setExtendStatus] = useState({});
 
   // ── AI Rapper (MiniMax Music 2.0) ──────────────────────────────────────────
   const [rapTopic, setRapTopic] = useState("");
@@ -926,50 +924,6 @@ export default function Music() {
     }
   };
 
-  const handleExtend = async (track) => {
-    if (!track.taskId && !track.song_id) {
-      alert("This track cannot be extended — no Udio song ID available.");
-      return;
-    }
-    const songId = track.song_id || track.taskId;
-    setExtendingId(track.id);
-    setExtendStatus(prev => ({ ...prev, [track.id]: "Extending track..." }));
-
-    try {
-      const res = await fetch("/api/music/extend", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...await getAuthHeaders() },
-        body: JSON.stringify({ song_id: songId, prompt }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) { setExtendStatus(prev => ({ ...prev, [track.id]: data?.error || "Failed" })); setExtendingId(null); return; }
-
-      const taskId = data?.taskId;
-      setExtendStatus(prev => ({ ...prev, [track.id]: "Generating extended version... ⏳" }));
-
-      const poll = setInterval(async () => {
-        try {
-          const sr = await fetch(`/api/music/generate/status/${taskId}`, { headers: await getAuthHeaders() });
-          const sd = await sr.json().catch(() => ({}));
-          if (sd?.status === "completed" && sd?.tracks?.length) {
-            clearInterval(poll);
-            setGeneratedTracks(prev => [...sd.tracks, ...prev]);
-            setExtendStatus(prev => ({ ...prev, [track.id]: `✓ Extended! ${sd.tracks.length} new version${sd.tracks.length > 1 ? "s" : ""} added above.` }));
-            setExtendingId(null);
-          } else if (sd?.status === "failed") {
-            clearInterval(poll);
-            setExtendStatus(prev => ({ ...prev, [track.id]: "Extension failed." }));
-            setExtendingId(null);
-          }
-        } catch (_) {}
-      }, 4000);
-      extendPollRef.current = poll;
-    } catch (err) {
-      setExtendStatus(prev => ({ ...prev, [track.id]: err.message }));
-      setExtendingId(null);
-    }
-  };
-
   // ===========================
   // STYLES
   // ===========================
@@ -1166,9 +1120,8 @@ export default function Music() {
               <div style={{ display: "grid", gap: 10 }}>
                 {generatedTracks.map(track => (
                   <TrackCard key={track.id} track={track} aiGenerated onApply={applyTrack} onSave={saveTrack}
-                    onExtend={handleExtend} appliedId={appliedId} savedIds={savedIds}
-                    saving={savingId === track.id} extending={extendingId === track.id}
-                    extendStatus={extendStatus[track.id] || ""} />
+                    appliedId={appliedId} savedIds={savedIds}
+                    saving={savingId === track.id} />
                 ))}
               </div>
 
