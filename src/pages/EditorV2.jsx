@@ -2394,6 +2394,11 @@ export default function EditorV2() {
         if (saved) {
           const d = JSON.parse(saved);
           localStorage.removeItem("onyx_editor_autosave_v2");
+          // The brand picked on Create; without it the default brand is used.
+          if (d?.brandId) {
+            setReelBrandId(d.brandId);
+            setSelectedBrandId(d.brandId);
+          }
           if (d?.title) setTitle(d.title);
           if (d?.description !== undefined) setReelDescription(d.description || "");
           if (d?.tags !== undefined) setReelTags(Array.isArray(d.tags) ? d.tags : []);
@@ -2420,7 +2425,7 @@ export default function EditorV2() {
               const h = await getAuthHeaders(); h["Content-Type"] = "application/json";
               const normalizedScenes = norm.map(s => ({ ...s, mediaUrl: s.mediaUrl || s.url || s.src || "" }));
               const thumbnailUrl = pickReelThumbnail(normalizedScenes);
-              const body = JSON.stringify({ title: autosaveTitle, scenes: normalizedScenes, timeline: { tracks: [] }, ratio: autosaveRatio, status: "draft", globalMusicUrl: d?.globalMusicUrl || "", globalMusicName: "", thumbnail_url: thumbnailUrl, template: autosaveTemplate, theme: autosaveTheme });
+              const body = JSON.stringify({ title: autosaveTitle, scenes: normalizedScenes, timeline: { tracks: [] }, ratio: autosaveRatio, status: "draft", globalMusicUrl: d?.globalMusicUrl || "", globalMusicName: "", thumbnail_url: thumbnailUrl, template: autosaveTemplate, theme: autosaveTheme, brand_id: d?.brandId || null });
               const result = await createReelOnce(body, h);
               if (result.id && !result.created) {
                 // Another concurrent call already created the reel -- still
