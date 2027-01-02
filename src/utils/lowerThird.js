@@ -11,18 +11,21 @@ const safeColor = (c) => (/^#[0-9a-fA-F]{6}$/.test(c || "") ? c : "#22d3ee");
 
 export function lowerThirdSvg({ name, title, color } = {}) {
   const n = clean(name), t = clean(title);
-  // Estimated widths (average glyph); a line that would not fit is squeezed to fit.
-  const nw = n.length * 104 * 0.62, tw = t.length * 64 * 0.56;
-  const boxW = Math.min(W - BAR, Math.max(nw, tw, 320) + PAD * 2);
+  // A line too long for the strip gets a smaller font. (Squeezing it with textLength showed in the editor but not in
+  // the export, which cut the end off.) Estimated widths: capitals are much wider than small letters.
+  const width = (text, size) => [...text].reduce((w, ch) => w + (/[MW]/.test(ch) ? 0.95 : /[A-Z0-9]/.test(ch) ? 0.72 : /[ .,:;'!il]/.test(ch) ? 0.32 : 0.58), 0) * size;
+  const fit = (text, size) => Math.min(size, Math.floor(size * MAX_TEXT / (width(text, size) || 1)));
+  const ns = fit(n, 104), ts = fit(t, 64);
+  const boxW = Math.min(W - BAR, Math.max(width(n, ns), width(t, ts), 320) + PAD * 2);
   const h = t ? 280 : 180;
-  const line = (text, y, size, weight, fill, est) => text
-    ? `<text x="${BAR + PAD}" y="${y}" font-family="${FONT}" font-size="${size}" font-weight="${weight}" fill="${fill}"${est > MAX_TEXT ? ` textLength="${MAX_TEXT}" lengthAdjust="spacingAndGlyphs"` : ""}>${esc(text)}</text>`
+  const line = (text, y, size, weight, fill) => text
+    ? `<text x="${BAR + PAD}" y="${y}" font-family="${FONT}" font-size="${size}" font-weight="${weight}" fill="${fill}">${esc(text)}</text>`
     : "";
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${h}" viewBox="0 0 ${W} ${h}">`
     + `<rect x="${BAR}" width="${boxW}" height="${h}" fill="#000000" fill-opacity="0.72"/>`
     + `<rect width="${BAR}" height="${h}" fill="${safeColor(color)}"/>`
-    + line(n, t ? 134 : 126, 104, 700, "#ffffff", nw)
-    + line(t, 232, 64, 400, "#e2e8f0", tw)
+    + line(n, t ? 134 : 126, ns, 700, "#ffffff")
+    + line(t, 232, ts, 400, "#e2e8f0")
     + `</svg>`;
 }
 
